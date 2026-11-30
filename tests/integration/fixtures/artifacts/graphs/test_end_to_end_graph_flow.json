@@ -1,0 +1,63 @@
+{
+  "get": {
+    "created_at": "<timestamp>",
+    "description": "Shared data",
+    "graph_id": "e2e-graph",
+    "name": "Shared",
+    "time_zone": null,
+    "type": "standard",
+    "updated_at": "<timestamp>",
+    "user_uuid": null,
+    "uuid": "<uuid>"
+  },
+  "list": {
+    "items": [
+      {
+        "created_at": "<timestamp>",
+        "description": null,
+        "graph_id": null,
+        "name": null,
+        "time_zone": null,
+        "type": "user",
+        "updated_at": "<timestamp>",
+        "user_uuid": "<uuid>",
+        "uuid": "<uuid>"
+      },
+      {
+        "created_at": "<timestamp>",
+        "description": "Shared data",
+        "graph_id": "e2e-graph",
+        "name": "Renamed",
+        "time_zone": null,
+        "type": "standard",
+        "updated_at": "<timestamp>",
+        "user_uuid": null,
+        "uuid": "<uuid>"
+      }
+    ],
+    "next_cursor": null,
+    "total_size": 2
+  },
+  "updated": {
+    "created_at": "<timestamp>",
+    "description": "Shared data",
+    "graph_id": "e2e-graph",
+    "name": "Renamed",
+    "time_zone": null,
+    "type": "standard",
+    "updated_at": "<timestamp>",
+    "user_uuid": null,
+    "uuid": "<uuid>"
+  },
+  "user_graph": {
+    "created_at": "<timestamp>",
+    "description": null,
+    "graph_id": null,
+    "name": null,
+    "time_zone": null,
+    "type": "user",
+    "updated_at": "<timestamp>",
+    "user_uuid": "<uuid>",
+    "uuid": "<uuid>"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "get": {
+    "completed_at": null,
+    "created_at": "<timestamp>",
+    "error": null,
+    "progress": null,
+    "result": null,
+    "started_at": null,
+    "status": "pending",
+    "type": "graph.add",
+    "updated_at": "<timestamp>",
+    "uuid": "<uuid>"
+  },
+  "list": {
+    "items": [
+      {
+        "completed_at": null,
+        "created_at": "<timestamp>",
+        "error": null,
+        "progress": null,
+        "result": null,
+        "started_at": null,
+        "status": "succeeded",
+        "type": "graph.node.add",
+        "updated_at": "<timestamp>",
+        "uuid": "<uuid>"
+      },
+      {
+        "completed_at": null,
+        "created_at": "<timestamp>",
+        "error": null,
+        "progress": null,
+        "result": null,
+        "started_at": null,
+        "status": "pending",
+        "type": "graph.add",
+        "updated_at": "<timestamp>",
+        "uuid": "<uuid>"
+      }
+    ],
+    "next_cursor": null,
+    "total_size": 2
+  }
+}

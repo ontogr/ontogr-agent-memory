@@ -11,9 +11,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ontogr_mem.combined_extraction.settings import ExtractionSettings
 from ontogr_mem.data_models.clock import Clock, SystemClock
-from ontogr_mem.errors import StoreInUseError
+from ontogr_mem.errors import ConfigurationError, StoreInUseError
 from ontogr_mem.graphstore.protocol import GraphStore
 from ontogr_mem.llm import RoleModels, build_models
+from ontogr_mem.memory_store.ports import MemoryStore
 from ontogr_mem.observability import NoOpTracer, Tracer
 from ontogr_mem.ontology.declaration import OntologyDeclaration
 from ontogr_mem.paths import ensure_directory
@@ -28,12 +29,8 @@ from ontogr_mem.relational_store.audit import AuditLog
 from ontogr_mem.relational_store.engine import pg_pool, sqlite_shared_connection
 from ontogr_mem.relational_store.memory.audit import MemoryAuditLog
 from ontogr_mem.relational_store.postgres.audit import PostgresAuditLog
-from ontogr_mem.relational_store.postgres.operations import (
-    PostgresOperationStore,
-)
-from ontogr_mem.relational_store.schema.runner import (
-    ensure_postgres_schema,
-)
+from ontogr_mem.relational_store.postgres.operations import PostgresOperationStore
+from ontogr_mem.relational_store.schema.runner import ensure_postgres_schema
 from ontogr_mem.relational_store.sqlite.audit import SqliteAuditLog
 from ontogr_mem.resolution.config import ResolverSettings
 from ontogr_mem.resolution.policy import ResolutionPolicy
@@ -48,6 +45,7 @@ from ontogr_mem.service.limits import CallerRateLimiter
 from ontogr_mem.service.memory_service import MemoryService
 from ontogr_mem.service.runtime import TenantRuntime, build_tenant_runtime
 from ontogr_mem.service.tenants import StoresFactory, TenantRuntimeCache
+from ontogr_mem.settings import MemorySettings
 from ontogr_mem.store_urls import (
     DEFAULT_GRAPH_URL,
     FalkorTarget,
@@ -462,3 +460,27 @@ async def _postgres_audit(
     await operations.mark_interrupted_runs()
     audit_log = PostgresAuditLog(pool, clock)
     return operations, audit_log, ChainedAuditSink(audit_log)
+
+
+class ServiceBootstrap:
+    """Build storage adapters from one client configuration."""
+
+    def __init__(self, settings: MemorySettings) -> None:
+        """Store the settings shared by every adapter this class builds.
+
+        Args:
+            settings: Client configuration for the storage adapters.
+        """
+        self._settings = settings
+
+    def memory_store(self, *, worker_concurrency: int = 4) -> MemoryStore:
+        """Open the SQLite memory store at the configured state URL."""
+        url = self._settings.state_url
+        if url.startswith("sqlite:///") and url != "sqlite:///":
+            from ontogr_mem.relational_store.sqlite.memory_store import (
+                SqliteMemoryStore,
+            )
+
+            database_path = Path(url.split("///", maxsplit=1)[1]).expanduser()
+            return SqliteMemoryStore(database_path)
+        raise ConfigurationError("Expected a sqlite:/// URL.", "state_url")
