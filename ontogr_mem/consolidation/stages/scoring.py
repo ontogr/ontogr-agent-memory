@@ -1,4 +1,4 @@
-"""Stage 7: importance of entities and current facts."""
+"""Stage 6: importance of entities and current facts."""
 
 from collections import defaultdict
 from datetime import datetime

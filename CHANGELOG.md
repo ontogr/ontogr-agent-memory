@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- Community detection: the consolidation `communities` stage, its summary hierarchy and the `MEMORY_CONSOLIDATION_COMMUNITY__*` settings.
 - The pair judge and its pending-slot workflow. The `ontology_refused` result field and `unknown_relation` drop reason. `MEMORY_JUDGE_` closure settings are replaced by `MEMORY_CLOSURE_` settings.
 - The `DEFAULT_CATALOG` change set and `OntologyManager.load_catalog`.
 

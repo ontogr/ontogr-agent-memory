@@ -1,4 +1,4 @@
-"""Stage 6: reflection. Distil session entries into lesson proposals.
+"""Stage 5: reflection. Distil session entries into lesson proposals.
 
 A curator call per batch proposes lessons. A writer call per lesson returns a
 ``LessonVerdict``. An accepted lesson is stored as a PENDING proposal, or as

@@ -360,7 +360,6 @@ STAGE_STATUSES = {
     "deduplication": "ok",
     "feedback_weights": "ok",
     "descriptions": "ok",
-    "communities": "ok",
     "reflection": "ok",
     "scoring": "ok",
     "prune_archive": "ok",
@@ -382,7 +381,7 @@ def consolidation_answer(entry_id: str):
             }
         if WRITER_MARK in call.system:
             return {"verdict": "accept"}
-        return {"summary": "Ana and Globex.", "description": "A person and a firm."}
+        return {"summary": "Ana and Globex."}
 
     return answer
 
@@ -449,7 +448,6 @@ class TestFullCycle:
         assert first_run.status is RunStatus.OK
         assert {s.stage: s.status.value for s in first_run.stages} == STAGE_STATUSES
         assert first_run.stage("descriptions").counts["rewritten_cheap"] >= 1
-        assert first_run.stage("communities").counts["communities"] >= 1
         assert first_run.stage("reflection").counts["proposed"] == 1
         assert first_run.stage("report").counts["pending_proposals"] == 1
         assert first_entity.summary_stale is False

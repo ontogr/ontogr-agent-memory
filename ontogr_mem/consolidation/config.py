@@ -99,26 +99,6 @@ class PruneSettings(BaseModel):
     delete_after_retention: bool = False
 
 
-class CommunitySettings(BaseModel):
-    """Community detection and the summary hierarchy above it.
-
-    Defaults are unmeasured starting points.
-
-    Attributes:
-        max_iterations: Label propagation rounds. Unmeasured.
-        min_size: Smallest group that counts as a community. Unmeasured.
-        max_bucket_size: Largest number of children in one bucket. Unmeasured.
-        summary_max_chars: Length cap of a community summary. Unmeasured.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    max_iterations: int = Field(default=20, ge=0)
-    min_size: int = Field(default=2, ge=1)
-    max_bucket_size: int = Field(default=20, ge=2)
-    summary_max_chars: int = Field(default=600, ge=1)
-
-
 class DescriptionSettings(BaseModel):
     """Entity summary regeneration.
 
@@ -163,7 +143,6 @@ class ConsolidationSettings(BaseSettings):
         feedback: Feedback weight update and decay.
         scoring: Importance terms.
         prune: Archive and retention.
-        community: Community detection and summaries.
         description: Entity summary regeneration.
         reflection: Session distillation.
     """
@@ -180,6 +159,5 @@ class ConsolidationSettings(BaseSettings):
     feedback: FeedbackSettings = Field(default_factory=FeedbackSettings)
     scoring: ScoringSettings = Field(default_factory=ScoringSettings)
     prune: PruneSettings = Field(default_factory=PruneSettings)
-    community: CommunitySettings = Field(default_factory=CommunitySettings)
     description: DescriptionSettings = Field(default_factory=DescriptionSettings)
     reflection: ReflectionSettings = Field(default_factory=ReflectionSettings)

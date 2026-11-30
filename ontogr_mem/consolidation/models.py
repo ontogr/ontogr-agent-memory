@@ -115,26 +115,6 @@ class ArchiveRecord(_Model):
     state: ArchiveState = ArchiveState.ARCHIVED
 
 
-class Community(_Model):
-    """A group of entities that are densely connected, with a summary."""
-
-    community_id: str
-    member_ids: list[str]
-    summary: str = ""
-    description: str = ""
-    content_hash: str = ""
-
-
-class Bucket(_Model):
-    """A node of the summary hierarchy above the communities."""
-
-    bucket_id: str
-    level: int
-    child_ids: list[str]
-    summary: str = ""
-    content_hash: str = ""
-
-
 class LessonVerdict(StrEnum):
     """The writer's decision on one proposed lesson."""
 

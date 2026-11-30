@@ -1,4 +1,4 @@
-"""Stage 8: archive low-score items; delete after retention only if enabled.
+"""Stage 7: archive low-score items; delete after retention only if enabled.
 
 Defaults are conservative: ``dry_run`` is on and deletion is off. An entity past
 retention is deleted when no live fact points at it. A fact past retention stays
