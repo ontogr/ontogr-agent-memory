@@ -8,7 +8,7 @@ import pytest_asyncio
 from ontogr_mem.graphstore.falkordb import FalkorDBGraphStore
 from ontogr_mem.graphstore.neo4j import Neo4jGraphStore
 from ontogr_mem.store_urls import parse_graph_url
-from tests.integration.test_retrieval import RetrievalContract
+from tests.integration.service.test_retrieval import RetrievalContract
 from tests.support.falkordb import falkordb_test_settings, falkordb_test_url
 from tests.support.graph_backend import GraphBackend
 from tests.support.neo4j import neo4j_test_settings, neo4j_test_url
