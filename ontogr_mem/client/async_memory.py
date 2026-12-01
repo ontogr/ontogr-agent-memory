@@ -2,16 +2,32 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from types import TracebackType
 
+from pydantic_ai.models import Model
 from typing_extensions import Self
 
+from ontogr_mem.api.claims import Claims
+from ontogr_mem.api.edges import Edges
+from ontogr_mem.api.episodes import Episodes
 from ontogr_mem.api.graphs import GraphKeyResolver, Graphs
+from ontogr_mem.api.nodes import Nodes
+from ontogr_mem.api.ontology import Ontologies
 from ontogr_mem.api.tasks import Tasks
 from ontogr_mem.api.users import Users
+from ontogr_mem.api.validation import ListQueryValidator
 from ontogr_mem.errors import InvalidIdentifierError
+from ontogr_mem.inference.ports import Embedder
+from ontogr_mem.ingestion.worker import TaskWorker
 from ontogr_mem.models.common import TENANT_PATTERN
+from ontogr_mem.ontology import OntologyService
+from ontogr_mem.projection.ports import Projection
+from ontogr_mem.search.visibility import FactVisibility
 from ontogr_mem.service.bootstrap import ServiceBootstrap
+from ontogr_mem.service.task_processors import TaskProcessorFactory
 from ontogr_mem.settings import MemorySettings
 
 
@@ -22,31 +38,94 @@ class AsyncMemory:
         user: Create, find, and update users.
         graph: Manage standalone and user graphs and their records.
         task: Read and wait for background tasks.
+        ontology: Read and write the tenant's default ontology.
     """
 
     def __init__(
         self,
         tenant: str,
         *,
+        llm: Model | None = None,
+        small_llm: Model | None = None,
+        embedder: Embedder | None = None,
         settings: MemorySettings | None = None,
+        run_worker: bool = True,
         worker_concurrency: int = 4,
     ) -> None:
-        """Validate the tenant, then open its memory store."""
+        """Validate the tenant, then open its memory store and optional projection."""
         if not isinstance(tenant, str) or not TENANT_PATTERN.fullmatch(tenant):
             raise InvalidIdentifierError(
                 "Use 1 to 64 ASCII letters, digits, hyphens, or underscores.", "tenant"
             )
+        self._tenant = tenant
         configuration = settings or MemorySettings()
-        self._memory_store = ServiceBootstrap(configuration).memory_store(
+        bootstrap = ServiceBootstrap(configuration)
+        models = bootstrap.models(embedder=embedder, llm=llm, small_llm=small_llm)
+        self._embedder = models.embedder
+        self._small_llm = models.small_llm
+        self._memory_store = bootstrap.memory_store(
             worker_concurrency=worker_concurrency
         )
+
+        self._projection: Projection | None = None
+        self._close_projection: Callable[[], Awaitable[None]] | None = None
+        if models.embedder is not None:
+            self._projection, self._close_projection = bootstrap.projection(
+                models.embedder
+            )
+
         keys = GraphKeyResolver(tenant)
-        self.user = Users(self._memory_store, tenant)
-        self.graph = Graphs(self._memory_store, tenant, keys=keys)
+        queries = ListQueryValidator()
+        ontology = OntologyService(self._memory_store, self._projection)
+        visibility = FactVisibility()
+        self.user = Users(
+            self._memory_store,
+            tenant,
+            projection=self._projection,
+            embedder=self._embedder,
+        )
+        self.graph = Graphs(
+            self._memory_store,
+            tenant,
+            keys=keys,
+            node=Nodes(
+                self._memory_store,
+                tenant,
+                keys=keys,
+                queries=queries,
+                projection=self._projection,
+                embedder=self._embedder,
+            ),
+            edge=Edges(
+                self._memory_store,
+                tenant,
+                keys=keys,
+                queries=queries,
+                visibility=visibility,
+                projection=self._projection,
+                embedder=self._embedder,
+            ),
+            episode=Episodes(
+                self._memory_store,
+                tenant,
+                keys=keys,
+                queries=queries,
+            ),
+            claim=Claims(self._memory_store, tenant, keys=keys, queries=queries),
+            ontology=ontology,
+            projection=self._projection,
+            embedder=self._embedder,
+        )
         self.task = Tasks(self._memory_store, tenant)
+        self.ontology = Ontologies(tenant, service=ontology)
+
+        self._worker = self._build_worker(worker_concurrency) if run_worker else None
+        self._worker_task: asyncio.Task[None] | None = None
 
     async def __aenter__(self) -> Self:
-        """Return the client when the context begins."""
+        """Start the task worker when models are configured and return the client."""
+        if self._worker is not None:
+            self._worker_task = asyncio.create_task(self._worker.run())
         return self
 
     async def __aexit__(
@@ -59,5 +138,27 @@ class AsyncMemory:
         await self.close()
 
     async def close(self) -> None:
-        """Release the memory store connection."""
+        """Stop the worker and release the projection and memory store connections."""
+        if self._worker_task is not None:
+            self._worker_task.cancel()
+            with suppress(asyncio.CancelledError, ExceptionGroup):
+                await self._worker_task
+            self._worker_task = None
+        if self._close_projection is not None:
+            await self._close_projection()
+            self._close_projection = None
         await self._memory_store.close()
+
+    def _build_worker(self, concurrency: int) -> TaskWorker | None:
+        """Build the worker for the task types the configured models can run."""
+        if self._projection is None or self._embedder is None:
+            return None
+        processors = TaskProcessorFactory(
+            self._memory_store,
+            self._projection,
+            embedder=self._embedder,
+            small_llm=self._small_llm,
+        ).build()
+        return TaskWorker(
+            self._memory_store, processors, tenant=self._tenant, concurrency=concurrency
+        )

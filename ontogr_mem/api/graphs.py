@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import builtins
 from datetime import UTC, datetime
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from uuid import uuid4
 
 from pydantic import ValidationError
 
 from ontogr_mem.errors import InvalidRequestError, NotFoundError
+from ontogr_mem.inference.ports import Embedder
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
 from ontogr_mem.models.common import GraphKey, IdentifierValidator, Page
 from ontogr_mem.models.graphs import (
@@ -19,6 +21,16 @@ from ontogr_mem.models.graphs import (
     GraphOrderBy,
     GraphUpdate,
 )
+from ontogr_mem.models.ontology import EdgeType, EntityType, Ontology
+from ontogr_mem.ontology import OntologyService
+from ontogr_mem.projection.ports import Projection
+
+
+if TYPE_CHECKING:
+    from ontogr_mem.api.claims import Claims
+    from ontogr_mem.api.edges import Edges
+    from ontogr_mem.api.episodes import Episodes
+    from ontogr_mem.api.nodes import Nodes
 
 
 class GraphKeyResolver:
@@ -58,12 +70,30 @@ class Graphs:
     """
 
     def __init__(
-        self, memory_store: MemoryStore, tenant: str, *, keys: GraphKeyResolver
+        self,
+        memory_store: MemoryStore,
+        tenant: str,
+        *,
+        keys: GraphKeyResolver,
+        node: Nodes,
+        edge: Edges,
+        episode: Episodes,
+        claim: Claims,
+        ontology: OntologyService,
+        projection: Projection | None = None,
+        embedder: Embedder | None = None,
     ) -> None:
-        """Bind the namespace to one tenant, its memory store and key resolver."""
+        """Bind the namespace to the memory store, one tenant, and its collaborators."""
         self._memory_store = memory_store
         self._tenant = tenant
         self._keys = keys
+        self.node = node
+        self.edge = edge
+        self.episode = episode
+        self.claim = claim
+        self._ontology = ontology
+        self._projection = projection
+        self._embedder = embedder
 
     async def create(
         self,
@@ -262,3 +292,31 @@ class Graphs:
             )
 
         return await self._memory_store.read(work)
+
+    async def get_ontology(self, graph_uuid: str) -> Ontology:
+        """Return the closest ontology that applies to this graph."""
+        identifier = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
+        return await self._memory_store.read(
+            lambda transaction: self._ontology.read(
+                transaction, self._keys.resolve(transaction, identifier)
+            )
+        )
+
+    async def set_ontology(
+        self,
+        graph_uuid: str,
+        *,
+        entity_types: builtins.list[EntityType],
+        edge_types: builtins.list[EdgeType],
+    ) -> Ontology:
+        """Replace the graph's ontology and rederive slots whose cardinality changed."""
+        value = self._ontology.validate(
+            entity_types=entity_types, edge_types=edge_types
+        )
+        identifier = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
+        key = await self._memory_store.read(
+            lambda transaction: self._keys.resolve(transaction, identifier)
+        )
+        if self._projection is not None and self._embedder is not None:
+            await self._projection.ensure_graph(key, self._embedder.dimensions)
+        return await self._ontology.replace(key, value)

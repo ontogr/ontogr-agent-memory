@@ -6,7 +6,7 @@ sidebar_label: AsyncMemory
 # `ontogr_mem.client.async_memory.AsyncMemory` \{#ontogr_mem-client-async_memory-AsyncMemory}
 
 ```python
-AsyncMemory(tenant:str, *, settings:MemorySettings | None = None, worker_concurrency:int = 4) -> None
+AsyncMemory(tenant:str, *, llm:Model | None = None, small_llm:Model | None = None, embedder:Embedder | None = None, settings:MemorySettings | None = None, run_worker:bool = True, worker_concurrency:int = 4) -> None
 ```
 
 Open memory for one tenant.
@@ -16,10 +16,11 @@ Open memory for one tenant.
 - [**user**](#ontogr_mem-client-async_memory-AsyncMemory-user) – Create, find, and update users.
 - [**graph**](#ontogr_mem-client-async_memory-AsyncMemory-graph) – Manage standalone and user graphs and their records.
 - [**task**](#ontogr_mem-client-async_memory-AsyncMemory-task) – Read and wait for background tasks.
+- [**ontology**](#ontogr_mem-client-async_memory-AsyncMemory-ontology) – Read and write the tenant's default ontology.
 
 **Functions:**
 
-- [**close**](#ontogr_mem-client-async_memory-AsyncMemory-close) – Release the memory store connection.
+- [**close**](#ontogr_mem-client-async_memory-AsyncMemory-close) – Stop the worker and release the projection and memory store connections.
 
 ## `close` \{#ontogr_mem-client-async_memory-AsyncMemory-close}
 
@@ -27,12 +28,18 @@ Open memory for one tenant.
 close() -> None
 ```
 
-Release the memory store connection.
+Stop the worker and release the projection and memory store connections.
 
 ## `graph` \{#ontogr_mem-client-async_memory-AsyncMemory-graph}
 
 ```python
-graph = Graphs(self._memory_store, tenant, keys=keys)
+graph = Graphs(self._memory_store, tenant, keys=keys, node=Nodes(self._memory_store, tenant, keys=keys, queries=queries, projection=self._projection, embedder=self._embedder), edge=Edges(self._memory_store, tenant, keys=keys, queries=queries, visibility=visibility, projection=self._projection, embedder=self._embedder), episode=Episodes(self._memory_store, tenant, keys=keys, queries=queries), claim=Claims(self._memory_store, tenant, keys=keys, queries=queries), ontology=ontology, projection=self._projection, embedder=self._embedder)
+```
+
+## `ontology` \{#ontogr_mem-client-async_memory-AsyncMemory-ontology}
+
+```python
+ontology = Ontologies(tenant, service=ontology)
 ```
 
 ## `task` \{#ontogr_mem-client-async_memory-AsyncMemory-task}
@@ -44,5 +51,5 @@ task = Tasks(self._memory_store, tenant)
 ## `user` \{#ontogr_mem-client-async_memory-AsyncMemory-user}
 
 ```python
-user = Users(self._memory_store, tenant)
+user = Users(self._memory_store, tenant, projection=self._projection, embedder=self._embedder)
 ```

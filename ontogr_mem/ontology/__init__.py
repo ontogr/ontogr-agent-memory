@@ -47,6 +47,7 @@ from ontogr_mem.ontology.models import (
     SetSymmetric,
     Status,
 )
+from ontogr_mem.ontology.service import OntologyService, OntologyValidator
 from ontogr_mem.ontology.validate import (
     EntityItem,
     EntityValidation,
@@ -79,7 +80,9 @@ __all__ = [
     "OntologyDeclaration",
     "OntologyError",
     "OntologyManager",
+    "OntologyService",
     "OntologySource",
+    "OntologyValidator",
     "Op",
     "Origin",
     "Pattern",
