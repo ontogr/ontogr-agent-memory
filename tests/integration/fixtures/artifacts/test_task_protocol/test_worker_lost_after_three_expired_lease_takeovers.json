@@ -1,0 +1,9 @@
+{
+  "final_error": "worker_lost",
+  "final_status": "failed",
+  "reclaim_attempts": [
+    1,
+    2
+  ],
+  "third_takeover_claimed": false
+}

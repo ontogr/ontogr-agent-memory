@@ -1,0 +1,11 @@
+{
+  "error_cleared": true,
+  "other_task_claimed_first": true,
+  "payload": {
+    "analysis": {
+      "claim": "keep"
+    }
+  },
+  "stage": "analyze",
+  "status": "pending"
+}

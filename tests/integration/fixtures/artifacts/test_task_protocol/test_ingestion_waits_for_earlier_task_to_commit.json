@@ -1,0 +1,6 @@
+{
+  "attempts_after_release": 0,
+  "earlier_task_blocked_later_task": true,
+  "later_task_unblocked_after_commit": true,
+  "next_task_claimed_in_order": true
+}

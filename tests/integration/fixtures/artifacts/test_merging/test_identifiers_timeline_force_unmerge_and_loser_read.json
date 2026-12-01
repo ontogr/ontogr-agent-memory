@@ -1,0 +1,9 @@
+{
+  "force_does_not_skip_identifier": true,
+  "force_succeeded": true,
+  "identifier_conflict_blocked": true,
+  "loser_hidden_after_merge": true,
+  "loser_reads_winner": true,
+  "timeline_conflict_blocked": true,
+  "unmerge_restores_loser": true
+}

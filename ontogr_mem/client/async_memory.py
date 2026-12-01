@@ -22,6 +22,7 @@ from ontogr_mem.api.users import Users
 from ontogr_mem.api.validation import ListQueryValidator
 from ontogr_mem.errors import InvalidIdentifierError
 from ontogr_mem.inference.ports import CrossEncoder, Embedder
+from ontogr_mem.ingestion.merging import MergeService
 from ontogr_mem.ingestion.worker import TaskWorker
 from ontogr_mem.models.common import TENANT_PATTERN
 from ontogr_mem.ontology import OntologyService
@@ -111,6 +112,7 @@ class AsyncMemory:
                 search=search,
                 projection=self._projection,
                 embedder=self._embedder,
+                merges=MergeService(self._memory_store, tenant),
             ),
             edge=Edges(
                 self._memory_store,

@@ -1,0 +1,4 @@
+{
+  "lease_renewed_after_ttl": true,
+  "stale_commit_rejected": true
+}
