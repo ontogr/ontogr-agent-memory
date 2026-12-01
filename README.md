@@ -851,15 +851,10 @@ episodes stale, including changes that only affect descriptions. The report does
 re-extract episodes automatically. To refresh one, write its text again, then forget
 the old episode.
 
-### Forget and export verbs
+### Export and audit verbs
 
 | Verb | Grant | Behavior |
 | --- | --- | --- |
-| `preview_forget` | forget | Returns a forget plan and a short-lived confirmation token. |
-| `forget` | forget | Invalidates a fact or confirms a hard forget. |
-| `forget_memory` | forget | Applies the request contract to a forget selector. |
-| `preview_clear_tenant` | admin | Returns a tenant clear plan and its confirmation token. |
-| `clear_tenant` | admin | Removes every episode, fact, entity, vector, and job for a tenant. |
 | `audit_log` | admin | Lists recent audit rows. |
 | `export` | export | Returns the tenant as deterministic JSON lines. |
 
@@ -883,7 +878,6 @@ Service errors carry a stable code, a message, and an optional hint:
 | `llm_unavailable` | A verb that needs a model was called without one. |
 | `rate_limited` | The caller spent its token budget for the minute. |
 | `payload_too_large` | A field is over its byte limit. |
-| `confirmation_required` | A destructive verb is missing its confirmation token. |
 | `internal` | An unexpected failure inside the service. |
 
 The default limits are 60 writes and 600 reads per caller per minute, 64 KiB per content field, and 100 results per read. The limiter is per process.
@@ -1039,7 +1033,6 @@ Settings classes use `pydantic-settings`. They read the `.env` file in the curre
 | `MEMORY_EXTRACTION_MODE` | Selects `two_pass` (the default) or `combined` entity and fact extraction. `two_pass` runs separate entity and fact passes. `combined` requests both in one pass. Invalid model replies can trigger retries. |
 | `MEMORY_LLM_` | Global and per-role model settings. See [Named model roles](#named-model-roles). |
 | `MEMORY_EMBEDDING_` | Provider selection, native FastEmbed options, endpoint settings and batch size. See [Language model and embedding layer](#language-model-and-embedding-layer). |
-| `MEMORY_FORGET_` | Forget confirmation secret. |
 | `MEMORY_` | Local stdio principal id, tenant, and grants. |
 
 Nested settings join their names with `__`, for example `MEMORY_FALKORDB_RESILIENCE__MAX_ATTEMPTS`. See [.env.example](https://github.com/ontogr/ontogr-agent-memory/blob/main/.env.example) for the test-service values.

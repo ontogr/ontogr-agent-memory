@@ -21,9 +21,6 @@ from ontogr_mem.service.contracts import (
     AddMemory,
     EntityPage,
     EntityView,
-    ForgetMemory,
-    ForgetMode,
-    ForgetResult,
     GetEntity,
     GetOntology,
     HostFact,
@@ -90,11 +87,6 @@ class VerbService(Protocol):
         self, principal: Principal, request: InvalidateMemory
     ) -> WriteReceipt:
         """Invalidate memory and return its write receipt."""
-
-    async def forget_memory(
-        self, principal: Principal, request: ForgetMemory
-    ) -> ForgetResult:
-        """Forget memory and return the outcome."""
 
     async def drain(self) -> None:
         """Wait for pending writes to finish."""
@@ -542,46 +534,6 @@ class Memory:
             },
         )
         return await self._service.invalidate(self._principal, request)
-
-    async def forget(
-        self,
-        *,
-        fact_id: str | None = None,
-        episode_id: str | None = None,
-        mode: ForgetMode = ForgetMode.INVALIDATE,
-        dry_run: bool = False,
-        confirm_token: str | None = None,
-        reason: str = "",
-    ) -> ForgetResult:
-        """Invalidate a Fact, or preview and confirm removal of an Episode.
-
-        Hard modes require a dry run followed by its confirm token in the same
-        open service lifetime. They are not exposed by agent forget tools.
-
-        Args:
-            fact_id: Fact target, mutually exclusive with episode_id.
-            episode_id: Episode target, mutually exclusive with fact_id.
-            mode: Invalidation, Deletion, Reset with memory_only, or Erase.
-            dry_run: Preview affected ids and return a confirm token.
-            confirm_token: Token from the preceding preview for a hard mode.
-            reason: Optional reason for the operation.
-
-        Returns:
-            Preview ids and token, a queued soft-forget receipt, or hard result.
-        """
-        request = validate_request(
-            ForgetMemory,
-            {
-                "tenant": self.tenant,
-                "fact_id": fact_id,
-                "episode_id": episode_id,
-                "mode": mode,
-                "dry_run": dry_run,
-                "confirm_token": confirm_token,
-                "reason": reason,
-            },
-        )
-        return await self._service.forget_memory(self._principal, request)
 
     async def get_job(self, job_id: str) -> JobView:
         """Return a job visible in this Tenant, including its result or error.

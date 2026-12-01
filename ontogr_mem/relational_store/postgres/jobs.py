@@ -7,14 +7,9 @@ from typing import TYPE_CHECKING
 
 from ontogr_mem.data_models.clock import Clock
 from ontogr_mem.data_models.jobs import Job, JobProgress, JobState
-from ontogr_mem.data_models.tenant import validate_tenant_id
 from ontogr_mem.data_models.timestamps import from_micros, to_micros
 from ontogr_mem.errors import StoreError
 from ontogr_mem.relational_store.engine import pg_connection
-from ontogr_mem.relational_store.jobs.erase_journal import (
-    ErasureRecord,
-    ErasureStatus,
-)
 from ontogr_mem.relational_store.jobs.errors import (
     IdempotencyConflictError,
     LeaseLostError,
@@ -22,7 +17,6 @@ from ontogr_mem.relational_store.jobs.errors import (
 from ontogr_mem.relational_store.jobs.rows import (
     JOB_COLUMNS,
     dumps,
-    erasure_from_row,
     job_from_row,
     job_values,
 )
@@ -196,8 +190,6 @@ class PostgresJobStore:
             )
             has_live_lease = await connection.fetchval(
                 "SELECT EXISTS (SELECT 1 FROM jobs WHERE tenant_id = $1 "
-                "AND status = 'running' AND lease_expires_at > $2) OR "
-                "EXISTS (SELECT 1 FROM erasures WHERE tenant = $1 "
                 "AND status = 'running' AND lease_expires_at > $2)",
                 tenant_id,
                 to_micros(now),
@@ -225,20 +217,6 @@ class PostgresJobStore:
                 )
                 return job_from_row(updated)
             return None
-
-    async def tenant_has_live_lease(self, tenant_id: str, now: datetime) -> bool:
-        """Return whether a job or erase row has a live lease for the tenant."""
-        async with pg_connection(self._pool) as connection:
-            return bool(
-                await connection.fetchval(
-                    "SELECT EXISTS (SELECT 1 FROM jobs WHERE tenant_id = $1 "
-                    "AND status = 'running' AND lease_expires_at > $2) OR "
-                    "EXISTS (SELECT 1 FROM erasures WHERE tenant = $1 "
-                    "AND status = 'running' AND lease_expires_at > $2)",
-                    tenant_id,
-                    to_micros(now),
-                )
-            )
 
     async def live_lease_expires_at(
         self, tenant_id: str, now: datetime
@@ -268,7 +246,7 @@ class PostgresJobStore:
                 )
 
     async def renew_leases(self, now: datetime) -> None:
-        """Renew this owner's live job and erasure leases."""
+        """Renew this owner's live job leases."""
         async with pg_connection(self._pool) as connection:
             await connection.execute(
                 "UPDATE jobs SET lease_expires_at = $1, heartbeat_at = $2 "
@@ -278,25 +256,12 @@ class PostgresJobStore:
                 to_micros(now),
                 self._owner_id,
             )
-            await connection.execute(
-                "UPDATE erasures SET lease_expires_at = $1, heartbeat_at = $2 "
-                "WHERE status = 'running' AND owner_id = $3 "
-                "AND lease_expires_at > $2",
-                to_micros(now) + self._lease_micros,
-                to_micros(now),
-                self._owner_id,
-            )
 
     async def release_leases(self) -> None:
-        """Release every job and erasure lease held by this owner."""
+        """Release every job lease held by this owner."""
         async with pg_connection(self._pool) as connection:
             await connection.execute(
                 "UPDATE jobs SET owner_id = NULL, lease_expires_at = NULL "
-                "WHERE owner_id = $1",
-                self._owner_id,
-            )
-            await connection.execute(
-                "UPDATE erasures SET owner_id = NULL, lease_expires_at = NULL "
                 "WHERE owner_id = $1",
                 self._owner_id,
             )
@@ -340,235 +305,5 @@ class PostgresJobStore:
             )
             return [row["tenant_id"] for row in rows]
 
-    async def delete_tenant(self, tenant_id: str) -> int:
-        """Delete a Tenant's jobs and their idempotency keys."""
-        validate_tenant_id(tenant_id)
-        async with pg_connection(self._pool) as connection:
-            status = await connection.execute(
-                "DELETE FROM jobs WHERE tenant_id = $1", tenant_id
-            )
-            return int(status.split()[-1])
-
-    async def create(self, record: ErasureRecord) -> str:
-        """Store a running erase row and return its id."""
-        if record.status is not ErasureStatus.RUNNING:
-            raise ValueError("new erase journal rows must be running")
-        now = self._clock.now()
-        async with pg_connection(self._pool) as connection:
-            await connection.execute(
-                "INSERT INTO erasures (erasure_id, tenant, mode, principal_id, "
-                "selector_kind, target, episode_ids, fact_ids, observation_ids, "
-                "entity_ids, created_at, status, last_step, finished_at, residue, "
-                "counts, owner_id, lease_expires_at, heartbeat_at) "
-                "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, "
-                "$12, $13, NULL, $14, $15, $16, $17, $18)",
-                record.erasure_id,
-                record.tenant,
-                record.mode,
-                record.principal_id,
-                record.selector_kind,
-                record.target,
-                dumps(record.episode_ids),
-                dumps(record.fact_ids),
-                dumps(record.observation_ids),
-                dumps(record.entity_ids),
-                to_micros(record.created_at),
-                record.status.value,
-                record.last_step,
-                dumps(record.residue),
-                dumps(record.counts),
-                self._owner_id,
-                to_micros(now) + self._lease_micros,
-                to_micros(now),
-            )
-            return record.erasure_id
-
-    async def step(self, erasure_id: str, step: str) -> None:
-        """Record the last completed step of a running erase row."""
-        if not step:
-            raise ValueError("erase step must not be empty")
-        async with pg_connection(self._pool) as connection:
-            await self._update_running(
-                connection, erasure_id, "step", step, to_micros(self._clock.now())
-            )
-
-    async def finish(
-        self,
-        erasure_id: str,
-        status: ErasureStatus,
-        residue: tuple[str, ...],
-        counts: tuple[tuple[str, int], ...],
-        at: datetime,
-    ) -> None:
-        """Close one running row with its final outcome."""
-        if status is ErasureStatus.RUNNING:
-            raise ValueError("erase journal finish requires a terminal status")
-        if any(count < 0 for _, count in counts):
-            raise ValueError("erase counts must not be negative")
-        async with pg_connection(self._pool) as connection:
-            await self._update_running(
-                connection,
-                erasure_id,
-                "finish",
-                status.value,
-                dumps(residue),
-                dumps(counts),
-                to_micros(at),
-                to_micros(self._clock.now()),
-            )
-
-    async def running(self, tenant: str | None = None) -> list[ErasureRecord]:
-        """Return running rows oldest first, optionally filtered by Tenant."""
-        query = (
-            "SELECT seq, erasure_id, tenant, mode, principal_id, selector_kind, "
-            "target, episode_ids, fact_ids, observation_ids, entity_ids, "
-            "created_at, status, last_step, finished_at, residue, counts "
-            "FROM erasures WHERE status = 'running'"
-        )
-        async with pg_connection(self._pool) as connection:
-            if tenant is None:
-                rows = await connection.fetch(query + " ORDER BY created_at, seq")
-            else:
-                rows = await connection.fetch(
-                    query + " AND tenant = $1 ORDER BY created_at, seq", tenant
-                )
-            return [erasure_from_row(row) for row in rows]
-
-    async def claim_recoverable(
-        self, tenant: str | None, now: datetime
-    ) -> list[ErasureRecord]:
-        """Claim expired running erase rows, optionally filtered by Tenant."""
-        lease_expiry = to_micros(now) + self._lease_micros
-        async with pg_connection(self._pool) as connection, connection.transaction():
-            if tenant is not None:
-                await connection.fetchval(
-                    "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", tenant
-                )
-                if await connection.fetchval(
-                    "SELECT EXISTS (SELECT 1 FROM jobs WHERE tenant_id = $1 "
-                    "AND status = 'running' AND lease_expires_at > $2)",
-                    tenant,
-                    to_micros(now),
-                ):
-                    return []
-            else:
-                tenants = await connection.fetch(
-                    "SELECT DISTINCT tenant FROM erasures WHERE status = 'running' "
-                    "AND (lease_expires_at IS NULL OR lease_expires_at <= $1) "
-                    "ORDER BY tenant",
-                    to_micros(now),
-                )
-                records: list[ErasureRecord] = []
-                for row in tenants:
-                    tenant_id = row["tenant"]
-                    await connection.fetchval(
-                        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-                        tenant_id,
-                    )
-                    if await connection.fetchval(
-                        "SELECT EXISTS (SELECT 1 FROM jobs WHERE tenant_id = $1 "
-                        "AND status = 'running' AND lease_expires_at > $2)",
-                        tenant_id,
-                        to_micros(now),
-                    ):
-                        continue
-                    claimed = await connection.fetch(
-                        "WITH candidates AS (SELECT seq FROM erasures "
-                        "WHERE tenant = $4 AND status = 'running' AND "
-                        "(lease_expires_at IS NULL OR lease_expires_at <= $1) AND "
-                        "(owner_id IS NULL OR lease_expires_at IS NULL OR "
-                        "lease_expires_at <= $1) "
-                        "ORDER BY created_at, seq FOR UPDATE SKIP LOCKED) "
-                        "UPDATE erasures SET owner_id = $2, lease_expires_at = $3, "
-                        "heartbeat_at = $1 WHERE seq IN "
-                        "(SELECT seq FROM candidates) RETURNING seq, erasure_id, "
-                        "tenant, mode, principal_id, selector_kind, target, "
-                        "episode_ids, fact_ids, observation_ids, entity_ids, "
-                        "created_at, status, last_step, finished_at, residue, counts",
-                        to_micros(now),
-                        self._owner_id,
-                        lease_expiry,
-                        tenant_id,
-                    )
-                    records.extend(erasure_from_row(item) for item in claimed)
-                return records
-            rows = await connection.fetch(
-                "WITH candidates AS (SELECT seq FROM erasures "
-                "WHERE status = 'running' AND "
-                "(lease_expires_at IS NULL OR lease_expires_at <= $1) AND "
-                "(owner_id IS NULL OR lease_expires_at IS NULL OR "
-                "lease_expires_at <= $1) AND "
-                "($4::text IS NULL OR tenant = $4) "
-                "ORDER BY created_at, seq FOR UPDATE SKIP LOCKED) "
-                "UPDATE erasures SET owner_id = $2, lease_expires_at = $3, "
-                "heartbeat_at = $1 WHERE seq IN (SELECT seq FROM candidates) "
-                "RETURNING seq, erasure_id, tenant, mode, principal_id, "
-                "selector_kind, target, episode_ids, fact_ids, observation_ids, "
-                "entity_ids, created_at, status, last_step, finished_at, "
-                "residue, counts",
-                to_micros(now),
-                self._owner_id,
-                lease_expiry,
-                tenant,
-            )
-            return [erasure_from_row(row) for row in rows]
-
-    async def get(self, erasure_id: str) -> ErasureRecord | None:
-        """Return one erase row or None when its id is unknown."""
-        async with pg_connection(self._pool) as connection:
-            row = await connection.fetchrow(
-                "SELECT seq, erasure_id, tenant, mode, principal_id, selector_kind, "
-                "target, episode_ids, fact_ids, observation_ids, entity_ids, "
-                "created_at, status, last_step, finished_at, residue, counts "
-                "FROM erasures WHERE erasure_id = $1",
-                erasure_id,
-            )
-            return None if row is None else erasure_from_row(row)
-
     async def close(self) -> None:
         """Keep the shared pool open; it lives for the process lifetime."""
-
-    async def _update_running(
-        self,
-        connection: "asyncpg.Connection",
-        erasure_id: str,
-        kind: str,
-        *values: object,
-    ) -> None:
-        """Apply one step or finish update and resolve its missing-row case."""
-        if kind == "step":
-            status = await connection.execute(
-                "UPDATE erasures SET last_step = $1 "
-                "WHERE erasure_id = $2 AND status = 'running' "
-                "AND owner_id = $3 AND lease_expires_at > "
-                "$4",
-                values[0],
-                erasure_id,
-                self._owner_id,
-                values[1],
-            )
-        else:
-            status = await connection.execute(
-                "UPDATE erasures SET status = $1, residue = $2, counts = $3, "
-                "finished_at = $4 WHERE erasure_id = $5 AND status = 'running' "
-                "AND owner_id = $6 AND lease_expires_at > "
-                "$7",
-                values[0],
-                values[1],
-                values[2],
-                values[3],
-                erasure_id,
-                self._owner_id,
-                values[4],
-            )
-        if status != "UPDATE 0":
-            return
-        current_status = await connection.fetchval(
-            "SELECT status FROM erasures WHERE erasure_id = $1", erasure_id
-        )
-        if current_status is None:
-            raise KeyError(erasure_id)
-        if current_status != ErasureStatus.RUNNING.value:
-            raise ValueError("erase journal row is already finished")
-        message = f"erasure {erasure_id} lease is no longer held"
-        raise LeaseLostError(message)

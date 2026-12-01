@@ -13,7 +13,6 @@ Async service operations used by the public Memory client.
 
 - [**add_memory**](#ontogr_mem-client-memory-VerbService-add_memory) – Add memory and return its write receipt.
 - [**drain**](#ontogr_mem-client-memory-VerbService-drain) – Wait for pending writes to finish.
-- [**forget_memory**](#ontogr_mem-client-memory-VerbService-forget_memory) – Forget memory and return the outcome.
 - [**get_entity**](#ontogr_mem-client-memory-VerbService-get_entity) – Return one entity view.
 - [**get_job**](#ontogr_mem-client-memory-VerbService-get_job) – Return the status of one write job.
 - [**get_ontology**](#ontogr_mem-client-memory-VerbService-get_ontology) – Return the ontology vocabulary for one tenant.
@@ -37,14 +36,6 @@ drain() -> None
 ```
 
 Wait for pending writes to finish.
-
-## `forget_memory` \{#ontogr_mem-client-memory-VerbService-forget_memory}
-
-```python
-forget_memory(principal:Principal, request:ForgetMemory) -> ForgetResult
-```
-
-Forget memory and return the outcome.
 
 ## `get_entity` \{#ontogr_mem-client-memory-VerbService-get_entity}
 

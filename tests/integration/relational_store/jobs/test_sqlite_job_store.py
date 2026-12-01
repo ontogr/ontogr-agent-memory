@@ -8,10 +8,6 @@ import pytest
 
 from ontogr_mem.data_models.jobs import JobProgress, JobState
 from ontogr_mem.relational_store.sqlite import SqliteJobStore
-from tests.contracts.erase_journal import (
-    EraseJournalContract,
-    make_erasure,
-)
 from tests.contracts.job_store import JobStoreContract, make_job
 
 
@@ -105,42 +101,3 @@ class TestSqliteJobStore(JobStoreContract):
 
         with pytest.raises(sqlite3.ProgrammingError):
             await store.get_job("j1")
-
-
-class TestSqliteEraseJournal(EraseJournalContract):
-    """The SQLite state file retains running erase rows after restart."""
-
-    @pytest.fixture
-    async def make_store(self, tmp_path):
-        """Close every state connection opened by a contract case."""
-        stores = []
-
-        async def make():
-            store = SqliteJobStore(str(tmp_path / f"erase-{len(stores)}.sqlite3"))
-            stores.append(store)
-            return store
-
-        yield make
-        for store in stores:
-            await store.close()
-
-    async def test_running_row_survives_reopening_the_state_file(self, tmp_path):
-        """A process restart leaves the journal ready for recovery."""
-        path = str(tmp_path / "erase-recovery.sqlite3")
-        store = SqliteJobStore(path)
-        record = make_erasure()
-        try:
-            await store.create(record)
-            await store.step(record.erasure_id, "retract")
-        finally:
-            await store.close()
-
-        reopened = SqliteJobStore(path)
-        try:
-            stored = await reopened.get(record.erasure_id)
-            assert stored is not None
-            assert stored.status.value == "running"
-            assert stored.last_step == "retract"
-            assert await reopened.running(record.tenant) == [stored]
-        finally:
-            await reopened.close()

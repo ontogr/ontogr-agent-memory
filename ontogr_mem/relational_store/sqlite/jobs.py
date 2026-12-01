@@ -9,17 +9,11 @@ from datetime import datetime
 from typing import TypeVar
 
 from ontogr_mem.data_models.jobs import Job, JobProgress, JobState
-from ontogr_mem.data_models.tenant import validate_tenant_id
 from ontogr_mem.data_models.timestamps import to_micros
 from ontogr_mem.relational_store.engine import open_sqlite_connection
-from ontogr_mem.relational_store.jobs.erase_journal import (
-    ErasureRecord,
-    ErasureStatus,
-)
 from ontogr_mem.relational_store.jobs.errors import IdempotencyConflictError
 from ontogr_mem.relational_store.jobs.rows import (
     dumps,
-    erasure_from_row,
     job_from_row,
 )
 from ontogr_mem.relational_store.schema.runner import ensure_sqlite_schema
@@ -204,10 +198,6 @@ class SqliteJobStore:
 
         return await asyncio.to_thread(lambda: self._locked(claim))
 
-    async def tenant_has_live_lease(self, tenant_id: str, now: datetime) -> bool:
-        """Report that SQLite jobs do not have leases."""
-        return False
-
     async def live_lease_expires_at(
         self, tenant_id: str, now: datetime
     ) -> datetime | None:
@@ -230,12 +220,6 @@ class SqliteJobStore:
     async def release_job(self, job_id: str) -> None:
         """Keep the SQLite adapter's no-lease behavior."""
         return
-
-    async def claim_recoverable(
-        self, tenant: str | None, now: datetime
-    ) -> list[ErasureRecord]:
-        """Return all running erase rows for single-process recovery."""
-        return await self.running(tenant)
 
     async def count_jobs(
         self, tenant_ids: Sequence[str], statuses: Sequence[JobState]
@@ -270,138 +254,6 @@ class SqliteJobStore:
             ]
 
         return await asyncio.to_thread(lambda: self._locked(tenants))
-
-    async def delete_tenant(self, tenant_id: str) -> int:
-        """Delete a Tenant's jobs and their idempotency keys."""
-        validate_tenant_id(tenant_id)
-
-        def delete(db: sqlite3.Connection) -> int:
-            cursor = db.execute("DELETE FROM jobs WHERE tenant_id = ?", (tenant_id,))
-            return cursor.rowcount
-
-        return await asyncio.to_thread(lambda: self._locked(delete))
-
-    async def create(self, record: ErasureRecord) -> str:
-        """Store a running erase row and return its id."""
-        if record.status is not ErasureStatus.RUNNING:
-            raise ValueError("new erase journal rows must be running")
-
-        def create(db: sqlite3.Connection) -> str:
-            db.execute(
-                "INSERT INTO erasures (erasure_id, tenant, mode, principal_id, "
-                "selector_kind, target, episode_ids, fact_ids, observation_ids, "
-                "entity_ids, created_at, status, last_step, finished_at, residue, "
-                "counts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)",
-                (
-                    record.erasure_id,
-                    record.tenant,
-                    record.mode,
-                    record.principal_id,
-                    record.selector_kind,
-                    record.target,
-                    dumps(record.episode_ids),
-                    dumps(record.fact_ids),
-                    dumps(record.observation_ids),
-                    dumps(record.entity_ids),
-                    to_micros(record.created_at),
-                    record.status.value,
-                    record.last_step,
-                    dumps(record.residue),
-                    dumps(record.counts),
-                ),
-            )
-            return record.erasure_id
-
-        return await asyncio.to_thread(lambda: self._locked(create))
-
-    async def step(self, erasure_id: str, step: str) -> None:
-        """Record the last completed step of a running erase row."""
-        if not step:
-            raise ValueError("erase step must not be empty")
-
-        def update(db: sqlite3.Connection) -> None:
-            cursor = db.execute(
-                "UPDATE erasures SET last_step = ? "
-                "WHERE erasure_id = ? AND status = 'running'",
-                (step, erasure_id),
-            )
-            if cursor.rowcount:
-                return
-            row = db.execute(
-                "SELECT status FROM erasures WHERE erasure_id = ?", (erasure_id,)
-            ).fetchone()
-            if row is None:
-                raise KeyError(erasure_id)
-            raise ValueError("erase journal row is already finished")
-
-        await asyncio.to_thread(lambda: self._locked(update))
-
-    async def finish(
-        self,
-        erasure_id: str,
-        status: ErasureStatus,
-        residue: tuple[str, ...],
-        counts: tuple[tuple[str, int], ...],
-        at: datetime,
-    ) -> None:
-        """Close one running row with its final outcome."""
-        if status is ErasureStatus.RUNNING:
-            raise ValueError("erase journal finish requires a terminal status")
-        if any(count < 0 for _, count in counts):
-            raise ValueError("erase counts must not be negative")
-
-        def update(db: sqlite3.Connection) -> None:
-            cursor = db.execute(
-                "UPDATE erasures SET status = ?, residue = ?, counts = ?, "
-                "finished_at = ? WHERE erasure_id = ? AND status = 'running'",
-                (
-                    status.value,
-                    dumps(residue),
-                    dumps(counts),
-                    to_micros(at),
-                    erasure_id,
-                ),
-            )
-            if cursor.rowcount:
-                return
-            row = db.execute(
-                "SELECT status FROM erasures WHERE erasure_id = ?", (erasure_id,)
-            ).fetchone()
-            if row is None:
-                raise KeyError(erasure_id)
-            raise ValueError("erase journal row is already finished")
-
-        await asyncio.to_thread(lambda: self._locked(update))
-
-    async def running(self, tenant: str | None = None) -> list[ErasureRecord]:
-        """Return running rows oldest first, optionally filtered by Tenant."""
-
-        def query(db: sqlite3.Connection) -> list[ErasureRecord]:
-            if tenant is None:
-                rows = db.execute(
-                    "SELECT * FROM erasures WHERE status = 'running' "
-                    "ORDER BY created_at, seq"
-                )
-            else:
-                rows = db.execute(
-                    "SELECT * FROM erasures WHERE status = 'running' "
-                    "AND tenant = ? ORDER BY created_at, seq",
-                    (tenant,),
-                )
-            return [erasure_from_row(row) for row in rows]
-
-        return await asyncio.to_thread(lambda: self._locked(query))
-
-    async def get(self, erasure_id: str) -> ErasureRecord | None:
-        """Return one erase row or None when its id is unknown."""
-
-        def query(db: sqlite3.Connection) -> ErasureRecord | None:
-            row = db.execute(
-                "SELECT * FROM erasures WHERE erasure_id = ?", (erasure_id,)
-            ).fetchone()
-            return None if row is None else erasure_from_row(row)
-
-        return await asyncio.to_thread(lambda: self._locked(query))
 
     async def close(self) -> None:
         """Close the connection under the same lock as all database calls."""

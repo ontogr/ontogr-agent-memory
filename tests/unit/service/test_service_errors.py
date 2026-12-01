@@ -4,7 +4,6 @@ import pytest
 
 from ontogr_mem.errors import AgentMemoryError
 from ontogr_mem.service.errors import (
-    ConfirmationRequiredError,
     ConflictError,
     ErrorCode,
     InternalError,
@@ -24,7 +23,6 @@ ERROR_CLASSES = (
     LLMUnavailableError,
     RateLimitedError,
     PayloadTooLargeError,
-    ConfirmationRequiredError,
     InternalError,
 )
 

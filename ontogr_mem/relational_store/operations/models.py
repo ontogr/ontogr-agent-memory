@@ -15,7 +15,6 @@ class OperationKind(StrEnum):
     WRITE = "write"
     RETRIEVE = "retrieve"
     INVALIDATE = "invalidate"
-    ERASE = "erase"
     EXPORT = "export"
     HISTORY = "history"
 

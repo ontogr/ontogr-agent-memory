@@ -14,13 +14,10 @@ from ontogr_mem.relational_store.audit import (
 from ontogr_mem.retrieval.neighbourhood import Neighbourhood
 from ontogr_mem.service.contracts import (
     AddMemory,
-    ClearTenant,
     ConsolidateMemory,
     EntityPage,
     EntityView,
     EpisodePage,
-    ForgetMemory,
-    ForgetMode,
     GetEntity,
     GetOntology,
     InvalidateMemory,
@@ -37,23 +34,14 @@ from ontogr_mem.service.contracts import (
     UpdateMemory,
     WriteReceipt,
 )
-from ontogr_mem.service.contracts import (
-    ForgetResult as ForgetContractResult,
-)
 from ontogr_mem.service.dependencies import ServiceDeps
-from ontogr_mem.service.forget.results import (
-    ClearTenantPreview,
-    ForgetPreview,
-    ForgetResult,
-)
-from ontogr_mem.service.forget.selector import ForgetSelector
-from ontogr_mem.service.forget.service import ForgetService, RecoveryReport
 from ontogr_mem.service.jobs import ServiceJobs
 from ontogr_mem.service.operation_context import OperationRecorder
 from ontogr_mem.service.principal import Principal
 from ontogr_mem.service.queries import ServiceQueries
 from ontogr_mem.summaries import EntityCard
 from ontogr_mem.temporal.lineage import FactHistory
+from ontogr_mem.temporal.report import Outcome
 
 
 class MemoryService:
@@ -61,12 +49,12 @@ class MemoryService:
 
     def __init__(self, deps: ServiceDeps) -> None:
         """Use dependencies assembled by the service bootstrap."""
+        self._deps = deps
         self._write_lock = asyncio.Lock()
         recorder = OperationRecorder(deps.operations, deps.tracer)
         self._jobs = ServiceJobs(deps, recorder, self._write_lock)
         self._queries = ServiceQueries(deps, recorder)
-        self._forget = ForgetService(deps, recorder, self._jobs, self._write_lock)
-        self._jobs.set_recovery_callback(self._forget.recover_tenant)
+        self._jobs.set_recovery_callback(self._recover_tenant)
 
     async def add_memory(
         self,
@@ -97,76 +85,6 @@ class MemoryService:
     ) -> WriteReceipt:
         """Close a current fact while preserving its historical version."""
         return await self._jobs.invalidate(principal, request, trace_id=trace_id)
-
-    async def preview_forget(
-        self,
-        principal: Principal,
-        *,
-        tenant: str,
-        selector: ForgetSelector,
-        mode: ForgetMode,
-        trace_id: str | None = None,
-    ) -> ForgetPreview:
-        """Resolve a forget target and return its short-lived confirmation."""
-        return await self._forget.preview_forget(
-            principal, tenant=tenant, selector=selector, mode=mode, trace_id=trace_id
-        )
-
-    async def forget(
-        self,
-        principal: Principal,
-        *,
-        tenant: str,
-        selector: ForgetSelector,
-        mode: ForgetMode,
-        confirm_token: str | None = None,
-        reason: str = "",
-        wait_seconds: float = 0.0,
-        trace_id: str | None = None,
-    ) -> ForgetResult | WriteReceipt:
-        """Invalidate a fact, or verify the confirmation token and run a hard forget."""
-        return await self._forget.forget(
-            principal,
-            tenant=tenant,
-            selector=selector,
-            mode=mode,
-            confirm_token=confirm_token,
-            reason=reason,
-            wait_seconds=wait_seconds,
-            trace_id=trace_id,
-        )
-
-    async def forget_memory(
-        self,
-        principal: Principal,
-        request: ForgetMemory,
-        *,
-        trace_id: str | None = None,
-    ) -> ForgetContractResult:
-        """Run a forget request through the selector-based forget operations."""
-        return await self._forget.forget_memory(principal, request, trace_id=trace_id)
-
-    async def preview_clear_tenant(
-        self,
-        principal: Principal,
-        tenant: str,
-        *,
-        trace_id: str | None = None,
-    ) -> ClearTenantPreview:
-        """Preview tenant-wide removal under the admin grant."""
-        return await self._forget.preview_clear_tenant(
-            principal, tenant, trace_id=trace_id
-        )
-
-    async def clear_tenant(
-        self,
-        principal: Principal,
-        request: ClearTenant,
-        *,
-        trace_id: str | None = None,
-    ) -> ForgetContractResult:
-        """Confirm a tenant-wide clear and remove memory, vectors, and jobs."""
-        return await self._forget.clear_tenant(principal, request, trace_id=trace_id)
 
     async def search_memory(
         self,
@@ -328,9 +246,19 @@ class MemoryService:
         """Report service availability and visible tenant job counts."""
         return await self._queries.get_status(principal, trace_id=trace_id)
 
-    async def recover_all(self) -> RecoveryReport:
-        """Finish pending commits and erasures for every known tenant."""
-        return await self._forget.recover_all()
+    async def recover_all(self) -> int:
+        """Finish pending temporal writes for every known tenant.
+
+        Returns:
+            The number of episodes recovered across all tenants.
+        """
+        tenant_ids = tuple(await self._deps.tenants.tenant_ids())
+        episodes_recovered = 0
+        for tenant_id in tenant_ids:
+            recovered = await self._recover_tenant(tenant_id)
+            if recovered is not None:
+                episodes_recovered += recovered
+        return episodes_recovered
 
     async def drain(self) -> None:
         """Wait until all queued tenant lanes finish."""
@@ -344,5 +272,20 @@ class MemoryService:
         """Recover pending work, then start the job runner."""
         async with self._write_lock:
             await self._jobs.start_heartbeat()
-            await self._forget.recover_all()
+            await self.recover_all()
             return await self._jobs.start()
+
+    async def _recover_tenant(self, tenant_id: str) -> int | None:
+        """Recover temporal episodes for one tenant when no worker owns a lease.
+
+        Returns:
+            The recovered episode count, or None when a live lease skipped recovery.
+        """
+        async with self._deps.state.tenant_lock(tenant_id):
+            now = self._deps.clock.now()
+            if await self._deps.state.live_lease_expires_at(tenant_id, now):
+                return None
+            runtime = await self._deps.tenants.get(tenant_id, create=True)
+            ontology = await runtime.ontology.catalog()
+            report = await runtime.engine(ontology, runtime.resolver.store).recover()
+        return report.counts[Outcome.EPISODE_RECOVERED.value]

@@ -17,7 +17,6 @@ _OPERATION_SPANS = {
     OperationKind.WRITE: SpanName.WRITE,
     OperationKind.RETRIEVE: SpanName.RETRIEVE,
     OperationKind.INVALIDATE: SpanName.FORGET,
-    OperationKind.ERASE: SpanName.ERASE,
     OperationKind.EXPORT: SpanName.EXPORT,
     OperationKind.HISTORY: SpanName.HISTORY,
 }

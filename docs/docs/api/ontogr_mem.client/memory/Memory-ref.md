@@ -23,7 +23,6 @@ when queued writes must finish.
 **Functions:**
 
 - [**drain**](#ontogr_mem-client-memory-Memory-drain) – Wait for this service's jobs to finish, including failed jobs.
-- [**forget**](#ontogr_mem-client-memory-Memory-forget) – Invalidate a Fact, or preview and confirm removal of an Episode.
 - [**get_entity**](#ontogr_mem-client-memory-Memory-get_entity) – Return a named entity and its facts. Text fields are untrusted data.
 - [**get_job**](#ontogr_mem-client-memory-Memory-get_job) – Return a job visible in this Tenant, including its result or error.
 - [**get_ontology**](#ontogr_mem-client-memory-Memory-get_ontology) – Return the ontology vocabulary accepted by this tenant.
@@ -53,30 +52,6 @@ Wait for this service's jobs to finish, including failed jobs.
 Read individual jobs to distinguish success from failure. Storage
 failures can still raise. Call before context exit when writes must
 finish; context exit otherwise cancels active work.
-
-## `forget` \{#ontogr_mem-client-memory-Memory-forget}
-
-```python
-forget(*, fact_id:str | None = None, episode_id:str | None = None, mode:ForgetMode = ForgetMode.INVALIDATE, dry_run:bool = False, confirm_token:str | None = None, reason:str = '') -> ForgetResult
-```
-
-Invalidate a Fact, or preview and confirm removal of an Episode.
-
-Hard modes require a dry run followed by its confirm token in the same
-open service lifetime. They are not exposed by agent forget tools.
-
-**Parameters:**
-
-- **fact_id** (<code>str | None</code>) – Fact target, mutually exclusive with episode_id.
-- **episode_id** (<code>str | None</code>) – Episode target, mutually exclusive with fact_id.
-- **mode** (<code>[ForgetMode](../../ontogr_mem.service.contracts/ForgetMode.md)</code>) – Invalidation, Deletion, Reset with memory_only, or Erase.
-- **dry_run** (<code>bool</code>) – Preview affected ids and return a confirm token.
-- **confirm_token** (<code>str | None</code>) – Token from the preceding preview for a hard mode.
-- **reason** (<code>str</code>) – Optional reason for the operation.
-
-**Returns:**
-
-- <code>[ForgetResult](../../ontogr_mem.service.contracts/ForgetResult.md)</code> – Preview ids and token, a queued soft-forget receipt, or hard result.
 
 ## `get_entity` \{#ontogr_mem-client-memory-Memory-get_entity}
 
