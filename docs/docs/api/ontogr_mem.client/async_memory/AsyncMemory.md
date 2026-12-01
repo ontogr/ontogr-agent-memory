@@ -61,7 +61,7 @@ ontology = Ontologies(tenant, service=ontology)
 ## `policy` \{#ontogr_mem-client-async_memory-AsyncMemory-policy}
 
 ```python
-policy = Policies(service=policies)
+policy = Policies(service=policies, calibration=CalibrationService(self._memory_store, policies, tenant, keys=keys))
 ```
 
 ## `privacy` \{#ontogr_mem-client-async_memory-AsyncMemory-privacy}

@@ -6,10 +6,15 @@ from typing import TYPE_CHECKING
 
 from ontogr_mem.api.validation import ListQueryValidator
 from ontogr_mem.errors import StaleVersionError
+from ontogr_mem.governance.calibration import CalibrationService
 from ontogr_mem.ingestion.submission import WriteRequest
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
 from ontogr_mem.models.common import Page
-from ontogr_mem.models.policy import AuthorityPolicy, PolicyVersion
+from ontogr_mem.models.policy import (
+    AuthorityPolicy,
+    CalibrationReport,
+    PolicyVersion,
+)
 from ontogr_mem.models.tasks import Task
 
 
@@ -154,9 +159,36 @@ class PolicyService:
 class Policies:
     """Public policy operations for one tenant."""
 
-    def __init__(self, *, service: PolicyService) -> None:
+    def __init__(
+        self, *, service: PolicyService, calibration: CalibrationService
+    ) -> None:
         """Bind the namespace to its policy service."""
         self._service = service
+        self._calibration = calibration
+
+    async def calibration_report(
+        self, *, graph_uuid: str | None = None
+    ) -> CalibrationReport:
+        """Return correction evidence and policy demotion suggestions."""
+        return await self._calibration.report(graph_uuid)
+
+    async def apply_calibration(
+        self,
+        *,
+        report_token: str,
+        suggestion_ids: list[str],
+        actor: str,
+        graph_uuid: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> Task:
+        """Queue selected report suggestions as a versioned policy change."""
+        return await self._calibration.apply(
+            report_token,
+            suggestion_ids,
+            actor=actor,
+            graph_uuid=graph_uuid,
+            idempotency_key=idempotency_key,
+        )
 
     async def get(self, *, graph_uuid: str | None = None) -> PolicyVersion:
         """Return the policy version in force for a graph or the tenant."""
