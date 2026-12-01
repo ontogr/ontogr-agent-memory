@@ -1,0 +1,13 @@
+{
+  "inherited": true,
+  "instructions": [
+    {
+      "name": "domain",
+      "text": "Use the vocabulary of the billing domain."
+    },
+    {
+      "name": "scope",
+      "text": "Only record facts about active accounts."
+    }
+  ]
+}

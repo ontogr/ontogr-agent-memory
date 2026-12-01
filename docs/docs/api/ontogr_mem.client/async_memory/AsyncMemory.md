@@ -16,6 +16,8 @@ Open memory for one tenant.
 - [**user**](#ontogr_mem-client-async_memory-AsyncMemory-user) – Create, find, and update users.
 - [**graph**](#ontogr_mem-client-async_memory-AsyncMemory-graph) – Manage standalone and user graphs and their records.
 - [**task**](#ontogr_mem-client-async_memory-AsyncMemory-task) – Read and wait for background tasks.
+- [**context**](#ontogr_mem-client-async_memory-AsyncMemory-context) – Manage context templates.
+- [**instructions**](#ontogr_mem-client-async_memory-AsyncMemory-instructions) – Read and write default instructions.
 - [**ontology**](#ontogr_mem-client-async_memory-AsyncMemory-ontology) – Read and write the tenant's default ontology.
 
 **Functions:**
@@ -30,10 +32,22 @@ close() -> None
 
 Stop the worker and release the projection and memory store connections.
 
+## `context` \{#ontogr_mem-client-async_memory-AsyncMemory-context}
+
+```python
+context = Context(self._memory_store, tenant)
+```
+
 ## `graph` \{#ontogr_mem-client-async_memory-AsyncMemory-graph}
 
 ```python
-graph = Graphs(self._memory_store, tenant, keys=keys, node=Nodes(self._memory_store, tenant, keys=keys, queries=queries, search=search, projection=self._projection, embedder=self._embedder, merges=MergeService(self._memory_store, tenant)), edge=Edges(self._memory_store, tenant, keys=keys, queries=queries, visibility=visibility, projection=self._projection, embedder=self._embedder), episode=Episodes(self._memory_store, tenant, keys=keys, queries=queries, llm=self._llm, embedder=self._embedder), claim=Claims(self._memory_store, tenant, keys=keys, queries=queries), ontology=ontology, search=search, projection=self._projection, embedder=self._embedder)
+graph = Graphs(self._memory_store, tenant, keys=keys, node=Nodes(self._memory_store, tenant, keys=keys, queries=queries, search=search, projection=self._projection, embedder=self._embedder, merges=MergeService(self._memory_store, tenant)), edge=Edges(self._memory_store, tenant, keys=keys, queries=queries, visibility=visibility, projection=self._projection, embedder=self._embedder), episode=Episodes(self._memory_store, tenant, keys=keys, queries=queries, llm=self._llm, embedder=self._embedder), claim=Claims(self._memory_store, tenant, keys=keys, queries=queries), instructions=instructions, ontology=ontology, search=search, context=context_builder, projection=self._projection, embedder=self._embedder)
+```
+
+## `instructions` \{#ontogr_mem-client-async_memory-AsyncMemory-instructions}
+
+```python
+instructions = Instructions(tenant, service=instructions)
 ```
 
 ## `ontology` \{#ontogr_mem-client-async_memory-AsyncMemory-ontology}
@@ -51,5 +65,5 @@ task = Tasks(self._memory_store, tenant)
 ## `user` \{#ontogr_mem-client-async_memory-AsyncMemory-user}
 
 ```python
-user = Users(self._memory_store, tenant, projection=self._projection, embedder=self._embedder)
+user = Users(self._memory_store, tenant, instructions=instructions, projection=self._projection, embedder=self._embedder)
 ```

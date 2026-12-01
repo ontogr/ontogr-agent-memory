@@ -1,0 +1,13 @@
+{
+  "inherited": true,
+  "instructions": [
+    {
+      "name": "personal_details",
+      "text": "Record the user's home city."
+    },
+    {
+      "name": "work_and_study",
+      "text": "Record the user's occupation."
+    }
+  ]
+}

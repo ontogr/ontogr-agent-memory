@@ -1,0 +1,10 @@
+{
+  "inherited": false,
+  "instructions": [
+    {
+      "name": "scope",
+      "text": "Only record facts about active accounts."
+    }
+  ],
+  "other_inherited": true
+}
