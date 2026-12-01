@@ -3,6 +3,7 @@
 from pydantic_ai.models import Model
 
 from ontogr_mem.context.instructions import InstructionsService
+from ontogr_mem.governance.policy_task import PolicySetProcessor, PolicySetWrite
 from ontogr_mem.inference.embedders import EmbeddingCache
 from ontogr_mem.inference.ports import Embedder
 from ontogr_mem.ingestion.extraction import EpisodeExtractor
@@ -71,6 +72,7 @@ class TaskProcessorFactory:
                 MergeWrite(merge, operation="unmerge"),
             )
         ]
+        processors.append(PolicySetProcessor(memory_store, projector, PolicySetWrite()))
         if self._llm is None or small_llm is None:
             return processors
         enricher = EpisodeEnricher(
