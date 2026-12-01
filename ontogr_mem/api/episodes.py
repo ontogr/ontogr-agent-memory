@@ -3,14 +3,20 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Any, Literal
+
+from pydantic_ai.models import Model
 
 from ontogr_mem.api.graphs import GraphKeyResolver
 from ontogr_mem.api.validation import ListQueryValidator
 from ontogr_mem.errors import NotFoundError
+from ontogr_mem.inference.ports import Embedder
+from ontogr_mem.ingestion.pipeline import EpisodeIngestionService
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
 from ontogr_mem.models.common import IdentifierValidator, Page
-from ontogr_mem.models.episodes import Episode
+from ontogr_mem.models.episodes import AddEpisodeResult, Episode
+from ontogr_mem.models.policy import SourceClass
 from ontogr_mem.models.records import ClaimRecord, EpisodeRecord
 from ontogr_mem.models.search import SearchFilters, SearchFilterValidator
 from ontogr_mem.search.validation import SearchRequestValidator
@@ -60,12 +66,79 @@ class Episodes:
         *,
         keys: GraphKeyResolver,
         queries: ListQueryValidator,
+        llm: Model | None = None,
+        embedder: Embedder | None = None,
     ) -> None:
-        """Bind the namespace to a memory store, one tenant, and its collaborators."""
+        """Bind the namespace to a memory store, its collaborators and ingest models."""
         self._memory_store = memory_store
         self._tenant = tenant
         self._keys = keys
         self._queries = queries
+        self._llm = llm
+        self._embedder = embedder
+
+    async def add(
+        self,
+        graph_uuid: str,
+        *,
+        data: str,
+        type: str = "text",  # noqa: A002
+        speaker: str | None = None,
+        reference_time: datetime | None = None,
+        document_id: str | None = None,
+        source_description: str | None = None,
+        metadata: dict[str, Any] | None = None,
+        source_id: str | None = None,
+        source_class: SourceClass | None = None,
+        strict_ontology: bool = False,
+        idempotency_key: str | None = None,
+    ) -> AddEpisodeResult:
+        """Store an episode and its pending extraction task without a model call.
+
+        Args:
+            graph_uuid: UUID of a graph or of the user who owns it.
+            data: Source content, at most 10000 characters.
+            type: Source kind, one of text, json or message.
+            speaker: Speaker of a message source.
+            reference_time: Time the content refers to, with a time zone.
+            document_id: Caller identifier of the source document.
+            source_description: Description of the source.
+            metadata: Caller metadata with at most ten scalar keys.
+            source_id: Caller supplied source identity.
+            source_class: Caller supplied authority class.
+            strict_ontology: Drop entities and edges outside the effective types.
+            idempotency_key: Tenant-scoped key that collapses repeated requests.
+
+        Returns:
+            The stored episode and the task that will extract it.
+
+        Raises:
+            ConfigurationError: A language model or embedder is not configured.
+            InvalidIdentifierError: The graph identifier is malformed.
+            InvalidRequestError: A submission argument fails validation.
+            NotFoundError: The graph does not exist in the tenant.
+        """
+        identifier = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
+        key = await self._memory_store.read(
+            lambda transaction: self._keys.resolve(transaction, identifier)
+        )
+        service = EpisodeIngestionService(
+            self._memory_store, llm=self._llm, embedder=self._embedder
+        )
+        return await service.submit(
+            key,
+            data=data,
+            type=type,
+            speaker=speaker,
+            reference_time=reference_time,
+            document_id=document_id,
+            source_description=source_description,
+            metadata=metadata,
+            source_id=source_id,
+            source_class=source_class,
+            strict_ontology=strict_ontology,
+            idempotency_key=idempotency_key,
+        )
 
     async def get(self, graph_uuid: str, episode_uuid: str) -> Episode:
         """Return one episode by its identifier.

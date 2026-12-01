@@ -1,0 +1,14 @@
+{
+  "claims": [
+    {
+      "modality": "asserted",
+      "predicate": "WORKS_AT",
+      "source_class": "unlabeled"
+    }
+  ],
+  "entities": [
+    "Acme Corporation",
+    "Ada"
+  ],
+  "processed": true
+}

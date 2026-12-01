@@ -1,0 +1,13 @@
+{
+  "attributes": {
+    "seats": 12,
+    "tier": "gold"
+  },
+  "edges": [
+    "SUBSCRIBES_TO"
+  ],
+  "labels": [
+    "Customer",
+    "Entity"
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "0c13a8476a83097f89249dc8575eb3141c4f0a458f79dc1bc84e73e04cf1ecd9": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "We need answer. Need determine pairs indexes cannot both describe same subject same time. Ada and headquarters. Values Paris, Rome. Can't both be HQ at same time likely conflict. Return pair 0,1. Need use tool final_result.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"conflicts\": [{\"left\": 0, \"right\": 1}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-a02d54df33343f7b",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "9ff2c34d2fbf9e7711e7d8a6c6d32793462e6a72f60051064ae7b936855b0f1a": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The text says Ada's headquarters is Paris, then Ada's headquarters is Rome. Newer fact: Rome. Summarize Ada: headquarters in Rome (previously Paris per text?). Just state newer fact: Ada's headquarters is Rome.\n\nParis: mentioned as a location; no info besides being headquarters earlier. Could skip or say \"Paris was stated as Ada's headquarters.\" Hmm, prefer newer fact but Paris entity itself—there's little. I'd say \"Paris is stated as a location of Ada's headquarters; later text states Ada's headquarters is Rome.\" Keep short. Maybe better to skip? There is information: headquarters of Ada. I'll give brief.\n\nRome: Ada's headquarters.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"summaries\": [{\"index\": 0, \"summary\": \"Ada's headquarters is Rome.\"}, {\"index\": 1, \"summary\": \"Paris is named as a headquarters location for Ada, though later text states Ada's headquarters is Rome.\"}, {\"index\": 2, \"summary\": \"Rome is the headquarters of Ada.\"}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-b20a676cadb71c8e",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "ca7e1625251666f83eb6b0376dfac48abad6baefeaee6e22b38f25c477a0430e": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "We need answer: choose pairs of values that cannot both describe same subject at same time. Subject Ada, predicate headquarters. Values Rome, Paris. Can't both. Return indexes pair. Need use tool final_result. Likely conflict 0-1. But consider \"Ada\" maybe person? headquarters predicate odd. Ada could be organization? Values Rome and Paris can't both be headquarters simultaneously, generally a subject can have multiple headquarters? Predicate HEADQUARTERS maybe location. Need pairs that cannot both describe same subject at same time. Rome and Paris mutually exclusive as single headquarters? Most likely. Return {left:0,right:1}. Ensure order maybe 0,1.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"conflicts\": [{\"left\": 0, \"right\": 1}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-a1d17a9e2d1a8902",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  }
+}

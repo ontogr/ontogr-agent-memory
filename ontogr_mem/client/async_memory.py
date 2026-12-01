@@ -64,6 +64,7 @@ class AsyncMemory:
         bootstrap = ServiceBootstrap(configuration)
         models = bootstrap.models(embedder=embedder, llm=llm, small_llm=small_llm)
         self._embedder = models.embedder
+        self._llm = models.llm
         self._small_llm = models.small_llm
         self._cross_encoder = cross_encoder or models.cross_encoder
         self._memory_store = bootstrap.memory_store(
@@ -125,6 +126,8 @@ class AsyncMemory:
                 tenant,
                 keys=keys,
                 queries=queries,
+                llm=self._llm,
+                embedder=self._embedder,
             ),
             claim=Claims(self._memory_store, tenant, keys=keys, queries=queries),
             ontology=ontology,
@@ -175,6 +178,7 @@ class AsyncMemory:
             self._memory_store,
             self._projection,
             embedder=self._embedder,
+            llm=self._llm,
             small_llm=self._small_llm,
         ).build()
         return TaskWorker(
