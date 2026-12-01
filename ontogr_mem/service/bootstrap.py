@@ -7,17 +7,22 @@ from pathlib import Path
 from uuid import uuid4
 
 from pydantic import Field, SecretStr, field_validator
+from pydantic_ai.models import Model
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ontogr_mem.combined_extraction.settings import ExtractionSettings
 from ontogr_mem.data_models.clock import Clock, SystemClock
 from ontogr_mem.errors import ConfigurationError, StoreInUseError
 from ontogr_mem.graphstore.protocol import GraphStore
+from ontogr_mem.inference.embedders import EmbedderFactory
+from ontogr_mem.inference.endpoint import LanguageModelFactory
+from ontogr_mem.inference.ports import Embedder
 from ontogr_mem.llm import RoleModels, build_models
 from ontogr_mem.memory_store.ports import MemoryStore
 from ontogr_mem.observability import NoOpTracer, Tracer
 from ontogr_mem.ontology.declaration import OntologyDeclaration
 from ontogr_mem.paths import ensure_directory
+from ontogr_mem.projection.ports import Projection
 from ontogr_mem.relational_store import (
     OperationStore,
     SqliteOperationStore,
@@ -462,6 +467,15 @@ async def _postgres_audit(
     return operations, audit_log, ChainedAuditSink(audit_log)
 
 
+@dataclass(frozen=True, slots=True)
+class ModelSet:
+    """Models available to a memory client or a worker."""
+
+    embedder: Embedder | None
+    llm: Model | None
+    small_llm: Model | None
+
+
 class ServiceBootstrap:
     """Build storage and inference adapters from one client configuration."""
 
@@ -494,3 +508,42 @@ class ServiceBootstrap:
         raise ConfigurationError(
             "Expected a sqlite:/// or postgresql:// URL.", "state_url"
         )
+
+    def models(
+        self,
+        *,
+        embedder: Embedder | None = None,
+        llm: Model | None = None,
+        small_llm: Model | None = None,
+    ) -> ModelSet:
+        """Use caller-supplied models first and build configured defaults."""
+        settings = self._settings
+        if embedder is None and settings.embedding_provider is not None:
+            try:
+                embedder = EmbedderFactory.build(settings)
+            except ImportError as error:
+                raise ConfigurationError("Install the fastembed extra.") from error
+        if llm is None and settings.llm_model:
+            llm = LanguageModelFactory.build(settings)
+        if small_llm is None and settings.llm_small_model:
+            small_llm = LanguageModelFactory.build(
+                settings, model_name=settings.llm_small_model
+            )
+        return ModelSet(
+            embedder=embedder,
+            llm=llm,
+            small_llm=small_llm or llm,
+        )
+
+    def projection(
+        self, embedder: Embedder
+    ) -> tuple[Projection, Callable[[], Awaitable[None]]]:
+        """Build the FalkorDB projection and return its connection cleanup."""
+        try:
+            from ontogr_mem.graphstore.falkordb.driver import FalkorDriver
+            from ontogr_mem.graphstore.falkordb.projection import FalkorProjection
+        except ImportError as error:
+            raise ConfigurationError("Install the falkordb extra.") from error
+
+        driver = FalkorDriver.from_url(self._settings.graph_url)
+        return FalkorProjection(driver, model=embedder.model_name), driver.close

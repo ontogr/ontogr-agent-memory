@@ -18,6 +18,7 @@ from ontogr_mem.store_urls import parse_graph_url
 from tests.integration.helpers.database import StateDatabase
 from tests.integration.helpers.falkordb import falkordb_url
 from tests.integration.helpers.postgres import postgres_schema
+from tests.integration.helpers.replay import RecordedEmbedder
 from tests.support.falkordb import falkordb_test_settings, falkordb_test_url
 from tests.support.graph_backend import GraphBackend
 from tests.support.neo4j import neo4j_test_settings, neo4j_test_url
@@ -99,6 +100,20 @@ def settings(tmp_path: Path, backend: str) -> Iterator[MemorySettings]:
         graph_url=falkordb_url(),
         _env_file=None,
     )
+
+
+@pytest.fixture
+def embedder(request: pytest.FixtureRequest) -> RecordedEmbedder:
+    """Return vectors recorded for the requesting integration test."""
+    module = request.node.module.__name__.split(".")[-1]
+    path = (
+        Path(__file__).parent
+        / "fixtures"
+        / "recordings"
+        / module
+        / f"{request.node.name}.json"
+    )
+    return RecordedEmbedder(path)
 
 
 @pytest.fixture
