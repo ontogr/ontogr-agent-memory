@@ -1,0 +1,7 @@
+{
+  "context": "Facts\n- Ada works at Contoso (Date range: 2025-06-01T00:00:00+00:00 - present); role: senior\n\nPeople\n- Ada\n- Contoso\n\nSources\n- Ada works at Contoso\n",
+  "episodes": [
+    "Ada works at Contoso"
+  ],
+  "truncated": false
+}

@@ -1,0 +1,10 @@
+{
+  "inherited": false,
+  "instructions": [
+    {
+      "name": "work_and_study",
+      "text": "Record the user's occupation."
+    }
+  ],
+  "other_inherited": true
+}

@@ -5,16 +5,23 @@ from __future__ import annotations
 import builtins
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, Protocol
 from uuid import uuid4
 
 from pydantic import ValidationError
 
+from ontogr_mem.context.instructions import InstructionsService
 from ontogr_mem.errors import InvalidRequestError, NotFoundError
 from ontogr_mem.inference.ports import Embedder
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
 from ontogr_mem.models.claims import Claim, Modality
 from ontogr_mem.models.common import GraphKey, IdentifierValidator, Page
+from ontogr_mem.models.context import (
+    ContextRequest,
+    GraphContext,
+    Instruction,
+    InstructionSet,
+)
 from ontogr_mem.models.edges import Edge
 from ontogr_mem.models.episodes import Episode
 from ontogr_mem.models.graphs import (
@@ -38,6 +45,23 @@ if TYPE_CHECKING:
     from ontogr_mem.api.episodes import Episodes
     from ontogr_mem.api.nodes import Nodes
     from ontogr_mem.api.search import Search
+
+
+class ContextBuilderPort(Protocol):
+    """Assemble a context block for one resolved graph."""
+
+    async def build(
+        self,
+        key: GraphKey,
+        *,
+        query: str,
+        max_characters: int,
+        template: str | None,
+        include_results: bool,
+        as_of: datetime | None,
+        known_at: datetime | None,
+    ) -> GraphContext:
+        """Return a block within the character budget."""
 
 
 class GraphKeyResolver:
@@ -86,8 +110,10 @@ class Graphs:
         edge: Edges,
         episode: Episodes,
         claim: Claims,
+        instructions: InstructionsService,
         ontology: OntologyService,
         search: Search,
+        context: ContextBuilderPort,
         projection: Projection | None = None,
         embedder: Embedder | None = None,
     ) -> None:
@@ -95,10 +121,12 @@ class Graphs:
         self._memory_store = memory_store
         self._tenant = tenant
         self._keys = keys
+        self._context = context
         self.node = node
         self.edge = edge
         self.episode = episode
         self.claim = claim
+        self._instructions = instructions
         self._ontology = ontology
         self.search = search
         self._projection = projection
@@ -302,6 +330,32 @@ class Graphs:
 
         return await self._memory_store.read(work)
 
+    async def get_instructions(self, graph_uuid: str) -> InstructionSet:
+        """Return the graph's effective extraction instructions."""
+        identifier = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
+        return await self._memory_store.read(
+            lambda transaction: self._instructions.read(
+                transaction,
+                self._keys.resolve(transaction, identifier),
+                "extraction",
+            )
+        )
+
+    async def set_instructions(
+        self, graph_uuid: str, *, instructions: Sequence[Instruction]
+    ) -> InstructionSet:
+        """Replace the graph's extraction instructions or inherit the tenant default."""
+        identifier = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
+        value = self._instructions.validate("extraction", list(instructions))
+        return await self._memory_store.write(
+            lambda transaction: self._instructions.write(
+                transaction,
+                self._keys.resolve(transaction, identifier),
+                "extraction",
+                value,
+            )
+        )
+
     async def get_ontology(self, graph_uuid: str) -> Ontology:
         """Return the closest ontology that applies to this graph."""
         identifier = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
@@ -329,6 +383,78 @@ class Graphs:
         if self._projection is not None and self._embedder is not None:
             await self._projection.ensure_graph(key, self._embedder.dimensions)
         return await self._ontology.replace(key, value)
+
+    async def get_context(
+        self,
+        graph_uuid: str,
+        *,
+        query: str,
+        max_characters: int = 2500,
+        template_uuid: str | None = None,
+        include_results: bool = False,
+        as_of: datetime | None = None,
+        known_at: datetime | None = None,
+    ) -> GraphContext:
+        """Return one context block for a query, with optional source records.
+
+        Args:
+            graph_uuid: UUID of a graph or of its user.
+            query: Text used to rank the records behind the block.
+            max_characters: Character budget, from 1 to 50000.
+            template_uuid: Saved layout to render instead of the default block.
+            include_results: Return the selected edges, nodes and episodes.
+            as_of: World time used to select valid facts.
+            known_at: Time whose stored fact states should be returned.
+
+        Returns:
+            The rendered block, its truncation flag and the requested records.
+
+        Raises:
+            InvalidRequestError: Query, budget or time filter is invalid.
+            InvalidIdentifierError: A UUID is malformed.
+            NotFoundError: The graph or the template does not exist.
+        """
+        identifier = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
+        try:
+            request = ContextRequest(
+                query=query,
+                max_characters=max_characters,
+                template_uuid=template_uuid,
+                include_results=include_results,
+                as_of=as_of,
+                known_at=known_at,
+            )
+        except ValidationError as error:
+            raise InvalidRequestError.from_validation(error) from error
+        template_identifier = (
+            None
+            if request.template_uuid is None
+            else IdentifierValidator.parse_uuid(request.template_uuid, "template_uuid")
+        )
+
+        def read_template(transaction: MemoryStoreTransaction) -> str | None:
+            if template_identifier is None:
+                return None
+            item = transaction.get_template(self._tenant, template_identifier)
+            if item is None:
+                raise NotFoundError(
+                    f"Context template {template_identifier} does not exist"
+                )
+            return item.template
+
+        template = await self._memory_store.read(read_template)
+        key = await self._memory_store.read(
+            lambda transaction: self._keys.resolve(transaction, identifier)
+        )
+        return await self._context.build(
+            key,
+            query=request.query,
+            max_characters=request.max_characters,
+            template=template,
+            include_results=request.include_results,
+            as_of=request.as_of,
+            known_at=request.known_at,
+        )
 
     async def search_edges(
         self,

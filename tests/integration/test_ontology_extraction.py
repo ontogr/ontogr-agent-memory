@@ -440,3 +440,58 @@ class TestOntologyExtraction:
                 "undeclared": done.result.counts["entity_type_undeclared"],
             },
         )
+
+    async def test_instruction_text_reaches_the_prompt(
+        self, memory_factory: Callable[..., Any], embedder: Any
+    ) -> None:
+        """Graph instructions are sent to the extraction model as domain guidance."""
+        seen: list[str] = []
+
+        async def respond(
+            messages: list[ModelMessage], info: AgentInfo
+        ) -> ModelResponse:
+            seen.extend(str(message) for message in messages)
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        tool_name=info.output_tools[0].name,
+                        args={
+                            "entities": [
+                                {
+                                    "name": "Atlas",
+                                    "type": "person",
+                                    "quote": "Atlas",
+                                }
+                            ],
+                            "claims": [],
+                        },
+                    )
+                ]
+            )
+
+        memory = await memory_factory(
+            embedder=embedder, llm=FunctionModel(respond), small_llm=_passive_model()
+        )
+        graph = await memory.graph.create(graph_id="ontology-instructions-prompt")
+        text = "Call people by their badge code."
+        await memory.instructions.set_default(
+            kind="extraction",
+            instructions=[{"name": "vocabulary", "text": text}],
+        )
+        result = await memory.graph.episode.add(
+            graph.uuid,
+            data="Atlas works late.",
+            reference_time=_REFERENCE_TIME,
+        )
+        assert (
+            await memory.task.wait(result.task.uuid, timeout=30)
+        ).status == "succeeded"
+        assert any(text in message for message in seen)
+        assert_artifact(
+            recording_path(
+                "test_ontology_extraction",
+                "test_instruction_text_reaches_the_prompt",
+                kind="artifacts",
+            ),
+            {"instruction_seen": any(text in message for message in seen)},
+        )

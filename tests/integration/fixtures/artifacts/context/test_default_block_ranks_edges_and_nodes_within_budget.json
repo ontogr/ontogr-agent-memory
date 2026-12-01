@@ -1,0 +1,13 @@
+{
+  "context": "- Ada knows Grace (Date range: 2025-06-01T00:00:00+00:00 - present)\n- Ada\n- Grace\n- Ada works at Contoso (Date range: 2025-06-01T00:00:00+00:00 - present)\n- Contoso\n",
+  "edges": [
+    "Ada knows Grace",
+    "Ada works at Contoso"
+  ],
+  "nodes": [
+    "Ada",
+    "Grace",
+    "Contoso"
+  ],
+  "truncated": false
+}

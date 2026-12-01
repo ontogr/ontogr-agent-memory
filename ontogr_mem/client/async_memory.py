@@ -11,15 +11,18 @@ from pydantic_ai.models import Model
 from typing_extensions import Self
 
 from ontogr_mem.api.claims import Claims
+from ontogr_mem.api.context import Context, ContextBuilder
 from ontogr_mem.api.edges import Edges
 from ontogr_mem.api.episodes import Episodes
 from ontogr_mem.api.graphs import GraphKeyResolver, Graphs
+from ontogr_mem.api.instructions import Instructions
 from ontogr_mem.api.nodes import Nodes
 from ontogr_mem.api.ontology import Ontologies
 from ontogr_mem.api.search import Search
 from ontogr_mem.api.tasks import Tasks
 from ontogr_mem.api.users import Users
 from ontogr_mem.api.validation import ListQueryValidator
+from ontogr_mem.context.instructions import InstructionsService
 from ontogr_mem.errors import InvalidIdentifierError
 from ontogr_mem.inference.ports import CrossEncoder, Embedder
 from ontogr_mem.ingestion.merging import MergeService
@@ -40,6 +43,8 @@ class AsyncMemory:
         user: Create, find, and update users.
         graph: Manage standalone and user graphs and their records.
         task: Read and wait for background tasks.
+        context: Manage context templates.
+        instructions: Read and write default instructions.
         ontology: Read and write the tenant's default ontology.
     """
 
@@ -92,11 +97,16 @@ class AsyncMemory:
 
         keys = GraphKeyResolver(tenant)
         queries = ListQueryValidator()
+        instructions = InstructionsService(self._memory_store)
+        context_builder = ContextBuilder(
+            self._memory_store, keys, search, self._cross_encoder
+        )
         ontology = OntologyService(self._memory_store, self._projection)
         visibility = FactVisibility()
         self.user = Users(
             self._memory_store,
             tenant,
+            instructions=instructions,
             projection=self._projection,
             embedder=self._embedder,
         )
@@ -132,12 +142,16 @@ class AsyncMemory:
                 embedder=self._embedder,
             ),
             claim=Claims(self._memory_store, tenant, keys=keys, queries=queries),
+            instructions=instructions,
             ontology=ontology,
             search=search,
+            context=context_builder,
             projection=self._projection,
             embedder=self._embedder,
         )
         self.task = Tasks(self._memory_store, tenant)
+        self.context = Context(self._memory_store, tenant)
+        self.instructions = Instructions(tenant, service=instructions)
         self.ontology = Ontologies(tenant, service=ontology)
 
         self._worker = self._build_worker(worker_concurrency) if run_worker else None

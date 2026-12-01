@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import uuid4
 
 from pydantic import ValidationError
 
 from ontogr_mem.api.episodes import EpisodeMetadataAssembler
+from ontogr_mem.context.instructions import InstructionsService
 from ontogr_mem.errors import ConfigurationError, InvalidRequestError, NotFoundError
 from ontogr_mem.inference.embedders import EmbeddingCache
 from ontogr_mem.inference.ports import Embedder
@@ -16,6 +18,7 @@ from ontogr_mem.ingestion.user_node import UserNode
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
 from ontogr_mem.models._validation import MetadataValue
 from ontogr_mem.models.common import GraphKey, IdentifierValidator, Page
+from ontogr_mem.models.context import Instruction, InstructionSet
 from ontogr_mem.models.graphs import Graph
 from ontogr_mem.models.nodes import Node
 from ontogr_mem.models.users import (
@@ -45,12 +48,14 @@ class Users:
         memory_store: MemoryStore,
         tenant: str,
         *,
+        instructions: InstructionsService,
         projection: Projection | None = None,
         embedder: Embedder | None = None,
     ) -> None:
         """Bind the namespace to a memory store, collaborators and graph adapters."""
         self._memory_store = memory_store
         self._tenant = tenant
+        self._instructions = instructions
         self._projection = projection
         self._embedder = embedder
 
@@ -375,3 +380,15 @@ class Users:
             )
 
         return await self._memory_store.read(work)
+
+    async def get_summary_instructions(self, user_uuid: str) -> InstructionSet:
+        """Read the instructions that shape this user's summary."""
+        return await self._instructions.get_summary(self._tenant, user_uuid)
+
+    async def set_summary_instructions(
+        self, user_uuid: str, *, instructions: Sequence[Instruction]
+    ) -> InstructionSet:
+        """Replace the instructions that shape this user's summary."""
+        return await self._instructions.set_summary(
+            self._tenant, user_uuid, instructions=list(instructions)
+        )
