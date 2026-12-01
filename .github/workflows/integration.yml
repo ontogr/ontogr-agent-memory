@@ -136,7 +136,33 @@ jobs:
               --ignore=tests/integration/service
               --ignore=tests/integration/temporal
               --ignore=tests/integration/vectorstore
-            services: falkordb
+            services: falkordb relational
+            workers: "0"
+            timeout: 30
+          - name: memory-postgres
+            backend: postgres
+            paths: >-
+              tests/integration
+              --ignore=tests/integration/access
+              --ignore=tests/integration/agent
+              --ignore=tests/integration/client
+              --ignore=tests/integration/consolidation
+              --ignore=tests/integration/graphstore
+              --ignore=tests/integration/ingestion
+              --ignore=tests/integration/integrations
+              --ignore=tests/integration/journey
+              --ignore=tests/integration/llm
+              --ignore=tests/integration/mcp_server
+              --ignore=tests/integration/observability
+              --ignore=tests/integration/ontology
+              --ignore=tests/integration/relational_store
+              --ignore=tests/integration/resolution
+              --ignore=tests/integration/retrieval
+              --ignore=tests/integration/server
+              --ignore=tests/integration/service
+              --ignore=tests/integration/temporal
+              --ignore=tests/integration/vectorstore
+            services: falkordb relational
             workers: "0"
             timeout: 30
     env:

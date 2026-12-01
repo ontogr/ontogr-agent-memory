@@ -1,4 +1,4 @@
-.PHONY: sync test test-integration services-up services-down test-all cov-report cov lint-typing lint-style lint-fmt lint-check lint-typos lint-actions lint-all security-bandit security-audit security build wheel-test image-build image-up image-down check-distribution changelog clean help docs-generate docs-api docs-config docs-install docs-dev docs-build docs-lint-links docs-check-version docs-version docs-test sync-docs-pins
+.PHONY: sync test test-integration test-integration-postgres services-up services-down test-all cov-report cov lint-typing lint-style lint-fmt lint-check lint-typos lint-actions lint-all security-bandit security-audit security build wheel-test image-build image-up image-down check-distribution changelog clean help docs-generate docs-api docs-config docs-install docs-dev docs-build docs-lint-links docs-check-version docs-version docs-test sync-docs-pins
 
 export UV_LOCKED = 1
 UV_SYNC_ARGS ?= --no-extra fastembed-gpu
@@ -8,6 +8,7 @@ help:
 	@echo "  make sync             - Sync project and install dependencies"
 	@echo "  make test             - Run unit tests with coverage"
 	@echo "  make test-integration - Run integration tests (requires external services; INTEGRATION_PATHS=<paths> picks modules)"
+	@echo "  make test-integration-postgres - Run integration tests with PostgreSQL state"
 	@echo "  make services-up      - Start the FalkorDB, Neo4j and Postgres test services (SERVICES=<names> starts only those)"
 	@echo "  make services-down    - Stop the test services and remove their volumes"
 	@echo "  make test-all         - Run unit and integration tests in order"
@@ -62,6 +63,10 @@ test-integration:
 		-o "addopts=--strict-markers --strict-config --disable-socket --allow-unix-socket -ra" \
 		--cov=ontogr_mem --cov-report=xml:coverage-integration.xml \
 		--junitxml=pytest-integration-results.xml
+
+# Runs the integration tests with PostgreSQL as the AsyncMemory state database.
+test-integration-postgres:
+	INTEGRATION_BACKEND=postgres $(MAKE) test-integration
 
 # SERVICES names the compose services to start: falkordb, neo4j and relational.
 # It starts all of them when empty.

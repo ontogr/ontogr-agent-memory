@@ -463,18 +463,18 @@ async def _postgres_audit(
 
 
 class ServiceBootstrap:
-    """Build storage adapters from one client configuration."""
+    """Build storage and inference adapters from one client configuration."""
 
     def __init__(self, settings: MemorySettings) -> None:
         """Store the settings shared by every adapter this class builds.
 
         Args:
-            settings: Client configuration for the storage adapters.
+            settings: Client configuration for the storage and model adapters.
         """
         self._settings = settings
 
     def memory_store(self, *, worker_concurrency: int = 4) -> MemoryStore:
-        """Open the SQLite memory store at the configured state URL."""
+        """Open the configured SQLite or PostgreSQL memory store."""
         url = self._settings.state_url
         if url.startswith("sqlite:///") and url != "sqlite:///":
             from ontogr_mem.relational_store.sqlite.memory_store import (
@@ -483,4 +483,14 @@ class ServiceBootstrap:
 
             database_path = Path(url.split("///", maxsplit=1)[1]).expanduser()
             return SqliteMemoryStore(database_path)
-        raise ConfigurationError("Expected a sqlite:/// URL.", "state_url")
+        if url.startswith("postgresql://"):
+            try:
+                from ontogr_mem.relational_store.postgres.memory_store import (
+                    PostgresMemoryStore,
+                )
+            except ImportError as error:
+                raise ConfigurationError("Install the postgres extra.") from error
+            return PostgresMemoryStore(url, worker_concurrency=worker_concurrency)
+        raise ConfigurationError(
+            "Expected a sqlite:/// or postgresql:// URL.", "state_url"
+        )
