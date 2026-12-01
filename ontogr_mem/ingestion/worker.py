@@ -69,14 +69,19 @@ class TaskWorker:
         owner = str(uuid4())
         task_types = set(self._processors)
         while True:
-            claimed = await self._memory_store.write(
-                lambda transaction: transaction.claim_task(
-                    owner,
-                    self.TASK_TTL_SECONDS,
-                    tenant=self._tenant,
-                    types=task_types,
+            try:
+                claimed = await self._memory_store.write(
+                    lambda transaction: transaction.claim_task(
+                        owner,
+                        self.TASK_TTL_SECONDS,
+                        tenant=self._tenant,
+                        types=task_types,
+                    )
                 )
-            )
+            except Exception:
+                _LOGGER.warning("Memory task claim failed", exc_info=True)
+                await asyncio.sleep(self.POLL_SECONDS)
+                continue
             if claimed is None:
                 await asyncio.sleep(self.POLL_SECONDS)
                 continue

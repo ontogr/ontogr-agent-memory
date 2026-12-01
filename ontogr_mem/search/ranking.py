@@ -50,6 +50,31 @@ class CandidateRanker:
         """Fuse the two ranked legs with reciprocal rank fusion."""
         return self._calculator.rrf([legs.full_text, legs.vector])
 
+    def _append_unvectored(
+        self,
+        ordered: list[str],
+        scores: list[float],
+        legs: Any,
+        texts: Mapping[str, str],
+    ) -> tuple[list[str], list[float]]:
+        """Keep candidates without a stored vector after the MMR order.
+
+        They follow in fused order, and their scores never exceed the last MMR
+        score, so the list stays sorted by score.
+        """
+        ranked = set(ordered)
+        fused_order, fused_scores = self.fuse(legs)
+        cap = scores[-1] if scores else float("inf")
+        extra = [
+            (uuid, min(score, cap))
+            for uuid, score in zip(fused_order, fused_scores, strict=True)
+            if uuid in texts and uuid not in ranked
+        ]
+        return (
+            [*ordered, *(uuid for uuid, _ in extra)],
+            [*scores, *(score for _, score in extra)],
+        )
+
     async def rank(
         self,
         key: GraphKey,
@@ -70,7 +95,7 @@ class CandidateRanker:
         if reranker == "mmr":
             if query_vector is None:
                 raise ConfigurationError("An embedder is required for mmr.")
-            ordered, scores = self._calculator.mmr(
+            mmr_order, mmr_scores = self._calculator.mmr(
                 query_vector,
                 {
                     uuid: vector
@@ -78,6 +103,9 @@ class CandidateRanker:
                     if uuid in texts
                 },
                 mmr_lambda=mmr_lambda or 0.0,
+            )
+            ordered, scores = self._append_unvectored(
+                mmr_order, mmr_scores, legs, texts
             )
         elif reranker == "cross_encoder":
             if self._cross_encoder is None:
@@ -104,15 +132,18 @@ class CandidateRanker:
                 center, edges, max_hops=MAX_HOPS
             )
             distances = {
-                edge.uuid: min(
-                    value
-                    for value in (
-                        node_distances.get(edge.source_uuid),
-                        node_distances.get(edge.target_uuid),
+                **node_distances,
+                **{
+                    edge.uuid: min(
+                        value
+                        for value in (
+                            node_distances.get(edge.source_uuid),
+                            node_distances.get(edge.target_uuid),
+                        )
+                        if value is not None
                     )
-                    if value is not None
-                )
-                for edge in edges
+                    for edge in edges
+                },
             }
             ordered, scores = self._calculator.node_distance_order(pool, distances)
         elif reranker == "episode_mentions":

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 from redis.exceptions import ResponseError
 
 from ontogr_mem.errors import ConfigurationError
-from ontogr_mem.graphstore.falkordb.driver import FalkorDriver
+from ontogr_mem.graphstore.falkordb.driver import FalkorDriver, sanitize_parameters
 from ontogr_mem.inference.ports import ContentHash
 from ontogr_mem.projection.ops import (
     Delete,
@@ -331,10 +331,12 @@ class FalkorProjection(Projection):
         )
         await graph.query(
             f"MERGE (n:{label} {{uuid: $uuid}}) SET n += $props",
-            {
-                "uuid": uuid,
-                "props": self._encoder.without_stale_prefixes(existing, properties),
-            },
+            sanitize_parameters(
+                {
+                    "uuid": uuid,
+                    "props": self._encoder.without_stale_prefixes(existing, properties),
+                }
+            ),
         )
 
     async def _upsert_entity(
@@ -374,6 +376,12 @@ class FalkorProjection(Projection):
             **self._encoder.vector_property(vectors, op.content, "content_embedding"),
         }
         await self._merge_node(graph, "Episodic", op.uuid, properties)
+        # Every episode op carries the complete mention list, so edges that the
+        # list no longer names are removed before the list is written.
+        await graph.query(
+            "MATCH (:Episodic {uuid: $episode})-[m:MENTIONS]->() DELETE m",
+            {"episode": op.uuid},
+        )
         for mention in op.mentions:
             mention_uuid = mention.uuid or str(
                 uuid.uuid5(
@@ -383,15 +391,15 @@ class FalkorProjection(Projection):
             )
             await graph.query(
                 "MATCH (e:Episodic {uuid: $episode}), (n:Entity {uuid: $entity}) "
-                "MERGE (e)-[m:MENTIONS {uuid: $mention}]->(n) "
-                "SET m.name = $name, m.created_at = $created_at",
-                {
-                    "episode": op.uuid,
-                    "entity": mention.entity_uuid,
-                    "mention": mention_uuid,
-                    "name": mention.name,
-                    "created_at": None,
-                },
+                "MERGE (e)-[m:MENTIONS {uuid: $mention}]->(n) SET m.name = $name",
+                sanitize_parameters(
+                    {
+                        "episode": op.uuid,
+                        "entity": mention.entity_uuid,
+                        "mention": mention_uuid,
+                        "name": mention.name,
+                    }
+                ),
             )
 
     async def _upsert_claim(
@@ -460,12 +468,14 @@ class FalkorProjection(Projection):
         await graph.query(
             "MATCH (s:Entity {uuid: $source}), (o:Entity {uuid: $target}) "
             "MERGE (s)-[r:RELATES_TO {uuid: $uuid}]->(o) SET r += $props",
-            {
-                "source": op.subject_uuid,
-                "target": op.object_uuid,
-                "uuid": op.uuid,
-                "props": self._encoder.without_stale_prefixes(existing, properties),
-            },
+            sanitize_parameters(
+                {
+                    "source": op.subject_uuid,
+                    "target": op.object_uuid,
+                    "uuid": op.uuid,
+                    "props": self._encoder.without_stale_prefixes(existing, properties),
+                }
+            ),
         )
 
     async def _delete(self, graph: AsyncGraph, op: Delete) -> None:

@@ -41,10 +41,16 @@ class ClaimOriginResolver:
         return resolved
 
     def _source(self, claim: ClaimRecord) -> str | None:
-        """Return the identity that first stated a claim, including for reports."""
+        """Return the identity that first stated a claim, including for reports.
+
+        Source ids are unique only within one source class, so the identity of an
+        asserted claim includes its class.
+        """
         if claim.modality == "reported" and claim.via:
             return claim.via[0].node_uuid or None
-        return claim.source_id
+        if claim.source_id is None:
+            return None
+        return f"{claim.source_class}:{claim.source_id}"
 
     def _text(
         self,

@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from pydantic import BaseModel
 
 from ontogr_mem.derivation.apply import SlotFactRefresher
+from ontogr_mem.errors import StaleVersionError
 from ontogr_mem.governance.policy_resolver import PolicyResolver
 from ontogr_mem.ingestion.lease import (
     GraphWriterLease,
@@ -71,17 +72,23 @@ class PolicySetWrite:
         claimed: ClaimedTask,
         now: datetime,
     ) -> TaskResult:
-        """Store the version, audit the change and rederive affected slots."""
+        """Store the version, audit the change and rederive affected slots.
+
+        Raises:
+            StaleVersionError: The expected version is not the version in force
+                when the task commits, so a competing change came first.
+        """
         payload = PolicySetPayload.model_validate(claimed.payload)
         tenant = claimed.tenant
-        current = PolicyResolver().effective(
-            transaction, GraphKey(tenant, payload.graph_uuid)
-        )
+        key = GraphKey(tenant, payload.graph_uuid)
+        current_version = PolicyResolver().effective_version(transaction, key)
+        if current_version != payload.expected_version:
+            raise StaleVersionError("The policy version changed.", "expected_version")
+        current = PolicyResolver().effective(transaction, key)
         if current == payload.policy:
             return TaskResult(counts={"slots": 0, "facts": 0})
 
-        stored = transaction.current_policy(tenant, payload.graph_uuid)
-        version = stored.version + 1 if stored is not None else 1
+        version = current_version + 1
         transaction.insert_policy(
             tenant,
             payload.graph_uuid,

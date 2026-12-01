@@ -20,6 +20,7 @@ from ontogr_mem.ingestion.documents import (
     DocumentIngestionProcessor,
 )
 from ontogr_mem.ingestion.extraction import EpisodeExtractor
+from ontogr_mem.ingestion.invalidate_writes import EdgeInvalidateWrite
 from ontogr_mem.ingestion.merging import MergeTransaction, MergeWrite
 from ontogr_mem.ingestion.pipeline import (
     EpisodeAnalyzer,
@@ -83,6 +84,7 @@ class TaskProcessorFactory:
                 EdgeAddWrite(),
                 NodeDeleteWrite(),
                 EdgeDeleteWrite(),
+                EdgeInvalidateWrite(),
                 MergeWrite(merge, operation="merge"),
                 MergeWrite(merge, operation="unmerge"),
             )

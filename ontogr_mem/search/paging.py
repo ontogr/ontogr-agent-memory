@@ -142,9 +142,19 @@ class RecordPageBuilder:
         order: Literal["asc", "desc"],
         page_size: int,
         cursor: str | None,
+        query: Mapping[str, Any],
     ) -> Page[FactRecord]:
-        """Return one ordered page and a cursor for the next one."""
-        arguments = {"order_by": order_by, "order": order, "page_size": page_size}
+        """Return one ordered page and a cursor for the next one.
+
+        The cursor is bound to ``query`` together with the ordering and page size,
+        so it can only continue the listing that issued it.
+        """
+        arguments = {
+            **query,
+            "order_by": order_by,
+            "order": order,
+            "page_size": page_size,
+        }
 
         def sort_value(fact: FactRecord) -> str:
             value = getattr(fact, order_by)
@@ -168,10 +178,12 @@ class RecordPageBuilder:
                 raise InvalidRequestError(
                     "Cursor does not match these arguments.", "cursor"
                 )
-            for index, fact in enumerate(rows):
-                if fact.uuid == marker:
-                    start = index + 1
-                    break
+            positions = {fact.uuid: index for index, fact in enumerate(rows)}
+            if marker not in positions:
+                raise InvalidRequestError(
+                    "Cursor does not match these arguments.", "cursor"
+                )
+            start = positions[marker] + 1
         selected = rows[start : start + page_size]
         next_cursor = (
             SearchCursor.encode(arguments, selected[-1].uuid)

@@ -262,7 +262,9 @@ class ErasureService:
         )
         stale = [uuid for values in deleted.values() for uuid in values]
         transaction.delete_outbox_ops(graph_uuid, stale)
-        transaction.scrub_records(graph_uuid, discovery.strings, replacement)
+        counts.update(
+            transaction.scrub_records(graph_uuid, discovery.strings, replacement)
+        )
         # Origin rows are found through their claims, so they go first. Kept
         # claims of rewritten text lose their origin, whose hashes cover the
         # erased words.

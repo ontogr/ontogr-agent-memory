@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -153,6 +154,112 @@ class TestSearchRerankers:
         }
         assert page.items[-1].fact == "Zoe likes Tea"
         assert page.items[-1].score == 0.0
+
+    async def test_node_distance_accepts_an_uppercase_center(
+        self, stub_seeder: GraphSeeder
+    ) -> None:
+        """A center identifier in another canonical form names the same node."""
+        graph = await stub_seeder.graph()
+        ada, grace = await stub_seeder.nodes(
+            graph, NodeInput(name="Ada"), NodeInput(name="Grace")
+        )
+        await stub_seeder.edge(
+            graph,
+            EdgeNodeRef(uuid=ada),
+            EdgeNodeRef(uuid=grace),
+            "KNOWS",
+            "Ada knows Grace",
+        )
+
+        page = await stub_seeder.memory.graph.search_edges(
+            graph.uuid,
+            query="Ada knows Grace",
+            reranker="node_distance",
+            center_node_uuid=ada.upper(),
+        )
+
+        assert page.items[0].score == 1.0
+
+    async def test_node_search_orders_nodes_by_hops(
+        self, stub_seeder: GraphSeeder
+    ) -> None:
+        """Node candidates are ranked by their hop count from the center."""
+        graph = await stub_seeder.graph()
+        ada, grace, linus = await stub_seeder.nodes(
+            graph,
+            NodeInput(name="Ada"),
+            NodeInput(name="Grace"),
+            NodeInput(name="Linus"),
+        )
+        await stub_seeder.edge(
+            graph,
+            EdgeNodeRef(uuid=ada),
+            EdgeNodeRef(uuid=grace),
+            "KNOWS",
+            "Ada knows Grace",
+        )
+        await stub_seeder.edge(
+            graph,
+            EdgeNodeRef(uuid=grace),
+            EdgeNodeRef(uuid=linus),
+            "KNOWS",
+            "Grace knows Linus",
+        )
+
+        page = await stub_seeder.memory.graph.search_nodes(
+            graph.uuid,
+            query="Ada Grace Linus",
+            reranker="node_distance",
+            center_node_uuid=ada,
+        )
+
+        scores = {item.uuid: item.score for item in page.items}
+        assert scores[ada] > scores[grace] > scores[linus]
+
+    async def test_node_distance_ignores_facts_that_are_no_longer_current(
+        self, stub_seeder: GraphSeeder
+    ) -> None:
+        """An edge reached only through an ended fact is ranked without a crash."""
+        graph = await stub_seeder.graph()
+        ada, grace, linus = await stub_seeder.nodes(
+            graph,
+            NodeInput(name="Ada"),
+            NodeInput(name="Grace"),
+            NodeInput(name="Linus"),
+        )
+        ended = await stub_seeder.edge(
+            graph,
+            EdgeNodeRef(uuid=ada),
+            EdgeNodeRef(uuid=grace),
+            "KNEW",
+            "Ada knew Grace",
+            valid_at=datetime(2020, 1, 1, tzinfo=UTC),
+        )
+        task = await stub_seeder.memory.graph.edge.invalidate(
+            graph.uuid,
+            ended.edge_uuid,
+            invalid_at=datetime(2021, 1, 1, tzinfo=UTC),
+        )
+        assert (await stub_seeder.memory.task.wait(task.uuid, timeout=15)).status == (
+            "succeeded"
+        )
+        await stub_seeder.edge(
+            graph,
+            EdgeNodeRef(uuid=grace),
+            EdgeNodeRef(uuid=linus),
+            "KNOWS",
+            "Grace knows Linus",
+            valid_at=datetime(2020, 1, 1, tzinfo=UTC),
+        )
+
+        page = await stub_seeder.memory.graph.search_edges(
+            graph.uuid,
+            query="knows",
+            reranker="node_distance",
+            center_node_uuid=ada,
+        )
+
+        assert "Grace knows Linus" in {item.fact for item in page.items}
 
     async def test_node_distance_rejects_bad_center(self, seeder: GraphSeeder) -> None:
         """A missing or unknown center node is reported to the caller."""

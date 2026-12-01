@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from uuid import uuid4
+
 import pytest
 
 from ontogr_mem import AsyncMemory
@@ -145,6 +147,113 @@ class TestTraversal:
                 max_nodes=1,
             )
         assert raised.value.param == "seed_node_uuids"
+
+    async def test_subgraph_budget_admits_nodes_only_through_fitting_edges(
+        self, stub_seeder: GraphSeeder
+    ) -> None:
+        """A node beyond the edge budget is left out with its connecting edge."""
+        graph = await stub_seeder.graph()
+        seed, middle, far = await stub_seeder.nodes(
+            graph,
+            NodeInput(name="Ada", label="Person"),
+            NodeInput(name="Grace", label="Person"),
+            NodeInput(name="Linus", label="Person"),
+        )
+        first = await stub_seeder.edge(
+            graph,
+            EdgeNodeRef(uuid=seed),
+            EdgeNodeRef(uuid=middle),
+            "KNOWS",
+            "Ada knows Grace",
+        )
+        await stub_seeder.edge(
+            graph,
+            EdgeNodeRef(uuid=middle),
+            EdgeNodeRef(uuid=far),
+            "KNOWS",
+            "Grace knows Linus",
+        )
+
+        subgraph = await stub_seeder.memory.graph.get_subgraph(
+            graph.uuid,
+            seed_node_uuids=[seed],
+            depth=2,
+            max_edges=1,
+        )
+
+        assert {node.uuid for node in subgraph.nodes} == {seed, middle}
+        assert [edge.uuid for edge in subgraph.edges] == [first.edge_uuid]
+        assert subgraph.truncated is True
+        assert subgraph.truncation_reason == "max_edges"
+
+    async def test_subgraph_with_a_missing_seed_is_not_found(
+        self, stub_seeder: GraphSeeder
+    ) -> None:
+        """A seed that names no node is reported instead of an empty subgraph."""
+        graph = await stub_seeder.graph()
+
+        with pytest.raises(NotFoundError):
+            await stub_seeder.memory.graph.get_subgraph(
+                graph.uuid, seed_node_uuids=[str(uuid4())]
+            )
+
+    async def test_neighbors_accept_page_sizes_up_to_one_hundred(
+        self, stub_seeder: GraphSeeder
+    ) -> None:
+        """A neighbor page may hold 100 entries, as the traversal service allows."""
+        graph = await stub_seeder.graph()
+        ada, grace = await stub_seeder.nodes(
+            graph,
+            NodeInput(name="Ada", label="Person"),
+            NodeInput(name="Grace", label="Person"),
+        )
+        await stub_seeder.edge(
+            graph,
+            EdgeNodeRef(uuid=ada),
+            EdgeNodeRef(uuid=grace),
+            "KNOWS",
+            "Ada knows Grace",
+        )
+
+        page = await stub_seeder.memory.graph.node.list_neighbors(
+            graph.uuid, node_uuid=ada, page_size=75
+        )
+
+        assert [entry.node.uuid for entry in page.items] == [grace]
+
+    @pytest.mark.parametrize("method", ["get_subgraph", "list_neighbors"])
+    async def test_unknown_direction_is_rejected(
+        self, stub_seeder: GraphSeeder, method: str
+    ) -> None:
+        """A direction other than out, in or both is an invalid request."""
+        graph = await stub_seeder.graph()
+        ada = (await stub_seeder.nodes(graph, NodeInput(name="Ada")))[0]
+        graph_api = stub_seeder.memory.graph
+        call = (
+            graph_api.get_subgraph(
+                graph.uuid, seed_node_uuids=[ada], direction="sideways"
+            )
+            if method == "get_subgraph"
+            else graph_api.node.list_neighbors(
+                graph.uuid, node_uuid=ada, direction="sideways"
+            )
+        )
+
+        with pytest.raises(InvalidRequestError) as raised:
+            await call
+        assert raised.value.param == "direction"
+
+    async def test_neighbors_page_size_above_one_hundred_is_rejected(
+        self, stub_seeder: GraphSeeder
+    ) -> None:
+        """The neighbor page limit is 100."""
+        graph = await stub_seeder.graph()
+        ada = (await stub_seeder.nodes(graph, NodeInput(name="Ada")))[0]
+
+        with pytest.raises(InvalidRequestError):
+            await stub_seeder.memory.graph.node.list_neighbors(
+                graph.uuid, node_uuid=ada, page_size=101
+            )
 
     async def test_neighbors_page_and_filter(self, seeder: GraphSeeder) -> None:
         """Neighbors sort by UUID and the cursor continues after the last one."""

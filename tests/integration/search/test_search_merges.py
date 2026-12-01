@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from ontogr_mem import AsyncMemory
+from ontogr_mem.errors import NotFoundError
 from ontogr_mem.models.search import SearchFilters
 from tests.integration.search.conftest import GraphSeeder
 
@@ -87,6 +88,34 @@ class TestSearchMerges:
             "Countess Lovelace studies the Engine",
         ]
         assert len(episodes.items) == 2
+
+    async def test_subgraph_of_the_survivor_includes_facts_of_the_merged_node(
+        self, merged: tuple[AsyncMemory, str, str, str]
+    ) -> None:
+        """A subgraph rooted at the survivor includes facts written with the loser."""
+        memory, graph_uuid, winner, _ = merged
+
+        subgraph = await memory.graph.get_subgraph(
+            graph_uuid, seed_node_uuids=[winner], depth=1
+        )
+
+        assert "Countess Lovelace studies the Engine" in {
+            edge.fact for edge in subgraph.edges
+        }
+
+    async def test_delete_by_a_merged_identifier_removes_the_survivor(
+        self, merged: tuple[AsyncMemory, str, str, str]
+    ) -> None:
+        """Deleting through the old identifier removes the node callers see."""
+        memory, graph_uuid, winner, loser = merged
+
+        deletion = await memory.graph.node.delete(graph_uuid, loser)
+
+        assert (await memory.task.wait(deletion.uuid, timeout=15)).status == (
+            "succeeded"
+        )
+        with pytest.raises(NotFoundError):
+            await memory.graph.node.get(graph_uuid, winner)
 
     @pytest.mark.parametrize("node", ["survivor", "merged"])
     async def test_edge_search_returns_merged_facts_under_the_survivor(

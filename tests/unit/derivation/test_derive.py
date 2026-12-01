@@ -449,3 +449,49 @@ class TestDerive:
         assert len(result.pieces) == 1
         assert result.pieces[0].claim_uuids == ("first", "second")
         assert canonical(result) == (("Pune", at(0), None, False),)
+
+    @pytest.mark.parametrize("modality", ["planned", "hypothetical", "reported"])
+    def test_claims_of_other_modalities_make_no_timeline(self, modality: str) -> None:
+        """Only asserted claims shape the timeline, whatever their kind says."""
+        stated = replace(make_claim("stated", "Berlin", start=0), modality=modality)
+
+        result = ClaimDeriver(
+            policy=AuthorityPolicy(), predicate="LIVES_IN", cardinality="single"
+        ).derive([stated])
+
+        assert result.pieces == ()
+
+    @pytest.mark.parametrize(
+        ("record_end_id", "informal_end_id"),
+        [
+            pytest.param("a-record-end", "z-informal-end", id="record-sorts-first"),
+            pytest.param("z-record-end", "a-informal-end", id="informal-sorts-first"),
+        ],
+    )
+    def test_earliest_applicable_end_wins_whatever_the_marker_ids(
+        self, record_end_id: str, informal_end_id: str
+    ) -> None:
+        """Two end markers give the earliest applicable end, whatever their ids."""
+        asserted = make_claim(
+            "hr", "Acme", start=0, observed=3, source_class=SourceClass.RECORD
+        )
+        record_end = make_claim(
+            record_end_id,
+            "Acme",
+            kind="end",
+            start=15,
+            source_class=SourceClass.RECORD,
+        )
+        informal_end = make_claim(
+            informal_end_id,
+            "Acme",
+            kind="end",
+            start=10,
+            source_class=SourceClass.INFORMAL,
+        )
+
+        result = ClaimDeriver(
+            policy=AuthorityPolicy(), predicate="WORKS_AT", cardinality="single"
+        ).derive([asserted, record_end, informal_end])
+
+        assert canonical(result) == (("Acme", at(0), at(10), False),)

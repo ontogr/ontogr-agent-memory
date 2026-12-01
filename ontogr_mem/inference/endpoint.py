@@ -33,10 +33,17 @@ class EndpointEmbedder:
         self.model_name = model_name
         self.dimensions = dimensions
         self._batch_size = batch_size
-        self._client = OpenAIProvider(
+        provider = OpenAIProvider(
             base_url=base_url,
-            api_key=api_key.get_secret_value() if api_key is not None else None,
-        ).client
+            api_key=api_key.get_secret_value()
+            if api_key is not None
+            else "not-required",
+        )
+        # The SDK fills these from OPENAI_ORG_ID and OPENAI_PROJECT_ID. Ambient
+        # values must not reach a custom endpoint.
+        provider.client.organization = None
+        provider.client.project = None
+        self._client = provider.client
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
         """Embed texts and return one vector for each text, in input order."""

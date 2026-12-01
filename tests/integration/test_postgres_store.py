@@ -166,20 +166,47 @@ class TestPostgresMemoryStore:
 
         assert not done
 
+    async def test_second_close_waits_for_a_running_write(
+        self, postgres_store: tuple[PostgresMemoryStore, str, str]
+    ) -> None:
+        """Return from every close call only after the open transaction ends."""
+        store = postgres_store[0]
+        entered = Event()
+        release = Event()
+
+        def hold(transaction: object) -> None:
+            entered.set()
+            if not release.wait(timeout=5):
+                raise TimeoutError("The writer was not released.")
+
+        write = asyncio.create_task(store.write(hold))
+        assert await asyncio.to_thread(entered.wait, 5)
+        first_close = asyncio.create_task(store.close())
+        second_close = asyncio.create_task(store.close())
+        done, _ = await asyncio.wait({second_close}, timeout=0.2)
+        release.set()
+        await asyncio.gather(write, first_close, second_close)
+
+        assert not done
+
     async def test_lost_connection_keeps_the_callback_error(
         self, postgres_store: tuple[PostgresMemoryStore, str, str]
     ) -> None:
         """Raise the callback error even when the rollback cannot reach the server."""
         store, schema, url = postgres_store
 
+        terminated: list[bool] = []
+
         def fail(transaction: object) -> None:
             with psycopg.connect(url, autocommit=True) as connection:
-                connection.execute(
+                rows = connection.execute(
                     "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity "
                     "WHERE state = 'idle in transaction' AND query LIKE %s",
                     (f"%pg_advisory_xact_lock%{schema}%",),
-                )
+                ).fetchall()
+            terminated.extend(row[0] for row in rows)
             raise ValueError("callback failure")
 
         with pytest.raises(ValueError, match="callback failure"):
             await store.write(fail)
+        assert any(terminated)

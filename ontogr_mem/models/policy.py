@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class SourceClass(StrEnum):
@@ -33,6 +33,9 @@ DEFAULT_CLASS_RANK: dict[SourceClass, int] = {
 class AuthorityPolicy(BaseModel):
     """Ranks that turn claims into facts at derivation time.
 
+    Unknown keys are rejected so that a misspelled rule does not silently keep
+    the default.
+
     Attributes:
         class_rank: Rank for each source class.
         predicate_class_rank: Class ranks that replace ``class_rank`` for one
@@ -41,6 +44,8 @@ class AuthorityPolicy(BaseModel):
             source id key takes precedence over an origin id key.
         inferred_delta: Rank adjustment for inferred claims.
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     class_rank: dict[SourceClass, int] = Field(
         default_factory=lambda: dict(DEFAULT_CLASS_RANK)

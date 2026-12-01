@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
@@ -97,6 +98,8 @@ class GraphUpdateService:
                 if not rows:
                     raise NotFoundError(f"Edge {edge_uuid} does not exist")
                 old = rows[0]
+                if old.expired_at is not None or old.retired_at is not None:
+                    raise NotFoundError(f"Edge {edge_uuid} is no longer current")
                 claims = [
                     claim
                     for claim in transaction.get_claims(
@@ -156,10 +159,13 @@ class GraphUpdateService:
                     attributes={},
                 )
                 transaction.insert_claims(key.tenant, [void, replacement])
+                subject = transaction.resolve_entity(
+                    key.graph_uuid, original.subject_uuid
+                )
                 changed = SlotFactRefresher().rederive_slot(
                     transaction,
                     key,
-                    original.subject_uuid,
+                    subject,
                     original.predicate,
                     now=now,
                 )
@@ -173,7 +179,7 @@ class GraphUpdateService:
                 current = [
                     row
                     for row in transaction.facts_of_slot(
-                        key.graph_uuid, original.subject_uuid, original.predicate
+                        key.graph_uuid, subject, original.predicate
                     )
                     if replacement.uuid in row.claim_uuids
                     and row.expired_at is None
@@ -193,8 +199,13 @@ class GraphUpdateService:
         episode_uuid: str,
         *,
         metadata: dict[str, Any],
+        merge: Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]],
     ) -> EpisodeRecord:
-        """Merge metadata keys into an episode and project the episode."""
+        """Merge metadata into an episode's stored metadata and project it.
+
+        The merge runs inside the write, on the metadata read under the writer
+        lease, so overlapping updates to one episode do not drop each other's keys.
+        """
         if self._projector is None:
             raise ConfigurationError("A projection is required to update episodes.")
         lease = GraphWriterLease(self._memory_store, key.graph_uuid)
@@ -205,7 +216,7 @@ class GraphUpdateService:
                 existing = transaction.get_episode(key.graph_uuid, episode_uuid)
                 if existing is None:
                     raise NotFoundError(f"Episode {episode_uuid} does not exist")
-                updated = replace(existing, metadata=dict(metadata))
+                updated = replace(existing, metadata=merge(existing.metadata, metadata))
                 transaction.update_episode(key.graph_uuid, updated)
                 batch = OutboxBatch(transaction, key.graph_uuid)
                 batch.episode(

@@ -99,7 +99,8 @@ class ClaimDeriver:
         Returns:
             The believed timeline and the reason for each decision.
         """
-        return self._derive(claims, multivalued=self._cardinality == "multi")
+        asserted = [claim for claim in claims if self._modality(claim) == "asserted"]
+        return self._derive(asserted, multivalued=self._cardinality == "multi")
 
     def derive_slot(
         self,
@@ -319,7 +320,7 @@ class ClaimDeriver:
                     continue
                 if marker.kind == "end":
                     start = claim.valid_at or MIN
-                    confirmed = ends[claim_uuid]
+                    confirmed = claim.invalid_at
                     if (
                         moment is None
                         or moment <= start
@@ -330,11 +331,10 @@ class ClaimDeriver:
                     if marker.kind == "void":
                         voided.append((claim_uuid, marker.claim_uuid))
                         notes[claim_uuid].append(f"voided by {marker.claim_uuid}")
-                    elif moment is not None:
-                        current_end = ends[claim_uuid]
-                        ends[claim_uuid] = (
-                            moment if current_end is None else min(current_end, moment)
-                        )
+                    elif moment is not None and self._is_earlier_end(
+                        moment, ends[claim_uuid]
+                    ):
+                        ends[claim_uuid] = moment
                         ended_by[claim_uuid] = marker.claim_uuid
                         notes[claim_uuid].append(
                             f"ended at {moment:%Y-%m-%d} by {marker.claim_uuid}"
@@ -342,20 +342,25 @@ class ClaimDeriver:
                 elif (
                     marker.kind == "end"
                     and moment is not None
-                    and moment >= self._affirmed_end(claim, ends[claim_uuid])
+                    and moment >= self._affirmed_end(claim, claim.invalid_at)
                 ):
-                    ends[claim_uuid] = moment
-                    ended_by[claim_uuid] = marker.claim_uuid
-                    notes[claim_uuid].append(
-                        f"ended at {moment:%Y-%m-%d} by {marker.claim_uuid} "
-                        "after its last confirmation"
-                    )
+                    if self._is_earlier_end(moment, ends[claim_uuid]):
+                        ends[claim_uuid] = moment
+                        ended_by[claim_uuid] = marker.claim_uuid
+                        notes[claim_uuid].append(
+                            f"ended at {moment:%Y-%m-%d} by {marker.claim_uuid} "
+                            "after its last confirmation"
+                        )
                 else:
                     ignored.append((marker.claim_uuid, f"outranked by {claim_uuid}"))
                     notes[marker.claim_uuid].append(
                         f"ignored: outranked by {claim_uuid}"
                     )
         return voided, ignored, ended_by
+
+    def _is_earlier_end(self, moment: datetime, current_end: datetime | None) -> bool:
+        """Return whether an end at ``moment`` is earlier than the current end."""
+        return current_end is None or moment < current_end
 
     def _find_disputes(
         self,

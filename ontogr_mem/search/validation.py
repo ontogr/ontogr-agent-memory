@@ -122,6 +122,12 @@ class SearchRequestValidator:
         if reranker == "cross_encoder" and not cross_encoder_configured:
             raise ConfigurationError("No cross encoder is configured.")
 
+    @staticmethod
+    def check_direction(direction: str) -> None:
+        """Reject a traversal direction that is not out, in or both."""
+        if direction not in {"out", "in", "both"}:
+            raise InvalidRequestError("direction must be out, in or both.", "direction")
+
     @classmethod
     def check_modalities(cls, modalities: Sequence[Modality | str] | None) -> None:
         """Reject modality names that are not claim modalities."""

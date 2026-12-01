@@ -141,7 +141,11 @@ class DeletionWriteService:
     async def delete_graph(
         self, graph_uuid: str, *, idempotency_key: str | None = None
     ) -> Task:
-        """Mark a standard graph deleting, fail its tasks and queue its removal."""
+        """Mark a standard graph deleting, fail its tasks and queue its removal.
+
+        The UUID is looked up inside the write, after the idempotency key is checked,
+        so a repeated request still returns its task once the graph is gone.
+        """
         request = WriteRequest(
             self._tenant,
             GraphDeleteWrite.task_type,
@@ -154,19 +158,19 @@ class DeletionWriteService:
             if existing is not None:
                 return existing
             graph = transaction.get_graph(self._tenant, graph_uuid)
-            if graph is None:
+            if graph is None and transaction.get_user(self._tenant, graph_uuid) is None:
                 raise NotFoundError(f"Graph {graph_uuid} does not exist")
-            if graph.type == "user":
+            if graph is None or graph.type == "user":
                 raise InvalidRequestError(
                     "Delete the user to remove a user graph.", "graph_uuid"
                 )
             failed = transaction.fail_graph_tasks(
-                self._tenant, graph_uuid, "graph_deleted"
+                self._tenant, graph.uuid, "graph_deleted"
             )
-            transaction.set_graph_deleting(self._tenant, graph_uuid, True)
-            payload = PartitionDeletePayload(graph_uuid=graph_uuid, failed_tasks=failed)
+            transaction.set_graph_deleting(self._tenant, graph.uuid, True)
+            payload = PartitionDeletePayload(graph_uuid=graph.uuid, failed_tasks=failed)
             return request.insert_task(
-                transaction, graph_uuid, payload.model_dump(mode="json")
+                transaction, graph.uuid, payload.model_dump(mode="json")
             )
 
         return await self._memory_store.write(submit)
@@ -303,8 +307,13 @@ class NodeDeleteWrite:
         """Delete the node's claims and facts while keeping its episodes."""
         payload = NodeDeletePayload.model_validate(claimed.payload)
         node_uuid = payload.node_uuid
-        if not transaction.get_entities(key.graph_uuid, [node_uuid]):
+        entities = transaction.get_entities(key.graph_uuid, [node_uuid])
+        if not entities:
             raise NotFoundError(f"Node {node_uuid} does not exist")
+        if entities[0].is_user:
+            raise InvalidRequestError(
+                "The user node is removed when its user is deleted.", "node_uuid"
+            )
         claims = transaction.claims_about_entity(key.graph_uuid, node_uuid)
         facts = [
             fact

@@ -62,8 +62,10 @@ class SearchFilterValidator:
         """Convert an aware datetime, or an ISO string, to UTC text."""
         if isinstance(value, str):
             parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        else:
+        elif isinstance(value, datetime):
             parsed = value
+        else:
+            raise ValueError("value must be a datetime or ISO 8601 text")
         if parsed.tzinfo is None or parsed.utcoffset() is None:
             raise ValueError("datetime must be timezone aware")
         return parsed.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f+00:00")
@@ -191,6 +193,14 @@ class DateFilters(BaseModel):
     """
 
     any_of: list[DateFilterGroup]
+
+    @field_validator("any_of")
+    @classmethod
+    def _require_group(cls, value: list[DateFilterGroup]) -> list[DateFilterGroup]:
+        """Require at least one group, since an empty OR matches nothing."""
+        if not value:
+            raise ValueError("any_of needs at least one group")
+        return value
 
 
 class MetadataFilter(BaseModel):

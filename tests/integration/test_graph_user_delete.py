@@ -121,6 +121,34 @@ class TestGraphUserDelete:
             },
         )
 
+    async def test_graph_delete_clears_tables_whose_names_need_quoting(
+        self,
+        memory_factory: Callable[..., Any],
+        tenant: str,
+        settings: MemorySettings,
+    ) -> None:
+        """Delete rows from a graph_uuid table even when its name is not a bare word."""
+        submitter = await memory_factory(
+            embedder=StubEmbedder(), llm=FunctionModel(_unused), run_worker=False
+        )
+        graph = await submitter.graph.create(graph_id="quoted-table-graph")
+        with StateDatabase(settings) as connection:
+            connection.execute('CREATE TABLE "scratch-rows" (graph_uuid TEXT)')
+            connection.execute(
+                'INSERT INTO "scratch-rows" (graph_uuid) VALUES (?)', (graph.uuid,)
+            )
+
+        deletion = await submitter.graph.delete(graph.uuid)
+        worker = await memory_factory(tenant=tenant, embedder=StubEmbedder())
+        done = await worker.task.wait(deletion.uuid, timeout=10)
+        with StateDatabase(settings) as connection:
+            remaining = connection.execute(
+                'SELECT COUNT(*) FROM "scratch-rows" WHERE graph_uuid=?', (graph.uuid,)
+            ).fetchone()[0]
+
+        assert done.status == "succeeded"
+        assert remaining == 0
+
     async def test_user_delete_removes_the_user_graph_and_projection(
         self,
         memory_factory: Callable[..., Any],
@@ -170,3 +198,120 @@ class TestGraphUserDelete:
                 ),
             },
         )
+
+    async def test_repeated_graph_delete_returns_the_finished_task(
+        self,
+        memory_factory: Callable[..., Any],
+        tenant: str,
+    ) -> None:
+        """A repeated graph delete with its key returns the finished removal."""
+        submitter = await memory_factory(
+            embedder=StubEmbedder(), llm=FunctionModel(_unused), run_worker=False
+        )
+        graph = await submitter.graph.create(graph_id="graph-repeat-delete")
+        survivor = await submitter.graph.create(graph_id="graph-repeat-survivor")
+        other_tenant = await memory_factory(
+            tenant=f"{tenant}-other", embedder=StubEmbedder(), run_worker=False
+        )
+        other_graph = await other_tenant.graph.create(graph_id="graph-repeat-delete")
+
+        deletion = await submitter.graph.delete(
+            graph.uuid, idempotency_key="graph-repeat-delete-1"
+        )
+        worker = await memory_factory(tenant=tenant, embedder=StubEmbedder())
+        done = await worker.task.wait(deletion.uuid, timeout=10)
+        repeated = await submitter.graph.delete(
+            graph.uuid, idempotency_key="graph-repeat-delete-1"
+        )
+
+        assert done.status == "succeeded"
+        assert repeated.uuid == deletion.uuid
+        assert repeated.status == "succeeded"
+        assert (await submitter.graph.get(survivor.uuid)).graph_id == (
+            "graph-repeat-survivor"
+        )
+        assert (await other_tenant.graph.get(other_graph.uuid)).graph_id == (
+            "graph-repeat-delete"
+        )
+
+    async def test_repeated_user_delete_returns_the_finished_task(
+        self,
+        memory_factory: Callable[..., Any],
+        tenant: str,
+    ) -> None:
+        """A repeated user delete with its key returns the finished removal."""
+        submitter = await memory_factory(
+            embedder=StubEmbedder(), llm=FunctionModel(_unused), run_worker=False
+        )
+        user = await submitter.user.create(
+            user_id="user-repeat-delete", disable_default_ontology=True
+        )
+        survivor = await submitter.user.create(
+            user_id="user-repeat-survivor", disable_default_ontology=True
+        )
+        other_tenant = await memory_factory(
+            tenant=f"{tenant}-other", embedder=StubEmbedder(), run_worker=False
+        )
+        other_user = await other_tenant.user.create(
+            user_id="user-repeat-delete", disable_default_ontology=True
+        )
+
+        deletion = await submitter.user.delete(
+            user.uuid, idempotency_key="user-repeat-delete-1"
+        )
+        worker = await memory_factory(tenant=tenant, embedder=StubEmbedder())
+        done = await worker.task.wait(deletion.uuid, timeout=10)
+        repeated = await submitter.user.delete(
+            user.uuid, idempotency_key="user-repeat-delete-1"
+        )
+
+        assert done.status == "succeeded"
+        assert repeated.uuid == deletion.uuid
+        assert repeated.status == "succeeded"
+        assert (await submitter.user.get(survivor.uuid)).user_id == (
+            "user-repeat-survivor"
+        )
+        assert (await other_tenant.user.get(other_user.uuid)).user_id == (
+            "user-repeat-delete"
+        )
+
+    async def test_node_delete_rejects_the_user_node(
+        self,
+        memory_factory: Callable[..., Any],
+        tenant: str,
+    ) -> None:
+        """A node delete on the user node of a user graph fails and keeps it."""
+        submitter = await memory_factory(
+            embedder=StubEmbedder(), llm=FunctionModel(_unused), run_worker=False
+        )
+        user = await submitter.user.create(
+            user_id="user-node-delete", first_name="Ada", disable_default_ontology=True
+        )
+        user_node = await submitter.user.get_node(user.uuid)
+        other_tenant = await memory_factory(
+            tenant=f"{tenant}-other", embedder=StubEmbedder(), run_worker=False
+        )
+        other_user = await other_tenant.user.create(
+            user_id="user-node-delete", first_name="Ada", disable_default_ontology=True
+        )
+        await other_tenant.user.get_node(other_user.uuid)
+        added = await submitter.graph.node.add(
+            user.graph_uuid, nodes=[NodeInput(name="Orion")]
+        )
+        worker = await memory_factory(tenant=tenant, embedder=StubEmbedder())
+        assert (await worker.task.wait(added.uuid, timeout=10)).status == "succeeded"
+        orion = (await submitter.graph.node.list(user.graph_uuid)).items
+        orion_uuid = next(node.uuid for node in orion if node.name == "Orion")
+
+        deletion = await submitter.graph.node.delete(user.graph_uuid, user_node.uuid)
+        done = await worker.task.wait(deletion.uuid, timeout=10)
+
+        assert done.status == "failed"
+        assert done.error is not None
+        after = await submitter.user.get_node(user.uuid)
+        assert after.uuid == user_node.uuid
+        assert after.name == "Ada"
+        assert (await submitter.graph.node.get(user.graph_uuid, orion_uuid)).name == (
+            "Orion"
+        )
+        assert (await other_tenant.user.get_node(other_user.uuid)).name == "Ada"

@@ -60,7 +60,9 @@ class UserCreate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    user_id: str | None = Field(default=None, max_length=_MAX_IDENTIFIER_LENGTH)
+    user_id: str | None = Field(
+        default=None, min_length=1, max_length=_MAX_IDENTIFIER_LENGTH
+    )
     email: str | None = Field(default=None, max_length=_MAX_IDENTIFIER_LENGTH)
     first_name: str | None = Field(default=None, max_length=_MAX_IDENTIFIER_LENGTH)
     last_name: str | None = Field(default=None, max_length=_MAX_IDENTIFIER_LENGTH)

@@ -55,12 +55,15 @@ class TraversalService:
         max_edges: int = 200,
     ) -> Subgraph:
         """Return the admitted nodes and edges around the seed nodes."""
-        seeds = list(seed_node_uuids)
-        SearchRequestValidator.check_subgraph(seeds, depth, max_nodes, max_edges)
-        seeds = await MergedNodeResolver(self._memory_store).survivors(key, seeds)
-        edges = await self._index().reachable_edges(
-            key, seeds, depth=depth, direction=direction
+        SearchRequestValidator.check_subgraph(
+            list(seed_node_uuids), depth, max_nodes, max_edges
         )
+        merges = MergedNodeResolver(self._memory_store)
+        seeds, origins = await merges.subgraph_roots(key, seed_node_uuids)
+        edges = await self._index().reachable_edges(
+            key, origins, depth=depth, direction=direction
+        )
+        edges = await merges.canonical_edges(key, edges)
         selection = self._processor.breadth_first_subgraph(
             seeds,
             edges,

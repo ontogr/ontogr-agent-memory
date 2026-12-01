@@ -251,7 +251,7 @@ class TestFalkorProjection:
         assert {"RANGE", "FULLTEXT", "VECTOR"} <= kinds
 
     async def test_reapplying_batch_is_idempotent(self, falkor, graph_key):
-        """Applying the same batch twice leaves one entity and one fact."""
+        """Applying the same batch twice leaves two entities and one fact."""
         adapter, driver = falkor
         entity = UpsertEntity(uuid="entity-1", name="Ada")
         other = UpsertEntity(uuid="entity-2", name="Grace")
@@ -275,6 +275,81 @@ class TestFalkorProjection:
         )
         assert entities[0]["total"] == 2
         assert facts[0]["total"] == 1
+
+    async def test_episode_update_drops_mentions_missing_from_its_list(
+        self, falkor, graph_key
+    ):
+        """An episode update keeps only the mentions in its complete list."""
+        adapter, driver = falkor
+        entities = [
+            UpsertEntity(uuid="entity-1", name="Ada"),
+            UpsertEntity(uuid="entity-2", name="Grace"),
+        ]
+        first_mentions = [
+            MentionReference(uuid="mention-1", entity_uuid="entity-1", name="Ada"),
+            MentionReference(uuid="mention-2", entity_uuid="entity-2", name="Grace"),
+        ]
+        await adapter.apply(
+            graph_key,
+            [
+                *entities,
+                UpsertEpisode(
+                    uuid="episode-1",
+                    content="Ada and Grace",
+                    mentions=first_mentions,
+                ),
+            ],
+            {},
+        )
+
+        await adapter.apply(
+            graph_key,
+            [
+                UpsertEpisode(
+                    uuid="episode-1",
+                    content="Ada and Grace",
+                    mentions=[first_mentions[0]],
+                )
+            ],
+            {},
+        )
+
+        rows = await driver.query(
+            graph_key,
+            "MATCH (:Episodic {uuid: $episode})-[:MENTIONS]->(n:Entity) "
+            "RETURN n.uuid AS entity ORDER BY entity",
+            {"episode": "episode-1"},
+        )
+        assert [row["entity"] for row in rows] == ["entity-1"]
+
+    async def test_projected_text_with_nul_bytes_is_stored_without_them(
+        self, falkor, graph_key
+    ):
+        """A NUL byte in episode content or a mention name does not fail the write."""
+        adapter, driver = falkor
+        await adapter.apply(
+            graph_key,
+            [
+                UpsertEntity(uuid="entity-1", name="Ada"),
+                UpsertEpisode(
+                    uuid="episode-nul",
+                    content="Ada\x00 knows Grace",
+                    mentions=[
+                        MentionReference(
+                            uuid="mention-nul", entity_uuid="entity-1", name="A\x00da"
+                        )
+                    ],
+                ),
+            ],
+            {},
+        )
+
+        rows = await driver.query(
+            graph_key,
+            "MATCH (e:Episodic {uuid: $episode}) RETURN e.content AS content",
+            {"episode": "episode-nul"},
+        )
+        assert rows[0]["content"] == "Ada knows Grace"
 
     async def test_ensure_graph_refuses_another_dimension(self, falkor, graph_key):
         """A second ensure with a different width is refused."""
@@ -342,6 +417,22 @@ class TestFalkorProjection:
             FalkorDriver.graph_name(graph_key)
             == f"{graph_key.tenant}__{graph_key.graph_uuid}"
         )
+
+    async def test_projector_clears_task_error_after_retry_succeeds(self, graph_key):
+        """A retry that applies the batch clears projection_failed on its tasks."""
+        entity = ProjectionOpCodec.encode(UpsertEntity(uuid="entity-1", name="Ada"))
+        rows = [OutboxRow(1, graph_key.graph_uuid, "task-1", entity)]
+        memory_store = _InMemoryStore(rows, None, {}, [], {})
+        projection = _RecordingProjection(fail=True)
+        projector = OutboxProjector(memory_store, projection)
+        with pytest.raises(RuntimeError):
+            await projector.project(graph_key, require_writer=lambda transaction: None)
+
+        projection.fail = False
+        await projector.project(graph_key, require_writer=lambda transaction: None)
+
+        assert memory_store.applied == [1]
+        assert memory_store.errors["task-1"] is None
 
     async def test_projector_does_not_ack_after_writer_lease_is_lost(self, graph_key):
         """A lease lost during backend apply prevents the outbox acknowledgement."""

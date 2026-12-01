@@ -74,12 +74,14 @@ class SearchIndex(Protocol):
         *,
         as_of: datetime | None = None,
         known_at: datetime | None = None,
+        modalities: Sequence[str] | None = None,
     ) -> HybridCandidates:
         """Return the full-text and vector legs for one scope.
 
         Filters are applied inside the query. With no time arguments, only
         current facts are candidates. ``known_at`` includes retired facts so
-        the pipeline can replace them with their historical state.
+        the pipeline can replace them with their historical state. For the
+        claims scope, ``modalities`` limits candidates before the leg is capped.
         """
 
     async def reachable_edges(

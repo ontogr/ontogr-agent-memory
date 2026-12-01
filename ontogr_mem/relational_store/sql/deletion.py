@@ -102,8 +102,9 @@ class DeletionRepository(Repository):
                 tables.append(table)
         for table in tables:
             if table not in self._KEPT_TABLES:
+                quoted = '"' + table.replace('"', '""') + '"'
                 self._connection.execute(
-                    f"DELETE FROM {table} WHERE graph_uuid = ?", (graph_uuid,)
+                    f"DELETE FROM {quoted} WHERE graph_uuid = ?", (graph_uuid,)
                 )
         self._connection.execute(
             "DELETE FROM graphs WHERE tenant = ? AND uuid = ?", (tenant, graph_uuid)

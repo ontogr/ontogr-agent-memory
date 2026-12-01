@@ -231,7 +231,8 @@ class SlotFactRefresher:
         closing_claim = claims.get(piece.closed_by_claim_uuid or "")
         reason = "disputed" if piece.disputed else None
         current = piece.invalid_at is None or now < piece.invalid_at
-        if reason is None and current and prior is not None:
+        started = piece.valid_at <= now
+        if reason is None and current and started and prior is not None:
             if (
                 prior.retired_at is not None
                 or prior.expired_at is not None

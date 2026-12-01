@@ -13,6 +13,7 @@ from ontogr_mem.api.validation import ListQueryValidator
 from ontogr_mem.errors import ConfigurationError, InvalidRequestError, NotFoundError
 from ontogr_mem.inference.ports import Embedder
 from ontogr_mem.ingestion.delete_writes import DeletionWriteService
+from ontogr_mem.ingestion.invalidate_writes import InvalidationWriteService
 from ontogr_mem.ingestion.update_writes import GraphUpdateService
 from ontogr_mem.ingestion.writes import DirectWriteService
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
@@ -146,7 +147,9 @@ class Edges:
         """Replace a statement, voiding the old one and asserting the new one.
 
         The earlier fact stays in history with an expiration time. The returned
-        edge is the newly derived fact.
+        edge is the newly derived fact. When the correction loses to a
+        higher-ranked claim, the original edge comes back unchanged and an
+        outranked_correction review is opened.
         """
         if self._updates is None:
             raise ConfigurationError("Edge updates are not configured.")
@@ -161,6 +164,55 @@ class Edges:
             key, fact_id, fact=fact, attributes=attributes
         )
         return await self.get(graph_uuid, record.uuid)
+
+    async def invalidate(
+        self,
+        graph_uuid: str,
+        edge_uuid: str,
+        *,
+        invalid_at: datetime | None = None,
+        reason: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> Task:
+        """Queue an end claim that stops a fact from holding after a world time.
+
+        The fact stays in history. Reads at world times before ``invalid_at``
+        still return it, and reads recorded before this call are unchanged.
+
+        Args:
+            graph_uuid: UUID of a graph or of the user who owns it.
+            edge_uuid: UUID of the derived fact to end.
+            invalid_at: World time at which the fact stops holding. Defaults to
+                the time of the call.
+            reason: Explanation stored with the episode and the audit log.
+            idempotency_key: Tenant-scoped key that collapses repeated requests.
+
+        Returns:
+            The queued task, or the original task for a repeated key.
+
+        Raises:
+            IdempotencyConflictError: The key belongs to a different request.
+            InvalidIdentifierError: An identifier is malformed.
+            InvalidRequestError: A time is naive or the reason is empty.
+            NotFoundError: The graph or fact does not exist.
+        """
+        self._visibility.validate_time(invalid_at, "invalid_at")
+        if reason is not None and not reason.strip():
+            raise InvalidRequestError("reason must not be empty.", "reason")
+        identifier = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
+        fact_id = IdentifierValidator.parse_uuid(edge_uuid, "edge_uuid")
+        key = await self._memory_store.read(
+            lambda transaction: self._keys.resolve(transaction, identifier)
+        )
+        return await InvalidationWriteService(
+            self._memory_store, self._tenant
+        ).invalidate_edge(
+            key.graph_uuid,
+            fact_id,
+            invalid_at=invalid_at,
+            reason=reason,
+            idempotency_key=idempotency_key,
+        )
 
     async def delete(
         self,
@@ -337,6 +389,12 @@ class Edges:
                     order=order,
                     page_size=page_size,
                     cursor=cursor,
+                    query={
+                        "graph_uuid": key.graph_uuid,
+                        "known_at": known_at,
+                        "as_of": as_of,
+                        "filters": validated,
+                    },
                 )
                 facts = list(page.items)
             else:

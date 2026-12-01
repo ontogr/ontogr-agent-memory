@@ -80,7 +80,7 @@ class ContextRequest(BaseModel):
     @classmethod
     def _aware(cls, value: datetime | None) -> datetime | None:
         """Require an explicit time zone on time filters."""
-        if value is not None and value.tzinfo is None:
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
             raise ValueError("time filters must be timezone-aware")
         return value
 

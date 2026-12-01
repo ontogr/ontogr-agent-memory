@@ -26,3 +26,18 @@ class PolicyResolver:
                 return local.policy
         inherited = transaction.current_policy(key.tenant, "")
         return inherited.policy if inherited is not None else AuthorityPolicy()
+
+    def effective_version(
+        self, transaction: MemoryStoreTransaction, key: GraphKey
+    ) -> int:
+        """Return the version number of the policy that applies to a graph.
+
+        The number is the graph's own version when it has one, otherwise the
+        tenant's version, and 0 when neither has been stored.
+        """
+        if key.graph_uuid:
+            local = transaction.current_policy(key.tenant, key.graph_uuid)
+            if local is not None:
+                return local.version
+        inherited = transaction.current_policy(key.tenant, "")
+        return inherited.version if inherited is not None else 0

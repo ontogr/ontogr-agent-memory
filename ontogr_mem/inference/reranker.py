@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import math
 
+from ontogr_mem._extras import import_extra
+
 
 class FastEmbedCrossEncoder:
     """Score passages against a query with a local cross-encoder model.
@@ -23,10 +25,9 @@ class FastEmbedCrossEncoder:
         Args:
             model_name: Identifier of the local model to load.
         """
-        from fastembed.rerank.cross_encoder import TextCrossEncoder  # noqa: PLC0415
-
+        cross_encoder = import_extra("fastembed.rerank.cross_encoder", "fastembed")
         self.model_name = model_name
-        self._model = TextCrossEncoder(model_name=model_name)
+        self._model = cross_encoder.TextCrossEncoder(model_name=model_name)
 
     @staticmethod
     def _sigmoid(score: float) -> float:

@@ -310,11 +310,8 @@ class Graphs:
         if self._deletions is None:
             raise ConfigurationError("Graph deletes are not configured.")
         identifier = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
-        key = await self._memory_store.read(
-            lambda transaction: self._keys.resolve(transaction, identifier)
-        )
         return await self._deletions.delete_graph(
-            key.graph_uuid,
+            identifier,
             idempotency_key=idempotency_key,
         )
 

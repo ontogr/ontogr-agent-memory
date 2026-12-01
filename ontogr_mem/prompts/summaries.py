@@ -4,9 +4,19 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from ontogr_mem.prompts.blocks import neutralize_blocks
+
 
 SUMMARY_CHAR_TARGET = 250
 """Requested length of each generated entity summary."""
+
+_BLOCK_NAMES = ("ENTITIES", "PREVIOUS EPISODES", "TEXT")
+"""Prompt blocks that the summary prompt renders around caller text."""
+
+
+def _escape(text: str) -> str:
+    """Neutralize every block delimiter in text placed inside a prompt block."""
+    return neutralize_blocks(text, *_BLOCK_NAMES)
 
 
 SUMMARY_INSTRUCTIONS = """You write short, factual summaries of named entities.
@@ -50,11 +60,11 @@ class SummaryPromptBuilder:
         if previous_episodes:
             lines.append("<PREVIOUS EPISODES>")
             lines.extend(
-                f"{index}. {episode}"
+                f"{index}. {_escape(episode)}"
                 for index, episode in enumerate(previous_episodes, start=1)
             )
             lines.append("</PREVIOUS EPISODES>")
-        lines.extend(("<TEXT>", content, "</TEXT>"))
+        lines.extend(("<TEXT>", _escape(content), "</TEXT>"))
         lines.append("<ENTITIES>")
         for index, name in enumerate(names):
             existing = (
@@ -62,9 +72,9 @@ class SummaryPromptBuilder:
                 if existing_summaries is not None and index < len(existing_summaries)
                 else None
             )
-            line = f"{index}. {name}"
+            line = f"{index}. {_escape(name)}"
             if existing:
-                line = f"{line} | existing summary: {existing}"
+                line = f"{line} | existing summary: {_escape(existing)}"
             lines.append(line)
         lines.append("</ENTITIES>")
         return "\n".join(lines)

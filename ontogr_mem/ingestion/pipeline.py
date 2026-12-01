@@ -27,7 +27,7 @@ from ontogr_mem.ingestion.stages import IngestionStages
 from ontogr_mem.ingestion.submission import WriteRequest
 from ontogr_mem.ingestion.summaries import EntitySummarizer
 from ontogr_mem.ingestion.user_node import UserNode
-from ontogr_mem.ingestion.user_summary import UserSummaryService
+from ontogr_mem.ingestion.user_summary import UserSummaryError, UserSummaryService
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
 from ontogr_mem.models._validation import FieldValidator, MetadataValue
 from ontogr_mem.models.common import GraphKey, NameNormalizer, UUIDFactory
@@ -821,8 +821,17 @@ class EpisodeIngestionProcessor:
                 session.task_uuid,
                 guard=session,
             )
-            if self._user_summary is not None:
+            if self._user_summary is None:
+                return
+            try:
                 await self._user_summary.refresh(session)
+            except UserSummaryError:
+                # Entity summaries queued above must reach the projection even
+                # though the task ends partial.
+                async with session.writer_lease(wait=True) as held:
+                    if held:
+                        await session.project()
+                raise
 
         await self._stages.run(
             session,

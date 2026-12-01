@@ -34,14 +34,6 @@ class PolicyService:
         self._keys = keys
         self._queries = ListQueryValidator()
 
-    def scope_version(
-        self, transaction: MemoryStoreTransaction, graph_uuid: str
-    ) -> PolicyVersion:
-        """Return the stored version of one scope, or the built-in default."""
-        return transaction.current_policy(
-            self._tenant, graph_uuid
-        ) or PolicyVersion.default(graph_uuid)
-
     def read_version(
         self, transaction: MemoryStoreTransaction, graph_uuid: str | None
     ) -> PolicyVersion:
@@ -144,7 +136,7 @@ class PolicyService:
             existing = request.find_existing(transaction)
             if existing is not None:
                 return existing
-            current = self.scope_version(transaction, scope)
+            current = self.read_version(transaction, scope or None)
             if current.version != expected_version:
                 raise StaleVersionError(
                     "The policy version changed.", "expected_version"

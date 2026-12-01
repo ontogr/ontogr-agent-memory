@@ -11,10 +11,11 @@ runs against every live adapter.
 | --- | --- | --- |
 | Graph store | Episodes with sources and actors, entities, aliases, mentions, observations, fact versions, the temporal ledger, the ontology, and consolidation records. | FalkorDB (default) or Neo4j |
 | Vector store | Embeddings of entity names, fact statements, and episode text, each with a hash of the embedded text. | Graph-native |
-| Relation store | Jobs with their request payloads, operation rows, audit rows, and the erase journal. | SQLite (default) or Postgres |
+| Relation store | Episodes, entities, claims, facts, and their history, with jobs, operation rows, audit rows, and the erase journal. | SQLite (default) or Postgres |
 
-Memory content lives in the graph and vector stores. The relation store holds
-control data only, never memory text, and has no in-memory backend. A
+The relation store is the authoritative copy of memory, and the graph and vector
+stores hold projections built from it. A projection can be dropped and rebuilt
+from the relation store. The relation store has no in-memory backend. A
 deployment that shares state between processes can use FalkorDB for the graph
 and Postgres for the relation store.
 

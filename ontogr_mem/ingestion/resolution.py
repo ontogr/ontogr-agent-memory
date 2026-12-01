@@ -94,10 +94,10 @@ class EntityResolver:
 
         if identity_values:
             for entity in roots:
-                if any(
+                if eligible(entity) and any(
                     self._normalize(entity.attributes.get(key)) == value
                     for key, value in identity_values.items()
-                ) and not has_identity_conflict(entity):
+                ):
                     return Resolution(entity.uuid, "identity")
 
         exact = [
@@ -200,7 +200,8 @@ class EntityResolver:
         matches = [
             entity
             for entity in live
-            if any(
+            if self._labels_match(label, entity.labels)
+            and any(
                 self._normalize(entity.attributes.get(key)) == value
                 for key, value in values.items()
             )

@@ -11,6 +11,7 @@ from uuid import uuid4
 import pytest
 
 from ontogr_mem.models.edges import EdgeNodeRef
+from ontogr_mem.models.ontology import EdgeType
 from ontogr_mem.models.policy import SourceClass
 from ontogr_mem.models.records import ClaimRecord
 from ontogr_mem.service.bootstrap import ServiceBootstrap
@@ -153,3 +154,41 @@ class TestEdgeExplain:
         statuses = {item.claim.uuid: item.status for item in explanation.claims}
 
         assert statuses[claim_uuid] == "ended"
+
+    async def test_explanation_applies_the_inherited_single_cardinality(
+        self, memory_factory: Callable[..., Any]
+    ) -> None:
+        """A tenant default with single cardinality overrides a weaker claim."""
+        memory = await memory_factory(embedder=_DeterministicEmbedder())
+        await memory.ontology.set_default(
+            entity_types=[],
+            edge_types=[EdgeType(name="LIVES_IN", cardinality="single")],
+        )
+        graph = await memory.graph.create(graph_id="explain-inherited-single")
+        weaker = await memory.graph.edge.add(
+            graph.uuid,
+            source_node=EdgeNodeRef(name="Alice"),
+            target_node=EdgeNodeRef(name="Berlin"),
+            fact_name="LIVES_IN",
+            fact="Alice lives in Berlin",
+            source_class=SourceClass.INFORMAL,
+        )
+        assert (await memory.task.wait(weaker.task.uuid, timeout=10)).status == (
+            "succeeded"
+        )
+        stronger = await memory.graph.edge.add(
+            graph.uuid,
+            source_node=EdgeNodeRef(name="Alice"),
+            target_node=EdgeNodeRef(name="Pune"),
+            fact_name="LIVES_IN",
+            fact="Alice lives in Pune",
+            source_class=SourceClass.RECORD,
+        )
+        assert (await memory.task.wait(stronger.task.uuid, timeout=10)).status == (
+            "succeeded"
+        )
+
+        explanation = await memory.graph.edge.explain(graph.uuid, stronger.edge_uuid)
+        statuses = {item.claim.fact: item.status for item in explanation.claims}
+
+        assert statuses["Alice lives in Berlin"] == "overridden"

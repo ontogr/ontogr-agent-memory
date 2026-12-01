@@ -1,6 +1,7 @@
 """Exercise ordered commits, worker retries, and the all-tenant service."""
 
 import asyncio
+import contextlib
 import signal
 from typing import Any, cast
 
@@ -15,6 +16,7 @@ from ontogr_mem.ingestion.merging import MergeCandidateScanner
 from ontogr_mem.ingestion.session import GraphTaskSession
 from ontogr_mem.ingestion.submission import WriteRequest
 from ontogr_mem.ingestion.worker import TaskWorker
+from ontogr_mem.memory_store.ports import MemoryStore
 from ontogr_mem.models.records import ClaimedTask
 from ontogr_mem.models.tasks import ErrorBody, TaskResult
 from ontogr_mem.projection.projector import OutboxProjector
@@ -350,6 +352,59 @@ class TestTaskRetries:
                     "other_task_claimed_first": next_claim.task.uuid == later.uuid,
                 },
             )
+        finally:
+            await memory_store.close()
+
+    async def test_worker_keeps_claiming_after_a_claim_error(
+        self, settings: Any
+    ) -> None:
+        """Keep the worker slot running after the store fails one claim."""
+        memory_store = ServiceBootstrap(settings).memory_store()
+        tenant = "claim-error-tenant"
+        processed = asyncio.Event()
+
+        class ClaimFailsOnce:
+            """Delegate to the memory store and fail its first write."""
+
+            def __init__(self) -> None:
+                """Keep the first write armed to fail."""
+                self._failed = False
+
+            async def write(self, operation: Any) -> Any:
+                """Raise once, then delegate every write."""
+                if not self._failed:
+                    self._failed = True
+                    raise RuntimeError("store unavailable")
+                return await memory_store.write(operation)
+
+        class RecordingProcessor:
+            """Record that a claimed task reached the processor."""
+
+            task_type = "graph.claim.test"
+
+            async def process(self, claimed: ClaimedTask) -> None:
+                """Signal that the task was claimed and processed."""
+                processed.set()
+
+        worker = TaskWorker(
+            cast(MemoryStore, ClaimFailsOnce()),
+            [RecordingProcessor()],
+            tenant=tenant,
+            concurrency=1,
+        )
+        try:
+            await memory_store.write(
+                lambda transaction: transaction.insert_task(
+                    tenant, None, "graph.claim.test", {}
+                )
+            )
+            running = asyncio.create_task(worker.run())
+            try:
+                await asyncio.wait_for(processed.wait(), timeout=10)
+            finally:
+                running.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await running
         finally:
             await memory_store.close()
 

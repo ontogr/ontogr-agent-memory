@@ -34,6 +34,9 @@ close() -> None
 
 Stop the worker and release the projection and memory store connections.
 
+A worker that failed before close was called raises its error after the
+connections are released.
+
 ## `context` \{#ontogr_mem-client-async_memory-AsyncMemory-context}
 
 ```python

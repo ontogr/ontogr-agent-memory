@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -66,6 +68,28 @@ class TestGraphs:
         assert created.type == "standard"
         assert created.user_uuid is None
         assert created.graph_id == "shared-1"
+
+    async def test_rejects_empty_graph_id_on_create(
+        self, tenant: str, settings: MemorySettings
+    ) -> None:
+        """Reject an empty external id, which lookup cannot resolve."""
+        async with _client(tenant, settings) as client:
+            with pytest.raises(InvalidRequestError) as raised:
+                await client.graph.create(graph_id="")
+        assert raised.value.param == "graph_id"
+
+    async def test_graph_marked_for_deletion_is_not_listed(
+        self, memory_factory: Callable[..., Any]
+    ) -> None:
+        """Hide a graph from listings as soon as its deletion is queued."""
+        memory = await memory_factory(run_worker=False)
+        graph = await memory.graph.create(graph_id="queued-for-deletion")
+        kept = await memory.graph.create(graph_id="kept-graph")
+
+        await memory.graph.delete(graph.uuid)
+        listed = await memory.graph.list()
+
+        assert {item.uuid for item in listed.items} == {kept.uuid}
 
     async def test_rejects_duplicate_graph_id(
         self, tenant: str, settings: MemorySettings

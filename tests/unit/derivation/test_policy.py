@@ -96,3 +96,14 @@ class TestRankOf:
             hint_down=-3,
         )
         assert ranker.rank_of(negative, "WORKS_AT") == 4
+
+    def test_negative_secondary_rank_does_not_raise_an_unhinted_claim(self) -> None:
+        """A negative secondary rank never adds to the rank of a claim with no hint."""
+        policy = AuthorityPolicy(
+            class_rank={**AuthorityPolicy().class_rank, SourceClass.SECONDARY: -1}
+        )
+        claim = DerivationClaim(
+            claim_uuid="claim", value="value", source_class=SourceClass.SELF
+        )
+
+        assert AuthorityRanker(policy).rank_of(claim, "WORKS_AT") == 2

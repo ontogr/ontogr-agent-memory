@@ -4,6 +4,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import unquote
 from uuid import uuid4
 
 from pydantic import Field, SecretStr, field_validator
@@ -497,9 +498,9 @@ class ServiceBootstrap:
                 SqliteMemoryStore,
             )
 
-            database_path = Path(url.split("///", maxsplit=1)[1]).expanduser()
+            database_path = Path(unquote(url.split("///", maxsplit=1)[1])).expanduser()
             return SqliteMemoryStore(database_path)
-        if url.startswith("postgresql://"):
+        if url.startswith(("postgres://", "postgresql://")):
             try:
                 from ontogr_mem.relational_store.postgres.memory_store import (
                     PostgresMemoryStore,

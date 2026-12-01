@@ -90,7 +90,7 @@ class GraphRepository(Repository):
         cursor: str | None,
     ) -> Page[Graph]:
         """List matching standalone and user graphs."""
-        terms = ["tenant = ?"]
+        terms = ["tenant = ?", "status = 'active'"]
         values = [tenant]
         if search:
             terms.append(

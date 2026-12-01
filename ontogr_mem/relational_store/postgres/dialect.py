@@ -28,7 +28,8 @@ class PostgresDialect(SqlDialect):
         """Return JSON array elements, optionally selected through a JSON path."""
         if path:
             array = (
-                "(SELECT CASE WHEN jsonb_typeof(selected.value) = 'array' "
+                "(SELECT CASE WHEN selected.value IS NULL THEN '[]'::jsonb "
+                "WHEN jsonb_typeof(selected.value) = 'array' "
                 "THEN selected.value ELSE jsonb_build_array(selected.value) END "
                 "FROM (SELECT jsonb_path_query_first("
                 f"{column}::jsonb, ?::jsonpath) AS value) AS selected)"

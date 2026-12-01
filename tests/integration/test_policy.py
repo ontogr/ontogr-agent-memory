@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from ontogr_mem import MemorySettings
 from ontogr_mem.errors import StaleVersionError
@@ -40,6 +41,11 @@ def embedder() -> _DeterministicEmbedder:
 
 class TestPolicy:
     """Exercise policy reads, compare and swap, and slot rederivation."""
+
+    def test_rejects_misspelled_policy_key(self) -> None:
+        """Reject an unknown key instead of silently keeping the default ranks."""
+        with pytest.raises(ValidationError):
+            AuthorityPolicy.model_validate({"class_ranks": {"record": 5}})
 
     async def test_get_returns_inherited_default_before_set(
         self, memory_factory: Callable[..., Any]
@@ -148,16 +154,16 @@ class TestPolicy:
         tenant_task = await memory.policy.set(
             tenant_policy, actor="operator", reason="tenant", expected_version=0
         )
+        assert (
+            await memory.task.wait(tenant_task.uuid, timeout=10)
+        ).status == "succeeded"
         graph_task = await memory.policy.set(
             graph_policy,
             actor="operator",
             reason="graph",
-            expected_version=0,
+            expected_version=(await memory.policy.get(graph_uuid=first.uuid)).version,
             graph_uuid=first.uuid,
         )
-        assert (
-            await memory.task.wait(tenant_task.uuid, timeout=10)
-        ).status == "succeeded"
         assert (
             await memory.task.wait(graph_task.uuid, timeout=10)
         ).status == "succeeded"
@@ -228,6 +234,81 @@ class TestPolicy:
 
         after = await memory.graph.edge.list(graph.uuid)
         assert [edge.target_node_name for edge in after.items] == ["Pune"]
+
+    async def test_graph_set_accepts_the_version_it_reports(
+        self, memory_factory: Callable[..., Any]
+    ) -> None:
+        """A graph without its own policy accepts the inherited version it reports."""
+        memory = await memory_factory(embedder=_DeterministicEmbedder())
+        graph = await memory.graph.create(graph_id="policy-inherited-version")
+        tenant_policy = AuthorityPolicy(
+            class_rank={**AuthorityPolicy().class_rank, SourceClass.RECORD: 5}
+        )
+        tenant_task = await memory.policy.set(
+            tenant_policy, actor="operator", reason="tenant", expected_version=0
+        )
+        assert (
+            await memory.task.wait(tenant_task.uuid, timeout=10)
+        ).status == "succeeded"
+        reported = await memory.policy.get(graph_uuid=graph.uuid)
+        graph_policy = AuthorityPolicy(
+            class_rank={**AuthorityPolicy().class_rank, SourceClass.RECORD: 0}
+        )
+
+        graph_task = await memory.policy.set(
+            graph_policy,
+            actor="operator",
+            reason="graph",
+            expected_version=reported.version,
+            graph_uuid=graph.uuid,
+        )
+
+        assert (
+            await memory.task.wait(graph_task.uuid, timeout=10)
+        ).status == "succeeded"
+        overridden = await memory.policy.get(graph_uuid=graph.uuid)
+        assert overridden.inherited is False
+        assert overridden.version == reported.version + 1
+
+    async def test_second_set_at_a_replaced_version_is_rejected(
+        self,
+        memory_factory: Callable[..., Any],
+    ) -> None:
+        """Two changes queued at one version commit once; the other fails."""
+        queued = await memory_factory(
+            embedder=_DeterministicEmbedder(), run_worker=False
+        )
+        graph = await queued.graph.create(graph_id="policy-replaced-version")
+        first = await queued.policy.set(
+            AuthorityPolicy(
+                class_rank={**AuthorityPolicy().class_rank, SourceClass.RECORD: 5}
+            ),
+            actor="operator",
+            reason="first",
+            expected_version=0,
+            graph_uuid=graph.uuid,
+        )
+        second = await queued.policy.set(
+            AuthorityPolicy(
+                class_rank={**AuthorityPolicy().class_rank, SourceClass.RECORD: 0}
+            ),
+            actor="operator",
+            reason="second",
+            expected_version=0,
+            graph_uuid=graph.uuid,
+        )
+        worker = await memory_factory(embedder=_DeterministicEmbedder())
+
+        outcomes = sorted(
+            [
+                (await worker.task.wait(first.uuid, timeout=15)).status,
+                (await worker.task.wait(second.uuid, timeout=15)).status,
+            ]
+        )
+        stored = await worker.policy.get(graph_uuid=graph.uuid)
+
+        assert outcomes == ["failed", "succeeded"]
+        assert stored.version == 1
 
     async def test_identical_policy_leaves_the_graph_unchanged(
         self,

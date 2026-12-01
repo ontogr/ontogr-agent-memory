@@ -13,8 +13,19 @@ export MEMORY_STATE_URL=postgresql://user:password@postgres.example.com:5432/mem
 ```
 
 Percent-encode special characters in credentials. The port defaults to 5432.
-The relation store holds only jobs, operation rows, audit rows, and the erase
-journal; it never holds memory text.
+The state store holds the memory records as well as control data, so episode
+text and extracted facts are stored in Postgres.
+
+## Tables and schema setup
+
+On first connection the store creates its tables and the schema they live in.
+The schema is the one named by a `search_path` option in the connection URL, and
+`public` when the option is absent. Creation runs under a lock, so processes that
+start at the same time do not race. The tables are `graphs`, `users`, `episodes`,
+`documents`, `entities`, `claims`, `facts`, `fact_history`, `mentions`,
+`embeddings`, `judgments`, `merges`, `origins`, `reviews`, `policies`, `settings`,
+`context_templates`, `tasks`, `task_sequence`, `outbox`, `graph_state`,
+`idempotency_keys`, and `audit_log`.
 
 ## When to use it
 

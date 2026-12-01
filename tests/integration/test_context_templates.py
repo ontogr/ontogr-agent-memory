@@ -84,7 +84,12 @@ class TestContextTemplates:
 
     @pytest.mark.parametrize(
         "template",
-        ["a" * 1201, "%{edges limit=0}", "%{edges types=[1bad]}"],
+        [
+            "a" * 1201,
+            "%{edges limit=0}",
+            "%{edges types=[1bad]}",
+            "%{edges types=[_Knows]}",
+        ],
     )
     async def test_rejects_invalid_template_text(
         self, memory: AsyncMemory, template: str
