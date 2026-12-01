@@ -20,6 +20,7 @@ Open memory for one tenant.
 - [**instructions**](#ontogr_mem-client-async_memory-AsyncMemory-instructions) – Read and write default instructions.
 - [**ontology**](#ontogr_mem-client-async_memory-AsyncMemory-ontology) – Read and write the tenant's default ontology.
 - [**policy**](#ontogr_mem-client-async_memory-AsyncMemory-policy) – Read and change authority policies.
+- [**privacy**](#ontogr_mem-client-async_memory-AsyncMemory-privacy) – Plan and execute erasure operations.
 
 **Functions:**
 
@@ -61,6 +62,12 @@ ontology = Ontologies(tenant, service=ontology)
 
 ```python
 policy = Policies(service=policies)
+```
+
+## `privacy` \{#ontogr_mem-client-async_memory-AsyncMemory-privacy}
+
+```python
+privacy = Privacy(tenant, ErasureService(self._memory_store, tenant, self._projection, extensions=self._erasure_extensions()))
 ```
 
 ## `task` \{#ontogr_mem-client-async_memory-AsyncMemory-task}
