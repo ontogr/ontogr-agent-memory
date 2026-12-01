@@ -18,7 +18,11 @@ from ontogr_mem.store_urls import parse_graph_url
 from tests.integration.helpers.database import StateDatabase
 from tests.integration.helpers.falkordb import falkordb_url
 from tests.integration.helpers.postgres import postgres_schema
-from tests.integration.helpers.replay import RecordedEmbedder
+from tests.integration.helpers.replay import (
+    RecordedCrossEncoder,
+    RecordedEmbedder,
+    recording_path,
+)
 from tests.support.falkordb import falkordb_test_settings, falkordb_test_url
 from tests.support.graph_backend import GraphBackend
 from tests.support.neo4j import neo4j_test_settings, neo4j_test_url
@@ -114,6 +118,26 @@ def embedder(request: pytest.FixtureRequest) -> RecordedEmbedder:
         / f"{request.node.name}.json"
     )
     return RecordedEmbedder(path)
+
+
+def _test_name(request: pytest.FixtureRequest) -> tuple[str, str]:
+    """Return the module and test names used to locate a recording file."""
+    module = request.module.__name__.rsplit(".", 1)[-1]
+    return module, request.node.name.split("[", 1)[0]
+
+
+@pytest.fixture
+def search_embedder(request: pytest.FixtureRequest) -> RecordedEmbedder:
+    """Return the recorded vectors for one search test."""
+    module, test = _test_name(request)
+    return RecordedEmbedder(recording_path(module, test), dimensions=384)
+
+
+@pytest.fixture
+def recorded_cross_encoder(request: pytest.FixtureRequest) -> RecordedCrossEncoder:
+    """Return the recorded cross-encoder scores for one search test."""
+    module, test = _test_name(request)
+    return RecordedCrossEncoder(recording_path(module, f"{test}_cross_encoder"))
 
 
 @pytest.fixture

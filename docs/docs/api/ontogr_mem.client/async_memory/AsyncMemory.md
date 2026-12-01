@@ -6,7 +6,7 @@ sidebar_label: AsyncMemory
 # `ontogr_mem.client.async_memory.AsyncMemory` \{#ontogr_mem-client-async_memory-AsyncMemory}
 
 ```python
-AsyncMemory(tenant:str, *, llm:Model | None = None, small_llm:Model | None = None, embedder:Embedder | None = None, settings:MemorySettings | None = None, run_worker:bool = True, worker_concurrency:int = 4) -> None
+AsyncMemory(tenant:str, *, llm:Model | None = None, small_llm:Model | None = None, embedder:Embedder | None = None, cross_encoder:CrossEncoder | None = None, settings:MemorySettings | None = None, run_worker:bool = True, worker_concurrency:int = 4) -> None
 ```
 
 Open memory for one tenant.
@@ -33,7 +33,7 @@ Stop the worker and release the projection and memory store connections.
 ## `graph` \{#ontogr_mem-client-async_memory-AsyncMemory-graph}
 
 ```python
-graph = Graphs(self._memory_store, tenant, keys=keys, node=Nodes(self._memory_store, tenant, keys=keys, queries=queries, projection=self._projection, embedder=self._embedder), edge=Edges(self._memory_store, tenant, keys=keys, queries=queries, visibility=visibility, projection=self._projection, embedder=self._embedder), episode=Episodes(self._memory_store, tenant, keys=keys, queries=queries), claim=Claims(self._memory_store, tenant, keys=keys, queries=queries), ontology=ontology, projection=self._projection, embedder=self._embedder)
+graph = Graphs(self._memory_store, tenant, keys=keys, node=Nodes(self._memory_store, tenant, keys=keys, queries=queries, search=search, projection=self._projection, embedder=self._embedder), edge=Edges(self._memory_store, tenant, keys=keys, queries=queries, visibility=visibility, projection=self._projection, embedder=self._embedder), episode=Episodes(self._memory_store, tenant, keys=keys, queries=queries), claim=Claims(self._memory_store, tenant, keys=keys, queries=queries), ontology=ontology, search=search, projection=self._projection, embedder=self._embedder)
 ```
 
 ## `ontology` \{#ontogr_mem-client-async_memory-AsyncMemory-ontology}

@@ -16,11 +16,12 @@ from ontogr_mem.api.episodes import Episodes
 from ontogr_mem.api.graphs import GraphKeyResolver, Graphs
 from ontogr_mem.api.nodes import Nodes
 from ontogr_mem.api.ontology import Ontologies
+from ontogr_mem.api.search import Search
 from ontogr_mem.api.tasks import Tasks
 from ontogr_mem.api.users import Users
 from ontogr_mem.api.validation import ListQueryValidator
 from ontogr_mem.errors import InvalidIdentifierError
-from ontogr_mem.inference.ports import Embedder
+from ontogr_mem.inference.ports import CrossEncoder, Embedder
 from ontogr_mem.ingestion.worker import TaskWorker
 from ontogr_mem.models.common import TENANT_PATTERN
 from ontogr_mem.ontology import OntologyService
@@ -48,6 +49,7 @@ class AsyncMemory:
         llm: Model | None = None,
         small_llm: Model | None = None,
         embedder: Embedder | None = None,
+        cross_encoder: CrossEncoder | None = None,
         settings: MemorySettings | None = None,
         run_worker: bool = True,
         worker_concurrency: int = 4,
@@ -63,6 +65,7 @@ class AsyncMemory:
         models = bootstrap.models(embedder=embedder, llm=llm, small_llm=small_llm)
         self._embedder = models.embedder
         self._small_llm = models.small_llm
+        self._cross_encoder = cross_encoder or models.cross_encoder
         self._memory_store = bootstrap.memory_store(
             worker_concurrency=worker_concurrency
         )
@@ -73,6 +76,17 @@ class AsyncMemory:
             self._projection, self._close_projection = bootstrap.projection(
                 models.embedder
             )
+        if models.embedder is not None:
+            self._search_index, self._close_search_index = bootstrap.search_index()
+        else:
+            self._search_index, self._close_search_index = None, None
+        search = Search(
+            self._memory_store,
+            tenant,
+            index=self._search_index,
+            embedder=self._embedder,
+            cross_encoder=self._cross_encoder,
+        )
 
         keys = GraphKeyResolver(tenant)
         queries = ListQueryValidator()
@@ -93,6 +107,7 @@ class AsyncMemory:
                 tenant,
                 keys=keys,
                 queries=queries,
+                search=search,
                 projection=self._projection,
                 embedder=self._embedder,
             ),
@@ -113,6 +128,7 @@ class AsyncMemory:
             ),
             claim=Claims(self._memory_store, tenant, keys=keys, queries=queries),
             ontology=ontology,
+            search=search,
             projection=self._projection,
             embedder=self._embedder,
         )
@@ -144,6 +160,8 @@ class AsyncMemory:
             with suppress(asyncio.CancelledError, ExceptionGroup):
                 await self._worker_task
             self._worker_task = None
+        if self._close_search_index is not None:
+            await self._close_search_index()
         if self._close_projection is not None:
             await self._close_projection()
             self._close_projection = None

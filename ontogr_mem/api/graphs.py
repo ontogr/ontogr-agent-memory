@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import builtins
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 from uuid import uuid4
@@ -12,7 +13,10 @@ from pydantic import ValidationError
 from ontogr_mem.errors import InvalidRequestError, NotFoundError
 from ontogr_mem.inference.ports import Embedder
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
+from ontogr_mem.models.claims import Claim, Modality
 from ontogr_mem.models.common import GraphKey, IdentifierValidator, Page
+from ontogr_mem.models.edges import Edge
+from ontogr_mem.models.episodes import Episode
 from ontogr_mem.models.graphs import (
     Graph,
     GraphCreate,
@@ -21,7 +25,9 @@ from ontogr_mem.models.graphs import (
     GraphOrderBy,
     GraphUpdate,
 )
+from ontogr_mem.models.nodes import Node
 from ontogr_mem.models.ontology import EdgeType, EntityType, Ontology
+from ontogr_mem.models.search import SearchFilters, Subgraph
 from ontogr_mem.ontology import OntologyService
 from ontogr_mem.projection.ports import Projection
 
@@ -31,6 +37,7 @@ if TYPE_CHECKING:
     from ontogr_mem.api.edges import Edges
     from ontogr_mem.api.episodes import Episodes
     from ontogr_mem.api.nodes import Nodes
+    from ontogr_mem.api.search import Search
 
 
 class GraphKeyResolver:
@@ -80,6 +87,7 @@ class Graphs:
         episode: Episodes,
         claim: Claims,
         ontology: OntologyService,
+        search: Search,
         projection: Projection | None = None,
         embedder: Embedder | None = None,
     ) -> None:
@@ -92,6 +100,7 @@ class Graphs:
         self.episode = episode
         self.claim = claim
         self._ontology = ontology
+        self.search = search
         self._projection = projection
         self._embedder = embedder
 
@@ -320,3 +329,110 @@ class Graphs:
         if self._projection is not None and self._embedder is not None:
             await self._projection.ensure_graph(key, self._embedder.dimensions)
         return await self._ontology.replace(key, value)
+
+    async def search_edges(
+        self,
+        graph_uuid: str,
+        *,
+        query: str,
+        reranker: str = "rrf",
+        mmr_lambda: float | None = None,
+        center_node_uuid: str | None = None,
+        filters: SearchFilters | None = None,
+        as_of: datetime | None = None,
+        known_at: datetime | None = None,
+        page_size: int = 50,
+        cursor: str | None = None,
+    ) -> Page[Edge]:
+        """Search facts with one reranker and optional time filters."""
+        return await self.search.search_edges(
+            graph_uuid,
+            query=query,
+            reranker=reranker,
+            mmr_lambda=mmr_lambda,
+            center_node_uuid=center_node_uuid,
+            filters=filters,
+            as_of=as_of,
+            known_at=known_at,
+            page_size=page_size,
+            cursor=cursor,
+        )
+
+    async def search_nodes(
+        self,
+        graph_uuid: str,
+        *,
+        query: str,
+        reranker: str = "rrf",
+        mmr_lambda: float | None = None,
+        center_node_uuid: str | None = None,
+        filters: SearchFilters | None = None,
+        page_size: int = 50,
+        cursor: str | None = None,
+    ) -> Page[Node]:
+        """Search entities with one reranker."""
+        return await self.search.search_nodes(
+            graph_uuid,
+            query=query,
+            reranker=reranker,
+            mmr_lambda=mmr_lambda,
+            center_node_uuid=center_node_uuid,
+            filters=filters,
+            page_size=page_size,
+            cursor=cursor,
+        )
+
+    async def search_episodes(
+        self,
+        graph_uuid: str,
+        *,
+        query: str,
+        reranker: str = "rrf",
+        mmr_lambda: float | None = None,
+        filters: SearchFilters | None = None,
+        page_size: int = 50,
+        cursor: str | None = None,
+    ) -> Page[Episode]:
+        """Search source episodes with one reranker."""
+        return await self.search.search_episodes(
+            graph_uuid,
+            query=query,
+            reranker=reranker,
+            mmr_lambda=mmr_lambda,
+            filters=filters,
+            page_size=page_size,
+            cursor=cursor,
+        )
+
+    async def search_claims(
+        self,
+        graph_uuid: str,
+        *,
+        query: str,
+        modalities: Sequence[Modality | str] | None = None,
+        limit: int = 50,
+    ) -> Page[Claim]:
+        """Search claims, optionally limited to a set of modalities."""
+        return await self.search.search_claims(
+            graph_uuid, query=query, modalities=modalities, limit=limit
+        )
+
+    async def get_subgraph(
+        self,
+        graph_uuid: str,
+        *,
+        seed_node_uuids: Sequence[str],
+        depth: int = 1,
+        direction: Literal["out", "in", "both"] = "both",
+        max_nodes: int = 100,
+        max_edges: int = 200,
+    ) -> Subgraph:
+        """Read a bounded neighborhood around the seed entities."""
+        return await self.search.get_subgraph(
+            graph_uuid,
+            seed_node_uuids=seed_node_uuids,
+            depth=depth,
+            direction=direction,
+            max_nodes=max_nodes,
+            max_edges=max_edges,
+        )
