@@ -5,6 +5,13 @@ from pydantic_ai.models import Model
 from ontogr_mem.context.instructions import InstructionsService
 from ontogr_mem.inference.embedders import EmbeddingCache
 from ontogr_mem.inference.ports import Embedder
+from ontogr_mem.ingestion.extraction import EpisodeExtractor
+from ontogr_mem.ingestion.pipeline import (
+    EpisodeAnalyzer,
+    EpisodeEnricher,
+    EpisodeIngestionProcessor,
+)
+from ontogr_mem.ingestion.summaries import EntitySummarizer
 from ontogr_mem.ingestion.user_summary import UserSummarizer, UserSummaryService
 from ontogr_mem.ingestion.worker import TaskProcessor
 from ontogr_mem.ingestion.writes import EdgeAddWrite, GraphWriteProcessor, NodeAddWrite
@@ -22,16 +29,21 @@ class TaskProcessorFactory:
         projection: Projection,
         *,
         embedder: Embedder,
+        llm: Model | None,
         small_llm: Model | None,
     ) -> None:
         """Bind the processors to one memory store, projection and set of models."""
         self._memory_store = memory_store
         self._projection = projection
         self._embedder = embedder
+        self._llm = llm
         self._small_llm = small_llm
 
     def build(self) -> list[TaskProcessor]:
         """Return one processor for each task type a worker may claim.
+
+        Episode tasks need both language models, so a worker without
+        them leaves those tasks queued.
 
         Returns:
             The processors, one per task type.
@@ -50,6 +62,29 @@ class TaskProcessorFactory:
             GraphWriteProcessor(
                 memory_store, projector, embeddings, write, user_summary=user_summary
             )
-            for write in (NodeAddWrite(), EdgeAddWrite())
+            for write in (
+                NodeAddWrite(),
+                EdgeAddWrite(),
+            )
         ]
+        if self._llm is None or small_llm is None:
+            return processors
+        enricher = EpisodeEnricher(
+            memory_store, EntitySummarizer(small_llm), embeddings
+        )
+        processors.append(
+            EpisodeIngestionProcessor(
+                memory_store,
+                projector,
+                EpisodeAnalyzer(
+                    memory_store,
+                    EpisodeExtractor(self._llm),
+                    embeddings,
+                    small_llm,
+                    instructions=instructions,
+                ),
+                enricher,
+                user_summary=user_summary,
+            )
+        )
         return processors

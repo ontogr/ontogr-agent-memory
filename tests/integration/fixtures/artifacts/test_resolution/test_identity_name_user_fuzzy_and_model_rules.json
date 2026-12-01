@@ -1,0 +1,21 @@
+{
+  "commit_recheck": "entity-ada-lovelace",
+  "fuzzy_match": "fuzzy",
+  "identifier_conflict": "new",
+  "identity_match": "identity",
+  "model_calls": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "model_matches": [
+    "entity-robert-smith",
+    "entity-acme-limited-liability-company",
+    "entity-katherine-johnson",
+    null
+  ],
+  "same_name_match": "name",
+  "uncertain_candidates": 1,
+  "user_name_match": "user"
+}

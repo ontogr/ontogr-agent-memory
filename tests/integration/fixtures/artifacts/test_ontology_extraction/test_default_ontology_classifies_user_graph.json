@@ -1,0 +1,10 @@
+{
+  "edges": [
+    "LOCATED_AT"
+  ],
+  "labels": [
+    "Entity",
+    "Location",
+    "User"
+  ]
+}

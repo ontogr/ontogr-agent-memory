@@ -1,5 +1,6 @@
 """Ingestion: turn typed inputs into stored episodes."""
 
+from ontogr_mem.ingestion.batches import Handoff, IngestionPipeline
 from ontogr_mem.ingestion.connectors import (
     ChatConnector,
     ChatMessage,
@@ -18,7 +19,6 @@ from ontogr_mem.ingestion.connectors import (
     doc_id,
 )
 from ontogr_mem.ingestion.ids import content_hash, episode_id, normalize, seal
-from ontogr_mem.ingestion.pipeline import Handoff, IngestionPipeline
 from ontogr_mem.ingestion.store import EpisodeStore
 from ontogr_mem.ingestion.validate import (
     DraftValidationError,
