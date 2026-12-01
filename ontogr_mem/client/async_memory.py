@@ -28,6 +28,7 @@ from ontogr_mem.api.users import Users
 from ontogr_mem.api.validation import ListQueryValidator
 from ontogr_mem.context.instructions import InstructionsService
 from ontogr_mem.errors import InvalidIdentifierError
+from ontogr_mem.governance.calibration import CalibrationService
 from ontogr_mem.inference.ports import CrossEncoder, Embedder
 from ontogr_mem.ingestion.delete_writes import (
     DeletionWriteService,
@@ -195,7 +196,12 @@ class AsyncMemory:
         self.context = Context(self._memory_store, tenant)
         self.instructions = Instructions(tenant, service=instructions)
         self.ontology = Ontologies(tenant, service=ontology)
-        self.policy = Policies(service=policies)
+        self.policy = Policies(
+            service=policies,
+            calibration=CalibrationService(
+                self._memory_store, policies, tenant, keys=keys
+            ),
+        )
         self.privacy = Privacy(
             tenant,
             ErasureService(
