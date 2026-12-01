@@ -1,19 +1,116 @@
 ---
 title: Declare an ontology
-description: Replace the default entity and relation types for a tenant with your own file.
+description: Set the entity and relation types that extraction uses for a tenant or a graph.
 ---
 
-A tenant starts with the default catalog from `ontogr_mem/ontology/default.yaml`.
-Pass a declaration when you open memory to replace it. YAML, JSON, and Turtle
-files are accepted, as are a list of Pydantic classes and an
-`OntologyDeclaration`.
+An ontology lists the entity types and relation types that memory extracts. A
+tenant has at most one default ontology, and a graph can replace it with its own
+ontology. A new tenant starts with no default ontology, so it has no types until
+you set them.
 
-## Create a declaration file
+Declare the types in Python with `AsyncMemory`. The server also reads a
+declaration file, but the server refuses a file that declares an entity type, as
+described in [Declare types in a file](#declare-types-in-a-file).
+
+## Declare the default in Python
+
+`memory.ontology.set_default` replaces the whole default ontology of the tenant.
+An entity type needs its `name`, and a relation type needs a name in upper snake
+case, such as `EMPLOYS`. A relation type lists the entity type pairs it may connect
+in `source_targets`. `cardinality="single"` lets a slot hold one value, and
+`cardinality="multi"` lets it hold several values.
+
+```python
+import asyncio
+
+from ontogr_mem import AsyncMemory, MemorySettings
+from ontogr_mem.models.ontology import (
+    EdgeSourceTarget,
+    EdgeType,
+    EntityProperty,
+    EntityType,
+)
+
+
+async def main() -> None:
+    entity_types = [
+        EntityType(
+            name="Person",
+            description="An individual human.",
+            properties=[EntityProperty(name="email", description="Work email.")],
+            identity_properties=["email"],
+        ),
+        EntityType(name="Employer", description="A company that employs people."),
+    ]
+    edge_types = [
+        EdgeType(
+            name="EMPLOYS",
+            description="An employer employs a person.",
+            source_targets=[EdgeSourceTarget(source="Employer", target="Person")],
+            cardinality="single",
+        ),
+    ]
+    async with AsyncMemory("docs_ontology", settings=MemorySettings()) as memory:
+        await memory.ontology.set_default(
+            entity_types=entity_types, edge_types=edge_types
+        )
+        default = await memory.ontology.get_default()
+        print([entity.name for entity in default.entity_types])
+
+
+asyncio.run(main())
+```
+
+The example prints the names of the entity types in the default. Each call to `set_default` stores a complete ontology and gives it a new version.
+An entity type lists the `properties` that extraction fills in. The
+`identity_properties` names decide whether two nodes are one entity, and each
+name must be one of the entity's `properties`.
+
+## Override the ontology of one graph
+
+`memory.graph.set_ontology(graph_uuid, entity_types=..., edge_types=...)` gives one
+graph its own ontology. `memory.graph.get_ontology(graph_uuid)` returns the
+ontology that applies to the graph. A graph without an override uses the tenant
+default, and its `inherited` field is `True` when that default has types. The graph
+must exist first, so create it with `memory.graph.create` or look it up with
+`memory.graph.lookup`.
+
+```python notest
+import asyncio
+
+from ontogr_mem import AsyncMemory, MemorySettings
+from ontogr_mem.models.ontology import EntityType
+
+
+async def override_graph_ontology(graph_uuid: str) -> None:
+    settings = MemorySettings()
+    async with AsyncMemory("docs_ontology", settings=settings) as memory:
+        await memory.graph.set_ontology(
+            graph_uuid,
+            entity_types=[EntityType(name="Project", description="A planned effort.")],
+            edge_types=[],
+        )
+        graph_ontology = await memory.graph.get_ontology(graph_uuid)
+        print(graph_ontology.inherited)
+
+
+asyncio.run(override_graph_ontology("<graph uuid>"))
+```
+
+## Declare types in a file
+
+A declaration file lists `entities` and `relations`. The loader reads YAML, JSON,
+and Turtle (`.ttl`) files. Each entity has a `label`, an optional `description`,
+and optional `identity_attributes`. Each relation has a `label`, an optional
+`description`, a `kind` of `single` or `many`, and `patterns` that list the
+`source` and `target` entity labels.
 
 ```yaml
 entities:
   - label: Person
     description: An individual human.
+    identity_attributes:
+      - email
   - label: Employer
     description: A company that employs people.
 relations:
@@ -23,42 +120,42 @@ relations:
       - {source: Employer, target: Person}
 ```
 
-Include every type the tenant should use: a declaration replaces the default
-rather than adding to it. A relation with `kind: single` keeps one value per
-subject, and `many` allows several. Patterns appear in the prompt and are
-enforced in code.
+The server applies the file to its fixed tenant. Pass the path with
+`ontogr-mem server run --ontology ontology.yaml`, or set `MEMORY_MCP_ONTOLOGY` in
+`server.env`. The `--tenant` option or `MEMORY_MCP_TENANT` chooses that tenant.
+Other tenants do not receive the file. `ontogr-mem chat` does not accept
+`--ontology`.
 
-## Apply the file
+Each identity attribute becomes a `text` property of its entity type.
 
-Pass the path when you open memory:
+At startup, the server stops with a `ConfigurationError` for each of these, such as
+`entity Person uses a field the server cannot store`:
 
-```python notest
-from pathlib import Path
+- `aliases`, `renamed_from`, or `merged_into` on an entity or relation.
+- `parent` on an entity.
+- `deprecated: true` on an entity or relation.
+- `symmetric: true` on a relation.
+- `kind: judged` on a relation.
+- A file that breaks a limit of the tenant default: at most 10 entity types, 10
+  relation types, 10 properties on a type, and 100 source and target pairs on a
+  relation. The `default.yaml` file that ships with the package has more than 10
+  relation types.
 
-from ontogr_mem.client import Memory
+The server accepts `kind: single` and `kind: many` on relations.
 
+## Changing the ontology makes episodes stale
 
-async def open_with_ontology() -> None:
-    async with Memory.open(
-        tenant="docs_ontology", ontology=Path("ontology.yaml")
-    ) as memory:
-        catalog = await memory.get_ontology()
-        print(catalog)
-```
+An episode is stale when the ontology version recorded by its extraction differs
+from the version that applies to its graph. Each call to `set_default` commits a new
+version. A server that runs with `--ontology` loads the file for its fixed tenant
+when it first opens that tenant. It commits a new version only when the types in the
+file differ from the current default. Episodes extracted under an older version
+then become stale.
 
-For a server, set `MEMORY_MCP_ONTOLOGY` in `server.env` or pass
-`--ontology ontology.yaml` to `ontogr-mem server run`. The `chat` command no
-longer accepts `--ontology`.
+`memory.graph.episode.list_stale(graph_uuid)` returns one page of stale episodes,
+and `cursor` and `page_size` fetch the next pages. To refresh an episode, add its
+text again with `memory.graph.episode.add`, then delete the old episode with
+`memory.graph.episode.delete`. The
+[Python API reference](../reference/python-api.mdx) lists the parameters.
 
-## What changes
-
-On first access, memory commits one ontology version if the declaration changes
-the stored catalog. Reopening with the same declaration commits nothing. A type
-keeps its id while its label stays the same. Use `renamed_from` to rename a
-type, `merged_into` to redirect one, and `deprecated: true` to retire it.
-Omitted types are deprecated, and existing aliases are kept.
-
-Changing the ontology makes older episodes stale. Call `stale_episodes()` to
-list them; refresh an episode by writing its text again and forgetting the old
-one. See [The ontology](../concepts/ontology.mdx) and
-[Python API](../reference/python-api.mdx).
+For the terms, see [The ontology](../concepts/ontology.mdx).

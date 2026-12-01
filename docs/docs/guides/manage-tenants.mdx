@@ -1,10 +1,15 @@
 ---
 title: Manage tenants
-description: List the tenants in a graph and clear one tenant's data.
+description: List the tenants in the memory store and clear one tenant's data.
 ---
 
-`ontogr-mem tenants` and `ontogr-mem clear` are human commands, not MCP tools.
-They use the graph and state settings from the environment or the local `.env`.
+`ontogr-mem tenants` and `ontogr-mem clear` are human commands. They are not MCP
+tools, and the MCP tool list has no clear, hard delete, or export tool.
+
+Both commands read the memory store that `MEMORY_STATE_URL` names. When that
+variable is unset, they use the SQLite file `ontogr_mem.sqlite3` in
+`MEMORY_DATA_DIR`, or in `~/.ontogr_mem` when that variable is unset. They read
+the environment and the `.env` file in the working directory, not `server.env`.
 
 ## List tenants
 
@@ -12,41 +17,77 @@ They use the graph and state settings from the environment or the local `.env`.
 ontogr-mem tenants
 ```
 
-The command prints one tenant id per line, or `No tenants found.` for an empty
-graph. It takes no input and asks no confirmation.
+The command prints the sorted tenant ids, one per line. A tenant is listed when it
+owns a graph, a user, or a task. The command prints `No tenants found.` when the
+store has no tenant. It takes no input and asks no confirmation.
 
 ## Clear one tenant
 
-Clearing removes a tenant's graph, vectors, and jobs. It needs an interactive
-terminal, and it stops every server on the store first.
+Clearing removes every row of one tenant from the memory store. That includes the
+tenant's graphs, their vectors and projection data, users, episodes, facts, and
+jobs. The audit log of the tenant stays, and it records the clear.
 
-1. Stop each server that can reach the store:
+The clear runs in a worker. The command needs the embedding setup of the
+environment, because it builds the embedder to run the worker. It needs an
+interactive terminal to confirm the clear.
+
+1. Stop the server on this machine:
 
    ```bash
    ontogr-mem server stop
    ```
 
-   On a hosted store, run this on every machine. A server lock sees only the
-   machine it runs on.
+   When no server runs here, the command prints `not running`. The clear command
+   does not check for running servers, so stop each server that uses the store
+   before you clear it. On a hosted store, stop the server on every machine. A
+   server lock sees only the machine it runs on.
 
-2. Preview and confirm the removal:
+2. Preview the removal and confirm it:
 
    ```bash
    ontogr-mem clear --tenant my-project
    ```
 
-   The command prints counts for episodes, facts, entities, and jobs, and says
-   what will be removed and kept. Type the tenant name when prompted. A name
-   that does not match removes nothing, and a non-interactive terminal removes
-   nothing. There is no `--yes` flag.
+   The command prints the row counts and what it removes and keeps. It then asks
+   you to type the tenant name:
+
+   ```text
+   Tenant: my-project
+   Episodes: <count>
+   Facts: <count>
+   Entities: <count>
+   Jobs: <count>
+   Will remove: every row of this tenant, including its graphs, vectors and jobs.
+   Will keep: the audit log of this tenant. It records this clear.
+   Type my-project to remove it:
+   ```
+
+   The counts above are placeholders. Type the tenant name to start the clear.
+   There is no `--yes` flag.
+
+The command ends in one of these states:
+
+| Output | Result |
+| --- | --- |
+| `No data for tenant <tenant>; nothing to clear.` | The store has no rows for the tenant. The command exits with 0 and removes nothing. |
+| `Clear needs an interactive terminal. Nothing was removed.` | The input is not a terminal. The command exits with 1. |
+| `The name did not match. Nothing was removed.` | The typed name differs from the tenant. The command exits with 1. |
+| `Nothing was removed.` | Input ended or Ctrl-C stopped the prompt. The command exits with 1. |
+| `The tenant changed after the plan was made. Run clear again.` | A write reached the tenant after the preview. The command exits with 1 and removes nothing. |
+| `Removed tenant <tenant> data, including its graphs and vectors.` followed by `Kept: the audit log of tenant <tenant>.` | The clear finished. The command exits with 0. |
+| `Clear of tenant <tenant> failed. Task <uuid> has the details.` | The clear task failed. The command exits with 1. |
+| `Clear is still queued as task <uuid>. ...` | The clear did not finish within 60 seconds. The command exits with 1. The queued clear runs when a process runs the worker for the tenant again. |
 
 ## What clear leaves behind
 
-The tenant's grants, audit rows, operation rows, and erasure rows stay. Audit
-rows hold ids and counts, never memory text, and record the clear itself. To
-remove the remaining files on a machine, follow
+The clear keeps the audit log of the tenant. It deletes every other row of the
+tenant, and it deletes the task record of the clear after the clear finishes.
+
+The clear does not delete files on the machine, such as the SQLite state file, the
+FastEmbed model cache, or the server files. To remove them, follow
 [Remove stored data](../reference/data-removal.mdx).
 
-`clear` is a backend operation. The MCP tool list has no clear, hard delete, or
-export tool, and `MEMORY_MCP_TOOLS` cannot add one. See
-[CLI reference](../reference/cli.mdx) for the command options.
+To delete one person's data or one fact instead of a whole tenant, see
+[Forget memory](forget-memory.mdx). The command options are in the
+[CLI reference](../reference/cli.mdx), and the tools that the server offers are in
+the [MCP tools reference](../reference/mcp-tools.mdx).
