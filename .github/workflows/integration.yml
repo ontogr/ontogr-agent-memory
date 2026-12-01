@@ -74,19 +74,19 @@ jobs:
             timeout: 10
           # Neighbourhood traversal tests.
           - name: service-neighbourhood
-            paths: tests/integration/test_neighbourhood.py
+            paths: tests/integration/service/test_neighbourhood.py
             services: falkordb neo4j
             workers: "0"
             timeout: 15
           # Retrieval and ablation tests.
           - name: service-retrieval
-            paths: tests/integration/retrieval tests/integration/test_retrieval_ablation.py
+            paths: tests/integration/retrieval tests/integration/service/test_retrieval_ablation.py
             services: falkordb neo4j
             workers: "0"
             timeout: 15
           # Client, resolution, and core memory service tests.
           - name: service-client-resolution
-            paths: tests/integration/client tests/integration/resolution tests/integration/test_memory_service.py
+            paths: tests/integration/client tests/integration/resolution tests/integration/service/test_memory_service.py
             services: falkordb neo4j
             workers: "0"
             timeout: 15
@@ -95,26 +95,20 @@ jobs:
             services: falkordb
             workers: "0"
             timeout: 20
-          # Everything the entries above do not claim: the service and pipeline
-          # tests at the top of tests/integration, and any module added later.
+          # The service and pipeline tests, and the directories no entry above
+          # claims. Add a new test directory here or in its own entry.
           - name: service
             paths: >-
-              tests/integration
-              --ignore=tests/integration/graphstore
-              --ignore=tests/integration/vectorstore
-              --ignore=tests/integration/temporal
-              --ignore=tests/integration/consolidation
-              --ignore=tests/integration/relational_store
-              --ignore=tests/integration/access
-              --ignore=tests/integration/llm
-              --ignore=tests/integration/observability
-              --ignore=tests/integration/test_neighbourhood.py
-              --ignore=tests/integration/retrieval
-              --ignore=tests/integration/test_retrieval_ablation.py
-              --ignore=tests/integration/client
-              --ignore=tests/integration/resolution
-              --ignore=tests/integration/test_memory_service.py
-              --ignore=tests/integration/journey
+              tests/integration/agent
+              tests/integration/ingestion
+              tests/integration/integrations
+              tests/integration/mcp_server
+              tests/integration/ontology
+              tests/integration/server
+              tests/integration/service
+              --ignore=tests/integration/service/test_neighbourhood.py
+              --ignore=tests/integration/service/test_retrieval_ablation.py
+              --ignore=tests/integration/service/test_memory_service.py
             services: falkordb neo4j
             workers: "0"
             timeout: 30

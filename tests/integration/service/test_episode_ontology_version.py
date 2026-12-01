@@ -6,7 +6,7 @@ from ontogr_mem.ontology.declaration import EntityDeclaration
 from ontogr_mem.ontology.default import default_ontology
 from ontogr_mem.service.contracts import AddMemory, MemoryKind
 from ontogr_mem.temporal.engine import TemporalEngine
-from tests.integration.test_memory_service import _memory_models
+from tests.integration.service.test_memory_service import _memory_models
 from tests.support.graph_backend import GraphBackend
 from tests.support.jobs import wait_for_job
 from tests.support.memory_service import memory_service_harness
