@@ -8,6 +8,7 @@ from urllib.parse import unquote
 from uuid import uuid4
 
 from pydantic import Field, SecretStr, field_validator
+from pydantic_ai import ConcurrencyLimiter
 from pydantic_ai.models import Model
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -16,7 +17,7 @@ from ontogr_mem.data_models.clock import Clock, SystemClock
 from ontogr_mem.errors import ConfigurationError, StoreInUseError
 from ontogr_mem.graphstore.protocol import GraphStore
 from ontogr_mem.inference.embedders import EmbedderFactory
-from ontogr_mem.inference.endpoint import LanguageModelFactory
+from ontogr_mem.inference.language_models import LanguageModelFactory
 from ontogr_mem.inference.ports import CrossEncoder, Embedder
 from ontogr_mem.llm import RoleModels, build_models
 from ontogr_mem.memory_store.ports import MemoryStore
@@ -527,11 +528,22 @@ class ServiceBootstrap:
                 embedder = EmbedderFactory.build(settings)
             except ImportError as error:
                 raise ConfigurationError("Install the fastembed extra.") from error
+        limiter = (
+            ConcurrencyLimiter(settings.llm_max_concurrency, name="memory-llm")
+            if settings.llm_max_concurrency is not None
+            else None
+        )
         if llm is None and settings.llm_model:
-            llm = LanguageModelFactory.build(settings)
+            llm = LanguageModelFactory.build(settings, limiter=limiter)
+        elif llm is not None:
+            llm = LanguageModelFactory.configure(llm, settings, limiter=limiter)
         if small_llm is None and settings.llm_small_model:
             small_llm = LanguageModelFactory.build(
-                settings, model_name=settings.llm_small_model
+                settings, model_name=settings.llm_small_model, limiter=limiter
+            )
+        elif small_llm is not None:
+            small_llm = LanguageModelFactory.configure(
+                small_llm, settings, limiter=limiter
             )
         if cross_encoder is None and settings.reranker_model:
             try:

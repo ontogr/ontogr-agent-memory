@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from pydantic_ai import Agent
 from pydantic_ai.models import Model
 
+from ontogr_mem.inference.language_models import LanguageModelFactory
 from ontogr_mem.memory_store.ports import MemoryStoreTransaction
 from ontogr_mem.models.common import NameNormalizer
 from ontogr_mem.models.ontology import Ontology
@@ -86,9 +87,11 @@ class JudgmentService:
                 if subject_entity is not None
                 else NameNormalizer.collapse(subject_names[root])
             )
+            request = LanguageModelFactory.request_settings(model)
             result = await Agent(
                 model,
-                output_type=JudgmentOutput,
+                output_type=request.output(JudgmentOutput),
+                model_settings=request.model_settings,
                 instructions=JUDGMENT_INSTRUCTIONS,
                 retries=1,
             ).run(

@@ -1,11 +1,16 @@
 """Read configuration from the environment and the working directory's .env."""
 
+import json
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from typing_extensions import Self
+
+
+LlmOutputMode = Literal["tool", "native", "prompted"]
+LlmReasoningEffort = Literal["minimal", "low", "medium", "high", "xhigh", "max"]
 
 
 class MemorySettings(BaseSettings):
@@ -27,6 +32,19 @@ class MemorySettings(BaseSettings):
         llm_model: Main model identifier. Env: LLM_MODEL.
         llm_api_key: Chat endpoint credential. Env: LLM_API_KEY.
         llm_small_model: Model identifier for shorter calls. Env: LLM_SMALL_MODEL.
+        llm_max_output_tokens: Output token cap per request.
+            Env: LLM_MAX_OUTPUT_TOKENS.
+        llm_timeout_s: Timeout in seconds for each model request.
+            Env: LLM_TIMEOUT_S.
+        llm_reasoning_effort: Reasoning effort sent with each request.
+            Env: LLM_REASONING_EFFORT.
+        llm_extra_body: JSON object merged into each request body.
+            Env: LLM_EXTRA_BODY.
+        llm_output_mode: How structured output is requested: "tool" (tool
+            calls, the default), "native" (JSON schema output) or "prompted".
+            Env: LLM_OUTPUT_MODE.
+        llm_max_concurrency: Model requests in flight across the main and
+            small models. Env: LLM_MAX_CONCURRENCY.
         reranker_model: Optional local cross-encoder. Env: MEMORY_RERANKER_MODEL.
     """
 
@@ -51,6 +69,24 @@ class MemorySettings(BaseSettings):
     llm_small_model: str | None = Field(
         default=None, validation_alias="LLM_SMALL_MODEL"
     )
+    llm_max_output_tokens: int | None = Field(
+        default=None, gt=0, validation_alias="LLM_MAX_OUTPUT_TOKENS"
+    )
+    llm_timeout_s: float | None = Field(
+        default=None, gt=0, validation_alias="LLM_TIMEOUT_S"
+    )
+    llm_reasoning_effort: LlmReasoningEffort | None = Field(
+        default=None, validation_alias="LLM_REASONING_EFFORT"
+    )
+    llm_extra_body: Annotated[dict[str, Any] | None, NoDecode] = Field(
+        default=None, validation_alias="LLM_EXTRA_BODY"
+    )
+    llm_output_mode: LlmOutputMode = Field(
+        default="tool", validation_alias="LLM_OUTPUT_MODE"
+    )
+    llm_max_concurrency: int | None = Field(
+        default=None, gt=0, validation_alias="LLM_MAX_CONCURRENCY"
+    )
     reranker_model: str | None = None
 
     @field_validator("embedding_provider", mode="before")
@@ -60,6 +96,44 @@ class MemorySettings(BaseSettings):
         if isinstance(value, str) and value.strip() in ("", "auto"):
             return None
         return value
+
+    @field_validator(
+        "llm_max_output_tokens",
+        "llm_timeout_s",
+        "llm_reasoning_effort",
+        "llm_max_concurrency",
+        mode="before",
+    )
+    @classmethod
+    def unset_llm_blank_values(cls, value: object) -> object:
+        """Store None for blank strings so the optional LLM setting is unset."""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("llm_output_mode", mode="before")
+    @classmethod
+    def default_blank_llm_output_mode(cls, value: object) -> object:
+        """Use tool-call output when the environment value is blank."""
+        if isinstance(value, str) and not value.strip():
+            return "tool"
+        return value
+
+    @field_validator("llm_extra_body", mode="before")
+    @classmethod
+    def decode_llm_extra_body(cls, value: object) -> object:
+        """Decode the JSON object from the environment; blank means unset."""
+        if not isinstance(value, str):
+            return value
+        if not value.strip():
+            return None
+        try:
+            decoded = json.loads(value)
+        except json.JSONDecodeError as error:
+            raise ValueError("LLM_EXTRA_BODY must be a JSON object") from error
+        if not isinstance(decoded, dict):
+            raise ValueError("LLM_EXTRA_BODY must be a JSON object")
+        return decoded
 
     @model_validator(mode="after")
     def resolve_state_path(self) -> Self:

@@ -1,12 +1,7 @@
 """Adapters for a generic chat completions endpoint."""
 
 from pydantic import SecretStr
-from pydantic_ai.models import Model
-from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
-
-from ontogr_mem.errors import ConfigurationError
-from ontogr_mem.settings import MemorySettings
 
 
 class EndpointEmbedder:
@@ -56,36 +51,3 @@ class EndpointEmbedder:
             for item in sorted(response.data, key=lambda data: data.index):
                 vectors.append([float(component) for component in item.embedding])
         return vectors
-
-
-class LanguageModelFactory:
-    """Creates the language model served by the configured chat endpoint."""
-
-    @staticmethod
-    def build(settings: MemorySettings, *, model_name: str | None = None) -> Model:
-        """Build a language model from the configured endpoint.
-
-        Args:
-            settings: Settings that hold the endpoint URL, key and model identifier.
-            model_name: Overrides ``llm_model``, used for the small model.
-
-        Returns:
-            A model ready for ``pydantic_ai.Agent``.
-
-        Raises:
-            ConfigurationError: If the URL or the model identifier is missing.
-        """
-        name = model_name or settings.llm_model
-        if not name:
-            raise ConfigurationError("llm_model is required")
-        if not settings.llm_base_url:
-            raise ConfigurationError("llm_base_url is required")
-        provider = OpenAIProvider(
-            base_url=settings.llm_base_url,
-            api_key=(
-                settings.llm_api_key.get_secret_value()
-                if settings.llm_api_key is not None
-                else None
-            ),
-        )
-        return OpenAIChatModel(name, provider=provider)
