@@ -3,9 +3,10 @@ title: Run a shared server or the Docker image
 description: Serve all tenants of one store from a per-user server or a container.
 ---
 
-One memory server serves every tenant of a store from a single process. A host
-that uses `RemoteMemory.connect` or the MCP tools attaches to that server instead of
-opening the SQLite state file itself.
+One memory server serves every tenant of a store from a single process. The server
+holds the lock on the state file while it runs. `RemoteMemory.connect` and the
+`ontogr-mem mcp` command attach to that server, and they start one when none is
+running.
 
 ## Prerequisites
 
@@ -28,37 +29,59 @@ uvx --from "ontogr-mem[local,neo4j,postgres]==0.0.1" ontogr-mem server status
 uvx --from "ontogr-mem[local,neo4j,postgres]==0.0.1" ontogr-mem server stop
 ```
 
-`server run` holds `server.lock` in the data directory for its whole life and
-writes `server.json`, `server.token`, and `server.log` beside it. The token in
-`server.token` authenticates the local HTTP endpoints. A second `server run`
-exits with status 75 while the lock is held. The server exits after
-`MEMORY_SERVER_IDLE_MINUTES` with no clients; the default is 30, and `0`
-disables the idle exit.
+`server run` holds `server.lock` in the data directory while it runs. It writes
+`server.json` with the process id and port once it is ready. On loopback, without
+`MEMORY_MCP_API_KEY`, it writes a generated bearer token to `server.token`. A server
+that a client starts sends its output to `server.log`. The token authenticates the
+local HTTP endpoints. A second `server run` exits with status 75 while the lock is
+held.
+
+The server exits after `MEMORY_SERVER_IDLE_MINUTES` without an HTTP request, once
+no task is unfinished. The default is 30, and `0` disables the idle exit.
+
+A client checks the `/health` response of a running server before it attaches. A
+server with another store identity makes the client fail with
+`ServerUnavailableError`. A server with an older version than the client is stopped,
+and a new one starts. A server with a newer version also makes the client fail.
 
 ## Connect over HTTP
 
-Set `MEMORY_MCP_API_KEY` before starting the server, then use the bearer key in
-your host's HTTP header configuration. The MCP endpoint is `/mcp` on the
-server's port. A bind outside loopback without a key logs a warning and still
-starts, so keep the port on loopback unless you set a key.
+Set `MEMORY_MCP_HOST` to the interface to bind. The default is `127.0.0.1`. Set
+`MEMORY_MCP_PORT` to a fixed port. Without it, the server picks a free port and
+records it in `server.json`, and `server status` prints it.
 
-The old `mcp --transport`, `--host`, `--port`, `--tenant`, and `--ontology`
-flags are gone. Set transport and tenant through the environment or the server
-settings file; `server run` still accepts `--tenant` and `--ontology`.
+A bind outside loopback requires `MEMORY_MCP_API_KEY`. Without a key, the server
+logs an error and exits with status 78. With a key, set `MEMORY_MCP_API_KEY` before
+you start the server, then send the same key as a bearer token in your host's HTTP
+header configuration. The MCP endpoint is `/mcp` on the server's port.
+
+A server bound beyond loopback serves only its fixed tenant, `MEMORY_MCP_TENANT`,
+which defaults to `default`. It refuses requests that name another tenant.
+
+`ontogr-mem mcp` takes no options. It reads `MEMORY_MCP_TENANT` and
+`MEMORY_MCP_API_KEY` from its environment.
+
+### Grants
+
+`MEMORY_GRANTS` lists the grants that the server's callers hold on every tenant.
+The default is `read,write,forget`. The other grant names are `share`, `export`, and
+`admin`, and `admin` implies every grant. A tool whose grant is missing returns a
+`not_found` error with the message `tenant or object not found`.
 
 ## Run the container
 
-Pull the published image and start it with the Compose file:
+The container binds `0.0.0.0`, so set the API key in the shell before you start the
+Compose services. Without a key, the container exits with status 78.
 
 ```bash
+export MEMORY_MCP_API_KEY="$(openssl rand -hex 32)"
 docker compose up -d --wait
 ```
 
 The image is `ghcr.io/ontogr/ontogr-agent-memory:0.0.1`. Compose publishes port
-8000 on host loopback and sets `MEMORY_MCP_TENANT` to `local` unless the shell
-overrides it. The graph host is not loopback inside the container, so a hosted
-graph always needs a tenant other than `default`. A plugin with an empty
-`tenant` sends no header and reaches the Compose tenant.
+8000 on host loopback, so clients send the bearer key to `http://127.0.0.1:8000/mcp`.
+Compose sets `MEMORY_MCP_TENANT` to `local` unless the shell overrides it. The
+container sets `MEMORY_SERVER_IDLE_MINUTES` to `0`, so it does not exit when idle.
 
 Three named volumes hold the state: `ontogr-mem-falkordb-data`,
 `ontogr-mem-state`, and `ontogr-mem-models`. Keep them to retain memory, the
@@ -73,7 +96,7 @@ docker compose -f compose.yaml -f compose.build.yaml up -d --build mcp
 ## Uninstall
 
 - Run `ontogr-mem server stop` on each machine that runs the server.
-- Run `docker compose down` for the Compose stack.
+- Run `docker compose down` for the Compose services.
 - Remove the volumes with `docker volume rm ontogr-mem-falkordb-data ontogr-mem-state ontogr-mem-models`.
 - Remove the data directory, the state file and its lock, and the model cache.
 
