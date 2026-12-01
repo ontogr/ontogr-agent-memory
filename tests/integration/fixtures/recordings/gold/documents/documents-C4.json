@@ -1,0 +1,116 @@
+{
+  "05821a88960ce4bd838cfbde48669a9cee77f85ed7dce4e874fdb419994defed": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "Extract: Alice Smith (Person), Acme (Organization). Fact: Alice Smith joined Acme in 2020 → WORKS_AT, valid_at 2020. Use ISO date: 2020 could be \"2020\" — spec says write ISO date. I'll use \"2020\" as valid_at; maybe \"2020-01-01\" is a guess. I'll use \"2020\".\n\nQuote must be copied from chunk: \"Alice Smith joined\\nAcme in 2020.\" Use \"Alice Smith joined\" for entity quote? Better quote spans.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"entities\": [{\"name\": \"Alice Smith\", \"type\": \"Person\", \"quote\": \"Alice Smith joined\"}, {\"name\": \"Acme\", \"type\": \"Organization\", \"quote\": \"Acme in 2020.\"}], \"facts\": [{\"subject\": \"Alice Smith\", \"predicate\": \"WORKS_AT\", \"object_entity\": \"Acme\", \"fact\": \"Alice Smith joined Acme in 2020.\", \"quote\": \"Alice Smith joined\\nAcme in 2020.\", \"valid_at\": \"2020\", \"invalid_at\": null, \"retracted\": false, \"confidence\": 0.9}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-aa21cf0b5eab4d7a",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "147c4d190cc513cc54daafe821503b0db202b9ac0326f80f46a590f9d4a5d83c": {
+    "kind": "response",
+    "parts": [
+      {
+        "args": "{\"entities\": [{\"name\": \"Alice Smith\", \"type\": \"Person\", \"quote\": \"Alice Smith joined\\nAcme in 2020.\"}, {\"name\": \"Acme\", \"type\": \"Organization\", \"quote\": \"Alice Smith joined\\nAcme in 2020.\"}], \"facts\": [{\"subject\": \"Alice Smith\", \"predicate\": \"joined\", \"object_entity\": \"Acme\", \"fact\": \"Alice Smith joined Acme in 2020.\", \"quote\": \"Alice Smith joined\\nAcme in 2020.\", \"valid_at\": \"2020-01-01\", \"invalid_at\": null, \"retracted\": false, \"confidence\": 0.9}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-9924f6f09187efb6",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "47dece38373bf6a208975f4c8f968a80285f5d8903016fbb90c37fc03f107340": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The chunk is tiny: \"Alice Smith joined Acme in 2020.\" Produce summary under 600 chars, keep names. Open threads: none likely, or maybe something like follow-up. Return JSON via tool.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"summary\": \"Alice Smith joined Acme in 2020.\", \"open_threads\": []}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-9b1e85766e3a63ec",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "5f8216ea40b6f76873fdfb6ef989f2e331051820369d62025e10f5f4765f9786": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The document is two lines: \"Alice Smith joined Acme in 2020.\" It's a fragment. No date, no title, no participants (Alice Smith is mentioned, but is she a participant? It's not a meeting). Let me produce JSON.\n\ndoc_type: other. scope: delta (it's a small incremental note). summary: brief. voice: null. defined_terms: {}. skip_sections: []. hint_down: null.\n\nParticipants: Alice Smith is mentioned as subject; probably list her? The task says participants — typically attendees/authors. I'd say [\"Alice Smith\"] is arguable but it's not a conversation. Safer to include her? Hmm. I'd leave it empty list since it's not a document with participants. Actually mentioning her as subject — I'll leave empty to be accurate. But could be helpful... I'll keep empty.\n\nTitle: null.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"title\": null, \"doc_type\": \"other\", \"document_date\": null, \"participants\": [], \"summary\": \"A two-line fragment stating that a person joined an organization in a given year. There is no heading, context, or surrounding structure, so it reads as an isolated note or excerpt rather than a complete document.\", \"scope\": \"delta\", \"voice\": null, \"defined_terms\": {}, \"skip_sections\": [], \"hint_down\": \"Fragmentary two-line note with no title, date, or context; likely an excerpt or low-authority snippet.\"}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-9ce0a71d51a047b6",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "7a4667c5e9596a21d5f86324ebb0a3f91930b669e4e5d325be1606567361c4c7": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "We need answer via tool final_result. Need summaries max 250 chars. Entity 0 Alice Smith joined Acme in 2020. Entity 1 Acme: Alice Smith joined Acme in 2020. Need not infer. Use index.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"summaries\": [{\"index\": 0, \"summary\": \"Alice Smith joined Acme in 2020.\"}, {\"index\": 1, \"summary\": \"Alice Smith joined Acme in 2020.\"}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-8c4a2a625a27653a",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "8d8a89fdaee866fcf6623f72e57c4bf1a82bfa0f7a44c09c37d161cf3154d1e7": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The chunk: \"Alice Smith joined\\nAcme in 2020.\"\n\nMentions: \"Alice Smith\" — name, type person (PER). \"Acme\" — name, type organization.\n\nNo pronouns or descriptions.\n\nLet me produce JSON.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"mentions\": [{\"local_id\": \"m1\", \"text\": \"Alice Smith\", \"kind\": \"name\", \"type\": \"person\", \"quote\": \"Alice Smith\", \"antecedent_local_id\": null}, {\"local_id\": \"m2\", \"text\": \"Acme\", \"kind\": \"name\", \"type\": \"organization\", \"quote\": \"Acme\", \"antecedent_local_id\": null}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-acb962a237ffe779",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "0e8f0a9fcb412b1a13e1bef3e62a8510ff68cec40f72eaed0042eb26fe24b7f9": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The document is empty. I should return JSON indicating nothing to describe.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"title\": null, \"doc_type\": \"null\", \"document_date\": null, \"participants\": [], \"summary\": \"The document is empty — no text was supplied between the <document> tags, so there is no opening to describe, no title, no stated date, no participants, and no defined terms.\", \"scope\": null, \"voice\": null, \"defined_terms\": {}, \"skip_sections\": [], \"hint_down\": null}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-bb2295f5fc276e60",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  }
+}

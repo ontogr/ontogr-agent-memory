@@ -1,0 +1,22 @@
+{
+  "c61d852262b000c2006afee951e574ed461940c017eceeb2da141ba3132af84e": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The text: \"She moved to Paris last week.\" Reference time 2024-05-06. Last week — ambiguous? \"last week\" resolves to a date range; we shouldn't guess exact date. The rule: valid_at ISO only when TEXT states a date or relative phrase that reference time resolves. \"last week\" is a relative phrase but resolves to a range, not a specific date. I'd leave null. But \"moved to Paris last week\" — we could say valid_at is 2024-04-29? That's guessing. Better null.\n\nEntities: \"She\" is a pronoun — skip. Paris — place entity.\n\nClaims: subject must be name of extracted entity. \"She\" is not extracted. So there's no named subject. So claim subject would be... we can't emit claim whose subject isn't named. Hmm, so no claims. But maybe entity \"Paris\" only, no claim possible since subject unnamed.\n\nSo output entities: Paris (place). Claims: empty.\n\nCould we emit a claim with subject Paris? No.\n\nThus empty claims.\n\nAlso LIVES_IN edge type — but subject unknown. Omit.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"entities\": [{\"name\": \"Paris\", \"type\": \"place\", \"quote\": \"Paris\"}], \"claims\": []}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-a7d630a82ea70456",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  }
+}

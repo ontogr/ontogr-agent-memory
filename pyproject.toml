@@ -238,6 +238,8 @@ signature_crossrefs = true
 extend-exclude = [
   "tests/**/fixtures/**",
   "thoughts/**",
+  # Copy detection cases hold deliberate misspellings.
+  "ontogr_mem/evaluation/cases/copies.py",
 ]
 
 [tool.typos.default.extend-words]

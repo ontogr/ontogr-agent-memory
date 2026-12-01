@@ -1,0 +1,22 @@
+{
+  "17d5ab49e851b3df829bb36324f3980a9c972e884862389d83625cd6afb288ae": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The text: \"Alice Smith might work at Acme.\" Modality: hypothetical (might). Entities: Alice Smith (person), Acme (organization). Claim: Alice Smith WORKS_AT Acme, hypothetical.\n\nNo valid_at. hint_down 0. via [].",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"entities\": [{\"name\": \"Alice Smith\", \"type\": \"person\", \"quote\": \"Alice Smith\"}, {\"name\": \"Acme\", \"type\": \"organization\", \"quote\": \"Acme\"}], \"claims\": [{\"subject\": \"Alice Smith\", \"predicate\": \"WORKS_AT\", \"object_entity\": \"Acme\", \"fact\": \"Alice Smith might work at Acme.\", \"kind\": \"assert\", \"modality\": \"hypothetical\", \"valid_at\": null, \"invalid_at\": null, \"quote\": \"Alice Smith might work at Acme.\", \"inferred\": false, \"hint_down\": 0, \"via\": []}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-a06931fe12d3c681",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  }
+}

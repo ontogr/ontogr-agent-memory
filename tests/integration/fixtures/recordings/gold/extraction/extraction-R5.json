@@ -1,0 +1,42 @@
+{
+  "7c255e0cfc2391ff2d1b2857ebc52eac66430b5aa79e4019229f0ac2b0ecadde": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The text: \"Alice Smith no longer works at Acme.\" Entities: Alice Smith (person), Acme (organization). Claim: Alice Smith no longer works at Acme — kind \"end\", modality asserted, subject Alice Smith, predicate WORKS_AT, object Acme. No date. quote exact.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"entities\": [{\"name\": \"Alice Smith\", \"type\": \"person\", \"quote\": \"Alice Smith\"}, {\"name\": \"Acme\", \"type\": \"organization\", \"quote\": \"Acme\"}], \"claims\": [{\"subject\": \"Alice Smith\", \"predicate\": \"WORKS_AT\", \"object_entity\": \"Acme\", \"fact\": \"Alice Smith no longer works at Acme.\", \"kind\": \"end\", \"modality\": \"asserted\", \"valid_at\": null, \"invalid_at\": null, \"quote\": \"Alice Smith no longer works at Acme.\", \"inferred\": false, \"hint_down\": 0, \"via\": []}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-83977d4022913c69",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "b974e13aebb8c9c1e8d7a0e60b04e31ddae051000b9aa7fc3d346925ee77f184": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The text says \"Alice Smith works at Acme since June 2023.\" But reference time is 2023-06-01. \"since June 2023\" — start date June 2023. Resolve to 2023-06-01? The text states \"June 2023\" which resolves to 2023-06. ISO-8601 — probably \"2023-06-01\". Hmm, \"since June 2023\" states a start date of June 2023. Use 2023-06-01.\n\nEntities: Alice Smith (person), Acme (organization). Claim: Alice Smith WORKS_AT Acme, valid_at 2023-06-01.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"entities\": [{\"name\": \"Alice Smith\", \"type\": \"person\", \"quote\": \"Alice Smith\"}, {\"name\": \"Acme\", \"type\": \"organization\", \"quote\": \"Acme\"}], \"claims\": [{\"subject\": \"Alice Smith\", \"predicate\": \"WORKS_AT\", \"object_entity\": \"Acme\", \"fact\": \"Alice Smith works at Acme starting June 2023.\", \"kind\": \"assert\", \"modality\": \"asserted\", \"valid_at\": \"2023-06-01\", \"invalid_at\": null, \"quote\": \"Alice Smith works at Acme since June 2023.\", \"inferred\": false, \"hint_down\": 0, \"via\": []}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-87b1d734b39d6975",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  }
+}

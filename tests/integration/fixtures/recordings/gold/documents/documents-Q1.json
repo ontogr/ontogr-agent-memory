@@ -1,0 +1,104 @@
+{
+  "10becfab092dc04fda415aad78f0bcd0d4b966d71becf178516ba656ea5f8726": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "Alice Smith joined Acme in 2020. Summaries for both.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"summaries\": [{\"index\": 0, \"summary\": \"Alice Smith joined Acme in 2020.\"}, {\"index\": 1, \"summary\": \"Acme is the company Alice Smith joined in 2020.\"}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-ae6360f691b2bf99",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "278da077ce3fba019a4349ca562ba10fdf6ff6193268653744c52430ec07c039": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The document is a single sentence: \"Alice Smith joined Acme in 2020.\" It's a fragment — likely a snippet from a report or bio. No title, no date stated (2020 is an event date, not a document date). Participants: Alice Smith. Doc type: other (a fragment). Scope: delta — it's one fact. Voice: null (no \"we\"). Summary: brief statement.\n\nActually \"joined Acme in 2020\" — this is a delta fact. Document doesn't state its own date, so document_date null.\n\nLet me return JSON.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"title\": null, \"doc_type\": \"other\", \"document_date\": null, \"participants\": [\"Alice Smith\", \"Acme\"], \"summary\": \"A single-sentence fragment recording that Alice Smith joined Acme in 2020. There is no heading, context, or further narration, so it reads as one isolated fact rather than a complete document.\", \"scope\": \"delta\", \"voice\": null, \"defined_terms\": {}, \"skip_sections\": [], \"hint_down\": \"Undated one-line excerpt with no title, source, or surrounding context; may be a stray snippet from a larger record.\"}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-bfb242c20b3c9f6a",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "2f9e2b63d1a97ca8862d598af264cb9c7b56d685eb099c77a736a490b1911234": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The chunk: \"Alice Smith joined Acme in 2020.\"\n\nMentions: \"Alice Smith\" (name, PERSON), \"Acme\" (name, ORGANIZATION), \"2020\" — is a date a mention? Typically entity mentions include dates optionally. The task says list every entity mention including pronouns and descriptions. Dates could be considered time expressions. I'll include \"2020\" as type DATE, kind name. Hmm, but kind categories are name, description, pronoun — \"2020\" would be a name-like literal. I'll include it.\n\nNo pronouns here.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"mentions\": [{\"local_id\": \"m1\", \"text\": \"Alice Smith\", \"kind\": \"name\", \"type\": \"PERSON\", \"quote\": \"Alice Smith\", \"antecedent_local_id\": null}, {\"local_id\": \"m2\", \"text\": \"Acme\", \"kind\": \"name\", \"type\": \"ORGANIZATION\", \"quote\": \"Acme\", \"antecedent_local_id\": null}, {\"local_id\": \"m3\", \"text\": \"2020\", \"kind\": \"name\", \"type\": \"DATE\", \"quote\": \"2020\", \"antecedent_local_id\": null}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-95face5134eabc34",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "35ec17d5287d18199b7b02a0825212dd6f3db845276f22a3f39aca2bdb40f23c": {
+    "kind": "response",
+    "parts": [
+      {
+        "args": "{\"summary\": \"Alice Smith joined Acme in 2020.\", \"open_threads\": []}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-9cf06e12b2d56354",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "8b9661ec153184f5e8a02987b6025adb4de1b328b28b9be7521869d220ca471d": {
+    "kind": "response",
+    "parts": [
+      {
+        "args": "{\"entities\": [{\"name\": \"Alice Smith\", \"type\": \"Person\", \"quote\": \"Alice Smith joined Acme in 2020.\"}, {\"name\": \"Acme\", \"type\": \"Organization\", \"quote\": \"Alice Smith joined Acme in 2020.\"}], \"facts\": [{\"subject\": \"Alice Smith\", \"predicate\": \"WORKS_AT\", \"object_entity\": \"Acme\", \"fact\": \"Alice Smith joined Acme in 2020.\", \"quote\": \"Alice Smith joined Acme in 2020.\", \"valid_at\": \"2020-01-01\", \"invalid_at\": null, \"retracted\": false, \"confidence\": 0.95}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-97d038b191b9f293",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "a618327bfda7d641c879bdc3e9f83a3bee195ce899a5e7429bc59e4cd8f340ac": {
+    "kind": "response",
+    "parts": [
+      {
+        "args": "{\"entities\": [{\"name\": \"Alice Smith\", \"type\": \"Person\", \"quote\": \"Alice Smith joined Acme in 2020.\"}, {\"name\": \"Acme\", \"type\": \"Organization\", \"quote\": \"Alice Smith joined Acme in 2020.\"}], \"facts\": [{\"subject\": \"Alice Smith\", \"predicate\": \"joined\", \"object_entity\": \"Acme\", \"fact\": \"Alice Smith joined Acme in 2020.\", \"quote\": \"Alice Smith joined Acme in 2020.\", \"valid_at\": \"2020-01-01\", \"invalid_at\": null, \"retracted\": false, \"confidence\": 1}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-a8824101886bb499",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  }
+}
