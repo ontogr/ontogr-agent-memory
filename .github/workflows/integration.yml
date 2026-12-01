@@ -128,6 +128,8 @@ jobs:
               --ignore=tests/integration/service
               --ignore=tests/integration/temporal
               --ignore=tests/integration/vectorstore
+              --ignore=tests/integration/test_neo4j_projection.py
+              --ignore=tests/integration/test_neo4j_search_index.py
             services: falkordb relational
             workers: "0"
             timeout: 30
@@ -152,9 +154,21 @@ jobs:
               --ignore=tests/integration/service
               --ignore=tests/integration/temporal
               --ignore=tests/integration/vectorstore
+              --ignore=tests/integration/test_neo4j_projection.py
+              --ignore=tests/integration/test_neo4j_search_index.py
             services: falkordb relational
             workers: "0"
             timeout: 30
+          # Tests of the Neo4j graph backend. They need Neo4j and no other service.
+          - name: neo4j
+            backend: sqlite
+            graph: neo4j
+            paths: >-
+              tests/integration/test_neo4j_projection.py
+              tests/integration/test_neo4j_search_index.py
+            services: neo4j
+            workers: "0"
+            timeout: 15
     env:
       UV_PYTHON: "3.12"
       # Throwaway values for the databases that tests/integration/compose.yaml
@@ -162,6 +176,7 @@ jobs:
       SERVICES: ${{ matrix.suite.services }}
       INTEGRATION_PATHS: ${{ matrix.suite.paths }}
       INTEGRATION_BACKEND: ${{ matrix.suite.backend || 'sqlite' }}
+      INTEGRATION_GRAPH_BACKEND: ${{ matrix.suite.graph || 'falkordb' }}
       # pytest-xdist workers. The default is one per core, and 0 runs in one
       # process. FalkorDB v4.22 can crash with a segmentation fault when two
       # clients create indexes at the same moment, and the Postgres tests

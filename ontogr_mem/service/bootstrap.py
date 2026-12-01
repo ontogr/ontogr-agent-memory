@@ -9,7 +9,7 @@ from urllib.parse import unquote
 from pydantic_ai import ConcurrencyLimiter
 from pydantic_ai.models import Model
 
-from ontogr_mem.errors import ConfigurationError
+from ontogr_mem.errors import ConfigurationError, MissingExtraError
 from ontogr_mem.graphstore.errors import DatabaseUnavailableError
 from ontogr_mem.graphstore.protocol import GraphStore
 from ontogr_mem.inference.embedders import EmbedderFactory
@@ -125,7 +125,22 @@ class ServiceBootstrap:
     def projection(
         self, embedder: Embedder
     ) -> tuple[Projection, Callable[[], Awaitable[None]]]:
-        """Build the FalkorDB projection and return its connection cleanup."""
+        """Build the projection for the graph URL's backend and its cleanup.
+
+        Neo4j URLs select the Neo4j adapter. Other URLs select FalkorDB.
+        """
+        if isinstance(parse_graph_url(self._settings.graph_url), Neo4jTarget):
+            try:
+                from ontogr_mem.graphstore.neo4j.driver import Neo4jDriver
+                from ontogr_mem.graphstore.neo4j.projection import Neo4jProjection
+            except (ImportError, MissingExtraError) as error:
+                raise ConfigurationError("Install the neo4j extra.") from error
+
+            neo4j_driver = Neo4jDriver.from_url(self._settings.graph_url)
+            return (
+                Neo4jProjection(neo4j_driver, model=embedder.model_name),
+                neo4j_driver.close,
+            )
         try:
             from ontogr_mem.graphstore.falkordb.driver import FalkorDriver
             from ontogr_mem.graphstore.falkordb.projection import FalkorProjection
@@ -136,7 +151,19 @@ class ServiceBootstrap:
         return FalkorProjection(driver, model=embedder.model_name), driver.close
 
     def search_index(self) -> tuple[SearchIndex, Callable[[], Awaitable[None]]]:
-        """Build the projection search adapter and return its cleanup."""
+        """Build the search adapter for the graph URL's backend and its cleanup.
+
+        Neo4j URLs select the Neo4j adapter. Other URLs select FalkorDB.
+        """
+        if isinstance(parse_graph_url(self._settings.graph_url), Neo4jTarget):
+            try:
+                from ontogr_mem.graphstore.neo4j.driver import Neo4jDriver
+                from ontogr_mem.graphstore.neo4j.search import Neo4jSearchIndex
+            except (ImportError, MissingExtraError) as error:
+                raise ConfigurationError("Install the neo4j extra.") from error
+
+            neo4j_driver = Neo4jDriver.from_url(self._settings.graph_url)
+            return Neo4jSearchIndex(neo4j_driver), neo4j_driver.close
         try:
             from ontogr_mem.graphstore.falkordb.driver import FalkorDriver
             from ontogr_mem.graphstore.falkordb.search import FalkorSearchIndex
@@ -156,6 +183,8 @@ class ServiceBootstrap:
             that stopped the check. The result never contains the graph URL.
         """
         target = parse_graph_url(self._settings.graph_url)
+        if isinstance(target, Neo4jTarget):
+            return await self._check_neo4j()
         try:
             graph_store = _graph_store(target)
             try:
@@ -167,3 +196,23 @@ class ServiceBootstrap:
         if health.ok:
             return None
         return DatabaseUnavailableError.__name__
+
+    async def _check_neo4j(self) -> str | None:
+        """Verify connectivity to the Neo4j server and close the driver.
+
+        Returns:
+            None when the server answers. Otherwise the class name of the error.
+        """
+        try:
+            from ontogr_mem.graphstore.neo4j.driver import Neo4jDriver
+        except (ImportError, MissingExtraError) as error:
+            raise ConfigurationError("Install the neo4j extra.") from error
+
+        driver = Neo4jDriver.from_url(self._settings.graph_url)
+        try:
+            await asyncio.wait_for(driver.verify_connectivity(), timeout=3)
+        except Exception as error:
+            return type(error).__name__
+        finally:
+            await driver.close()
+        return None
