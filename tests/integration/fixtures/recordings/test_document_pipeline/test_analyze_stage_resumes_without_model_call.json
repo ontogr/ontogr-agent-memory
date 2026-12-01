@@ -1,0 +1,104 @@
+{
+  "4c9317d3eef1036ca58d3a1e88e81ffd5b80fb265e5cd9a11bb56c31da719b21": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "We need answer with JSON. Need extract entities Ada Person, Acme Corporation Organization. Fact: Ada works at Acme Corporation. Predicate allowed none but we provide a predicate string? Allowed predicates: (none). Hmm tool schema requires predicate. Maybe use \"works_at\" despite allowed none? The instruction says allowed predicates (none), perhaps no controlled predicates, open. We need subject Ada, object Acme Corporation, fact sentence, quote exact. confidence 1. valid_at null. Return via final_result.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"entities\": [{\"name\": \"Ada\", \"type\": \"Person\", \"quote\": \"Ada works at Acme Corporation.\"}, {\"name\": \"Acme Corporation\", \"type\": \"Organization\", \"quote\": \"Ada works at Acme Corporation.\"}], \"facts\": [{\"subject\": \"Ada\", \"predicate\": \"works_at\", \"object_entity\": \"Acme Corporation\", \"fact\": \"Ada works at Acme Corporation.\", \"quote\": \"Ada works at Acme Corporation.\", \"valid_at\": null, \"invalid_at\": null, \"retracted\": false, \"confidence\": 1}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-854f2d878420efff",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "61868c1c0bc1976e351bba3af7a7731cc168365969c6a1ef83f2b2d3c959a1ef": {
+    "kind": "response",
+    "parts": [
+      {
+        "args": "{\"summary\": \"Ada works at Acme Corporation.\", \"open_threads\": []}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-b4a41033eade506b",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "70c1cb0ffb04925e1dabf648e9dd7ff266e42d416219a5d6f348ceb2ae5ba2c7": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The document is a single sentence: \"Ada works at Acme Corporation.\" No title, no date, no participants (well, Ada is mentioned but not a participant list). doc_type: other. summary: describes. scope: ambiguous — delta or full_state. Given it's a single statement about current state, full_state? Let me think — scope refers to whether document covers changes (delta) or complete current state (full_state). A single factual statement about a person's employment is arguably full_state of what it says. Hmm, but with no date range and just a static fact, full_state seems right.\n\nvoice: null (no \"we\"). defined_terms: {}. skip_sections: []. hint_down: null.\n\nActually should I use final_result tool? Yes, the tool exists. Let me call it.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"title\": null, \"doc_type\": \"other\", \"document_date\": null, \"participants\": [\"Ada\"], \"summary\": \"A single-sentence fragment stating that a person named Ada is employed by Acme Corporation. There is no surrounding context, no heading, no date, and no further detail about the person's role, the organization, or the purpose of the statement.\", \"scope\": \"full_state\", \"voice\": null, \"defined_terms\": {}, \"skip_sections\": [], \"hint_down\": null}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-aa010f4f9f0e804d",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "984f72f262284e1ebc8fbb4dc0cbe4a22efa793b91f602eb156d541936a73b3e": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The chunk: \"Ada works at Acme Corporation.\"\n\nMentions: \"Ada\" — name, PERSON. \"Acme Corporation\" — name, ORG.\n\nNo pronouns.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"mentions\": [{\"local_id\": \"m1\", \"text\": \"Ada\", \"kind\": \"name\", \"type\": \"PERSON\", \"quote\": \"Ada\", \"antecedent_local_id\": null}, {\"local_id\": \"m2\", \"text\": \"Acme Corporation\", \"kind\": \"name\", \"type\": \"ORG\", \"quote\": \"Acme Corporation\", \"antecedent_local_id\": null}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-b4455c3b202ab385",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "bee82f1c94e5e2770732a5a38cb1da347e2e38544770b62e135dac0890d81f3b": {
+    "kind": "response",
+    "parts": [
+      {
+        "args": "{\"summaries\": [{\"index\": 0, \"summary\": \"Ada works at Acme Corporation.\"}, {\"index\": 1, \"summary\": \"Acme Corporation is Ada's employer.\"}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-8ee71099a959942a",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "d6e6b5c52a9558975a1f1defb32c29829390b4c0970253745773ee13f8f98831": {
+    "kind": "response",
+    "parts": [
+      {
+        "args": "{\"entities\": [{\"name\": \"Ada\", \"type\": \"Person\", \"quote\": \"Ada works at Acme Corporation.\"}, {\"name\": \"Acme Corporation\", \"type\": \"Organization\", \"quote\": \"Ada works at Acme Corporation.\"}], \"facts\": [{\"subject\": \"Ada\", \"predicate\": \"works at\", \"object_entity\": \"Acme Corporation\", \"fact\": \"Ada works at Acme Corporation.\", \"quote\": \"Ada works at Acme Corporation.\", \"valid_at\": null, \"invalid_at\": null, \"retracted\": false, \"confidence\": 1}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-9dbd10a5ae2463b9",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  }
+}

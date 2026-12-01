@@ -1,0 +1,192 @@
+{
+  "554eb4b5aa82926cb5c3db2888190b459f12465be0dc9543181d92c50b6d4581": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The chunk is \"Ada works at Acme Corporation.\" Extract entities: Ada (Person), Acme Corporation (Organization). Fact: Ada works at Acme Corporation. Predicate: \"works at\" — allowed predicates list is empty, but we should still provide a predicate string. Use \"works at\" or \"employed by\".",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"entities\": [{\"name\": \"Ada\", \"type\": \"Person\", \"quote\": \"Ada works at Acme Corporation.\"}, {\"name\": \"Acme Corporation\", \"type\": \"Organization\", \"quote\": \"Ada works at Acme Corporation.\"}], \"facts\": [{\"subject\": \"Ada\", \"predicate\": \"works at\", \"object_entity\": \"Acme Corporation\", \"fact\": \"Ada works at Acme Corporation.\", \"quote\": \"Ada works at Acme Corporation.\", \"valid_at\": null, \"invalid_at\": null, \"retracted\": false, \"confidence\": 1}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-88532b7f2324c470",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "5c6ec1d12a2a7795725c2d0b907e5d4fb47ba5188645fddc5c66a3d8ca5b3750": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The chunk: \"This informal note records that Ada works at Acme Corporation.\"\n\nEntities: Ada (Person), Acme Corporation (Organization).\n\nFacts: Ada works at Acme Corporation. Predicate: \"works at\". No allowed predicates listed — (\"none\"), but I should still extract with a reasonable predicate string. Use \"works at\".",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"entities\": [{\"name\": \"Ada\", \"type\": \"Person\", \"quote\": \"Ada works at Acme Corporation\"}, {\"name\": \"Acme Corporation\", \"type\": \"Organization\", \"quote\": \"Ada works at Acme Corporation\"}], \"facts\": [{\"subject\": \"Ada\", \"predicate\": \"works at\", \"object_entity\": \"Acme Corporation\", \"fact\": \"Ada works at Acme Corporation.\", \"quote\": \"This informal note records that Ada works at Acme Corporation.\", \"valid_at\": null, \"invalid_at\": null, \"retracted\": false, \"confidence\": 0.9}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-88a0aa4625a5c0c1",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "61868c1c0bc1976e351bba3af7a7731cc168365969c6a1ef83f2b2d3c959a1ef": {
+    "kind": "response",
+    "parts": [
+      {
+        "args": "{\"summary\": \"Ada works at Acme Corporation.\", \"open_threads\": []}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-90872c3f1a2933fe",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "659cf37299d36b8150ff6de98fc916f35753963b8aaea5e1b320a96b9c3d7b5d": {
+    "kind": "response",
+    "parts": [
+      {
+        "args": "{\"summaries\": [{\"index\": 0, \"summary\": \"Ada works at Acme Corporation.\"}, {\"index\": 1, \"summary\": \"Acme Corporation is Ada's employer.\"}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-95764a86f3376b13",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "6a65742cf3baf88dd3e7a4cdfbabf33446b5f937cceab1170d3fb00e40c10753": {
+    "kind": "response",
+    "parts": [
+      {
+        "args": "{\"doc_type\": \"other\", \"document_date\": null, \"participants\": [\"Ada\"], \"summary\": \"A brief informal note stating that Ada works at Acme Corporation. It is a short informational record with no date, no headings, and no defined terms.\", \"scope\": \"full_state\", \"voice\": null, \"defined_terms\": {}, \"skip_sections\": [], \"hint_down\": \"Described as an informal note, suggesting low authority.\", \"title\": null}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-9f188781eefc9b6a",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "70c1cb0ffb04925e1dabf648e9dd7ff266e42d416219a5d6f348ceb2ae5ba2c7": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The document is minimal: \"Ada works at Acme Corporation.\" We should describe it. Doc type: other (single sentence fragment). Summary: a single sentence stating Ada works at Acme Corporation. Scope: ambiguous — delta vs full_state. It's a single statement of fact — arguably full_state? Hmm. \"delta\" means a change/update; \"full_state\" means describes current state. A single sentence stating a fact is a state statement — full_state. Though it's ambiguous, I'll say full_state.\n\nParticipants: Ada (and Acme Corporation is an org, not participant). Participants list of strings — \"Ada\".\n\ndefined_terms: {} empty.\n\nskip_sections: [].\n\nhint_down: null.\n\nvoice: null (no \"we\").\n\ntitle: null.\n\ndocument_date: null.\n\ndoc_type: \"other\".\n\nI must not extract entities or facts... but summary needs description. Describe structurally: \"A single-sentence fragment stating an employment relationship; no context, date, or author.\" Avoid restating facts? The instruction says do not extract entities or facts. Keep summary structural.\n\nBut participants requires listing \"Ada\" — that's an entity. Hmm, tension. The task template asks for participants; with so little content, I could return empty list, but Ada is mentioned. I'll include \"Ada\" as a mentioned participant—actually better to describe it as a mentioned subject, not a participant in communication. I think listing \"Ada\" is reasonable since the schema requests participants; but strictly \"Do not extract entities or facts\" — perhaps leave participants empty and note in summary. I'll list \"Ada\" since it's the only named actor, and note it's mentioned, not a speaker/recipient... Actually participants for a doc like this: Ada appears. I'll include it. Hmm, risky either way. I'll include \"Ada\" and keep summary structural, mentioning that the only content is a single declarative sentence with no further context.\n\nAlso note the document should be flagged: hint_down null.\n\nskip_sections: empty.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"title\": null, \"doc_type\": \"other\", \"document_date\": null, \"participants\": [\"Ada\"], \"summary\": \"A one-sentence fragment with no heading, author, addressee, date, or surrounding context. Its only content is a plain declarative statement asserting where a single named individual is employed. It reads as an isolated note or snippet rather than a complete document, so structure cannot be inferred beyond that single sentence.\", \"scope\": \"full_state\", \"voice\": null, \"defined_terms\": {}, \"skip_sections\": [], \"hint_down\": null}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-bbd9b9b920e69ac0",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "984f72f262284e1ebc8fbb4dc0cbe4a22efa793b91f602eb156d541936a73b3e": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The chunk: \"Ada works at Acme Corporation.\"\n\nMentions: \"Ada\" (name, person), \"Acme Corporation\" (name, organization).\n\nNo pronouns.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"mentions\": [{\"local_id\": \"m1\", \"text\": \"Ada\", \"kind\": \"name\", \"type\": \"person\", \"quote\": \"Ada\", \"antecedent_local_id\": null}, {\"local_id\": \"m2\", \"text\": \"Acme Corporation\", \"kind\": \"name\", \"type\": \"organization\", \"quote\": \"Acme Corporation\", \"antecedent_local_id\": null}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-ab5f123fc24353cf",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "bee82f1c94e5e2770732a5a38cb1da347e2e38544770b62e135dac0890d81f3b": {
+    "kind": "response",
+    "parts": [
+      {
+        "args": "{\"summaries\": [{\"index\": 0, \"summary\": \"Ada works at Acme Corporation.\"}, {\"index\": 1, \"summary\": \"Acme Corporation employs Ada.\"}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-a3fd8d4110544418",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "d1226421e5501470c7ee7aa97dc86fa7181b5be6a3da9da07fc3691b74593481": {
+    "kind": "response",
+    "parts": [
+      {
+        "args": "{\"summary\": \"Informal note records that Ada works at Acme Corporation.\", \"open_threads\": []}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-8e1320287e0c0f0b",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "e073d3634627e70c96e9faa4c0869ca547c4132e86d646f6acd81fa48138d266": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The chunk is a short note: \"This informal note records that Ada works at Acme Corporation.\"\n\nEntities: Ada (Person), Acme Corporation (Organization).\n\nFacts: subject Ada, predicate works_at, object Acme Corporation, fact \"Ada works at Acme Corporation.\"\n\nNote: allowed predicates: (none) — but we should still provide a predicate since it's required. Use \"works_at\".\n\nConfidence high. No dates.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"entities\": [{\"name\": \"Ada\", \"type\": \"Person\", \"quote\": \"Ada works at Acme Corporation\"}, {\"name\": \"Acme Corporation\", \"type\": \"Organization\", \"quote\": \"Ada works at Acme Corporation\"}], \"facts\": [{\"subject\": \"Ada\", \"predicate\": \"works_at\", \"object_entity\": \"Acme Corporation\", \"fact\": \"Ada works at Acme Corporation.\", \"quote\": \"This informal note records that Ada works at Acme Corporation.\", \"valid_at\": null, \"invalid_at\": null, \"retracted\": false, \"confidence\": 1.0}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-87d6e2554a0072e0",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "f4f5e21538081be59a302bbf61b5a04403285d51182f3d125883508861a8eb43": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The chunk: \"This informal note records that Ada works at Acme Corporation.\"\n\nEntities: Ada (name, person), Acme Corporation (name, organization).\n\n\"This informal note\" — \"This\" is a pronoun? Arguably demonstrative pronoun referring to the note. Hmm. Could include \"This informal note\" as a description mention. The task says list every entity mention including pronouns and descriptions. \"This\" is a pronoun referring to the note itself — but the note is not mentioned elsewhere. I could include \"This informal note\" as a description of type document with antecedent null. Let me include Ada, Acme Corporation, and perhaps \"This informal note\".\n\nI'll include Ada (m1) and Acme Corporation (m2), plus \"This informal note\" as a description. Order: text order — \"This informal note\" comes first, then Ada, then Acme Corporation. Let me emit in text order.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"mentions\": [{\"local_id\": \"m1\", \"text\": \"This informal note\", \"kind\": \"description\", \"type\": \"document\", \"quote\": \"This informal note\", \"antecedent_local_id\": null}, {\"local_id\": \"m2\", \"text\": \"Ada\", \"kind\": \"name\", \"type\": \"person\", \"quote\": \"Ada\", \"antecedent_local_id\": null}, {\"local_id\": \"m3\", \"text\": \"Acme Corporation\", \"kind\": \"name\", \"type\": \"organization\", \"quote\": \"Acme Corporation\", \"antecedent_local_id\": null}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-83805e6bb460ba04",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  }
+}

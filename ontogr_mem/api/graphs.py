@@ -43,6 +43,7 @@ from ontogr_mem.projection.ports import Projection
 
 if TYPE_CHECKING:
     from ontogr_mem.api.claims import Claims
+    from ontogr_mem.api.documents import Documents
     from ontogr_mem.api.edges import Edges
     from ontogr_mem.api.episodes import Episodes
     from ontogr_mem.api.nodes import Nodes
@@ -113,6 +114,7 @@ class Graphs:
         edge: Edges,
         episode: Episodes,
         claim: Claims,
+        document: "Documents",
         review: "Reviews",
         instructions: InstructionsService,
         ontology: OntologyService,
@@ -131,6 +133,7 @@ class Graphs:
         self.edge = edge
         self.episode = episode
         self.claim = claim
+        self.document = document
         self.review = review
         self._instructions = instructions
         self._ontology = ontology

@@ -15,6 +15,10 @@ from ontogr_mem.ingestion.delete_writes import (
     PartitionDeleteProcessor,
     UserDeleteWrite,
 )
+from ontogr_mem.ingestion.documents import (
+    DocumentAnalyzer,
+    DocumentIngestionProcessor,
+)
 from ontogr_mem.ingestion.extraction import EpisodeExtractor
 from ontogr_mem.ingestion.merging import MergeTransaction, MergeWrite
 from ontogr_mem.ingestion.pipeline import (
@@ -53,7 +57,7 @@ class TaskProcessorFactory:
     def build(self) -> list[TaskProcessor]:
         """Return one processor for each task type a worker may claim.
 
-        Episode tasks need both language models, so a worker without
+        Episode and document tasks need both language models, so a worker without
         them leaves those tasks queued.
 
         Returns:
@@ -113,6 +117,15 @@ class TaskProcessorFactory:
                     small_llm,
                     instructions=instructions,
                 ),
+                enricher,
+                user_summary=user_summary,
+            )
+        )
+        processors.append(
+            DocumentIngestionProcessor(
+                memory_store,
+                projector,
+                DocumentAnalyzer(memory_store, self._llm, embeddings),
                 enricher,
                 user_summary=user_summary,
             )

@@ -1,0 +1,130 @@
+{
+  "1f1ee1811b89bab3313aa426898445202b9ab27691c079552a6e1cb28b184f0b": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The chunk: \"Ada is the founder of Acme Corporation.\"\n\nMentions: \"Ada\" — name, type person. \"the founder\" — description? It's a description of Ada? Actually \"founder\" is a role, not a mention of an entity per se, but instructions say include descriptions. \"Acme Corporation\" — name, type organization.\n\nSo m1: Ada, name, person, quote \"Ada\", antecedent null. m2: the founder — description, could be a description referring to Ada... but \"the founder of Acme Corporation\" describes Ada. Hmm. It's a description mention with antecedent m1? Descriptions typically refer to entities. \"the founder\" refers to Ada → antecedent_local_id m1.\n\nI'll include m2 as description with antecedent m1.\n\nm3: Acme Corporation, name, organization.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"mentions\": [{\"local_id\": \"m1\", \"text\": \"Ada\", \"kind\": \"name\", \"type\": \"person\", \"quote\": \"Ada\", \"antecedent_local_id\": null}, {\"local_id\": \"m2\", \"text\": \"the founder\", \"kind\": \"description\", \"type\": \"person\", \"quote\": \"the founder\", \"antecedent_local_id\": \"m1\"}, {\"local_id\": \"m3\", \"text\": \"Acme Corporation\", \"kind\": \"name\", \"type\": \"organization\", \"quote\": \"Acme Corporation\", \"antecedent_local_id\": null}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-85c840eaa86393bb",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "333291f1b13c6259933d0c735e30febf72391288d4e3f9875b87df2442e028bd": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The chunk is short: \"Ada is the founder of Acme Corporation.\" Summary under 600 chars.\n\nThis is a trivial summarization with the final_result tool.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"summary\": \"Ada is the founder of Acme Corporation.\", \"open_threads\": []}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-a248b54ee1e68c70",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "46f124a562ec0ef928559b37f17bacdb6d508ac34fe377cf0aed5c479f04823b": {
+    "kind": "response",
+    "parts": [
+      {
+        "args": "{\"entities\": [{\"name\": \"Ada\", \"type\": \"Person\", \"quote\": \"Ada is the founder of Acme Corporation.\"}, {\"name\": \"Acme Corporation\", \"type\": \"Organization\", \"quote\": \"Ada is the founder of Acme Corporation.\"}], \"facts\": [{\"subject\": \"Ada\", \"predicate\": \"founder_of\", \"object_entity\": \"Acme Corporation\", \"fact\": \"Ada is the founder of Acme Corporation.\", \"quote\": \"Ada is the founder of Acme Corporation.\", \"valid_at\": null, \"invalid_at\": null, \"retracted\": false, \"confidence\": 0.95}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-bf12260ffbcf0ac2",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "8b9533ac1f58e526a97357b6899a031d45ffbaea198ab4ab59ae3acbc4a12a8a": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The document is a single sentence: \"Ada is the founder of Acme Corporation.\" I need to describe it without extracting entities or facts. Hmm — the instructions say \"Do not extract entities or facts.\" So summary should describe the document rather than restate the fact.\n\ndoc_type: other. title: null. document_date: null. participants: probably empty list — \"Ada\" is an entity; do not extract entities. scope: full_state? It's ambiguous. A single declarative statement — could be delta or full_state. Probably full_state since it's a standalone assertion? Hmm. It's one sentence stating a fact, not a change. I'd say full_state.\n\nvoice: null (no \"we\"). defined_terms: {} — defining terms would extract entities. skip_sections: []. hint_down: null.\n\nSummary: describe that it's a one-sentence fragment, declarative statement about a person's role at an organization, no context, no date, etc.\n\nTitle: null likely.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"title\": null, \"doc_type\": \"other\", \"document_date\": null, \"participants\": [], \"summary\": \"A single declarative sentence with no heading, date, author, addressee, or surrounding context. It asserts a role relationship between a named individual and a named organization, stated in the third person. There is no greeting, metadata, or structure that would identify it as a meeting record, message, or report; it reads as an isolated assertion or fragment, likely the opening line of a larger note.\", \"scope\": \"full_state\", \"voice\": null, \"defined_terms\": {}, \"skip_sections\": [], \"hint_down\": null}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-834038598559e78a",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "a22f34da03e584e668f834738f63f9724fdee5f4ab84a9c9b3c84aed7197aa74": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "We need extract. Entities: Ada Person, Acme Corporation Organization. Fact: Ada founder of Acme Corporation. Predicate allowed \"(none)\"? Odd, allowed predicates none. But should still create predicate maybe \"founder_of\". Need adhere. Subject Ada, predicate founder_of, object_entity Acme Corporation. quote exact sentence. valid_at null. confidence 1. Return.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"entities\": [{\"name\": \"Ada\", \"type\": \"Person\", \"quote\": \"Ada is the founder of Acme Corporation.\"}, {\"name\": \"Acme Corporation\", \"type\": \"Organization\", \"quote\": \"Ada is the founder of Acme Corporation.\"}], \"facts\": [{\"subject\": \"Ada\", \"predicate\": \"founder_of\", \"object_entity\": \"Acme Corporation\", \"fact\": \"Ada is the founder of Acme Corporation.\", \"quote\": \"Ada is the founder of Acme Corporation.\", \"valid_at\": null, \"invalid_at\": null, \"retracted\": false, \"confidence\": 1}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-ab619544306b85b6",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "a6537f7ce67c6d1d8e233eb9c49915971db7cd80ac004863084fa88b4b76a37f": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "We need extract entities and facts. Text: \"Ada is the founder of Acme Corporation.\"\n\nEntities: Ada Person, Acme Corporation Organization.\n\nFact: subject Ada, predicate founder_of? Allowed predicates: (none) — no allowed list, can choose. Fact statement \"Ada is the founder of Acme Corporation.\" object Acme Corporation. quote entire sentence. valid_at null. retracted false confidence 1.\n\nNeed ensure entity names as written. Return JSON through final_result.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"entities\": [{\"name\": \"Ada\", \"type\": \"Person\", \"quote\": \"Ada is the founder of Acme Corporation.\"}, {\"name\": \"Acme Corporation\", \"type\": \"Organization\", \"quote\": \"Ada is the founder of Acme Corporation.\"}], \"facts\": [{\"subject\": \"Ada\", \"predicate\": \"founder_of\", \"object_entity\": \"Acme Corporation\", \"fact\": \"Ada is the founder of Acme Corporation.\", \"quote\": \"Ada is the founder of Acme Corporation.\", \"valid_at\": null, \"invalid_at\": null, \"retracted\": false, \"confidence\": 1}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-847fe3b72fb5f671",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  },
+  "ac6cc8f714c0f27dfd9fa4fcbd0f60d9110f4f8a7ede9b74a075c1b00220fa22": {
+    "kind": "response",
+    "parts": [
+      {
+        "args": "{\"summaries\": [{\"index\": 0, \"summary\": \"Ada is the founder of Acme Corporation.\"}, {\"index\": 1, \"summary\": \"Acme Corporation was founded by Ada.\"}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-a45d40e024864d17",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  }
+}

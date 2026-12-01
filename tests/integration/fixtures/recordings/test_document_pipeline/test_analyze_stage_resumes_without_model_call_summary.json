@@ -1,0 +1,16 @@
+{
+  "bee82f1c94e5e2770732a5a38cb1da347e2e38544770b62e135dac0890d81f3b": {
+    "kind": "response",
+    "parts": [
+      {
+        "args": "{\"summaries\": [{\"index\": 0, \"summary\": \"Ada works at Acme Corporation.\"}, {\"index\": 1, \"summary\": \"Acme Corporation employs Ada.\"}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-be1a60d2b7aba1e0",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  }
+}

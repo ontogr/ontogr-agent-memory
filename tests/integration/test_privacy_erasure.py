@@ -1061,6 +1061,54 @@ class TestPrivacyErasure:
             {"forward_kept": True, "original_identity_removed": True},
         )
 
+    async def test_erase_while_a_document_is_held_in_analysis_fails_its_task(
+        self,
+        memory_factory: Callable[..., Any],
+        tenant: str,
+        settings: MemorySettings,
+    ) -> None:
+        """A document analysis resumed after erasure cannot write its text back."""
+        started = asyncio.Event()
+        release = asyncio.Event()
+        memory = await memory_factory(
+            embedder=StubEmbedder(),
+            llm=HeldDocumentModel(started, release),
+            small_llm=HeldDocumentModel(started, release),
+        )
+        graph = await memory.graph.create(graph_id="privacy-held-document")
+        node_task = await memory.graph.node.add(
+            graph.uuid, nodes=[NodeInput(name=_PERSON)]
+        )
+        node_done = await memory.task.wait(node_task.uuid, timeout=10)
+        assert node_done.status == "succeeded"
+        assert node_done.result is not None
+        person_uuid = node_done.result.node_uuids[0]
+        submitted = await memory.graph.document.add(
+            graph.uuid,
+            data=_SECRET,
+            document_id="held-dossier-id",
+            title=f"{_PERSON} private notes",
+            reference_time=_REFERENCE_TIME,
+        )
+        await asyncio.wait_for(started.wait(), timeout=10)
+        plan = await memory.privacy.plan_erasure(graph.uuid, node_uuid=person_uuid)
+        erasure = await memory.privacy.erase(
+            plan_token=plan.plan_token, actor="privacy operator"
+        )
+        assert (await memory.task.wait(erasure.uuid, timeout=20)).status == "succeeded"
+        release.set()
+        failed = await memory.task.wait(submitted.task.uuid, timeout=30)
+        assert failed.status == "failed"
+        assert failed.error is not None
+        assert failed.error.code == "episode_deleted"
+        await memory.close()
+        await _assert_no_traces(
+            settings,
+            tenant,
+            graph.uuid,
+            [_SECRET, "held-dossier-id", "Eira North private notes"],
+        )
+
 
 class AsyncMemoryReader:
     """Read a graph through a fresh client after the writer closed."""
