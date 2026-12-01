@@ -12,8 +12,6 @@ LABELS = (
     "ConsProposal",
     "ConsScore",
     "ConsArchiveRecord",
-    "ConsCommunity",
-    "ConsBucket",
 )
 RANGES = (
     ("ConsFeedbackEvent", "applied", False),
@@ -25,6 +23,5 @@ RANGES = (
     ("ConsScore", "kind", False),
     ("ConsArchiveRecord", "target_kind", False),
     ("ConsArchiveRecord", "state", False),
-    ("ConsBucket", "level", False),
 )
 REQUIRES: tuple[str, ...] = ()

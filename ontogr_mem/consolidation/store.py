@@ -15,8 +15,6 @@ from ontogr_mem.consolidation.errors import StoreError
 from ontogr_mem.consolidation.models import (
     AccessEvent,
     ArchiveRecord,
-    Bucket,
-    Community,
     FeedbackEvent,
     FeedbackWeight,
     Proposal,
@@ -53,8 +51,6 @@ KINDS: dict[type[BaseModel], Kind] = {
     Proposal: Kind("ConsProposal", "proposal_id", ("status", "session_id")),
     Score: Kind("ConsScore", "target_id", ("kind",)),
     ArchiveRecord: Kind("ConsArchiveRecord", "target_id", ("target_kind", "state")),
-    Community: Kind("ConsCommunity", "community_id"),
-    Bucket: Kind("ConsBucket", "bucket_id", ("level",)),
 }
 
 

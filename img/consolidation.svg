@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 960 400" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="consolidation-title consolidation-desc" id="consolidation-root">
 <title id="consolidation-title">Consolidation</title>
-<desc id="consolidation-desc">One consolidation run takes a per-tenant lease and runs nine stages in order. A failure in the first stage stops the run. A watermark is stored for a stage only when it finishes without failure, and a run can request another pass while it holds the lease.</desc>
+<desc id="consolidation-desc">One consolidation run takes a per-tenant lease and runs eight stages in order. A failure in the first stage stops the run. A watermark is stored for a stage only when it finishes without failure, and a run can request another pass while it holds the lease.</desc>
 <defs>
       <style>#consolidation-root { --color-paper:#f5f5f5; --color-ink:#2d3142; --color-muted:#4f5d75; --color-accent:#bf4520; --font-sans:'Geist', system-ui, sans-serif; --font-serif:'Instrument Serif', serif; --font-mono:'Geist Mono', ui-monospace, monospace; }
       #consolidation-root { font-family: var(--font-sans); color: var(--color-ink); }
@@ -45,8 +45,7 @@
 <path class="e" d="M828 168L828 248" marker-end="url(#consolidation-arrow)"/>
 <path class="e" d="M752 280L728 280" marker-end="url(#consolidation-arrow)"/>
 <path class="e" d="M576 280L552 280" marker-end="url(#consolidation-arrow)"/>
-<path class="e" d="M400 280L376 280" marker-end="url(#consolidation-arrow)"/>
-<path class="e-dash" d="M224 288L132 288Q124 288 124 280L124 168" marker-end="url(#consolidation-arrow)"/>
+<path class="e-dash" d="M400 288L132 288Q124 288 124 280L124 168" marker-end="url(#consolidation-arrow)"/>
 <text class="al" x="132" y="232" text-anchor="start">ANOTHER PASS</text>
 <g><rect class="k-focal" x="48" y="104" width="152" height="64" rx="6"/><text class="n-name-sm" x="60" y="134">1. Ingest cleanup</text><text class="n-sub" x="60" y="148">fatal on failure</text></g>
 <path class="dot" d="M188 112L192 116L188 120L184 116Z"/>
@@ -56,16 +55,14 @@
 <path class="dot" d="M540 112L544 116L540 120L536 116Z"/>
 <g><rect class="k-backend" x="576" y="104" width="152" height="64" rx="6"/><text class="n-name-sm" x="588" y="134">4. Descriptions</text><text class="n-sub" x="588" y="148">stale summaries</text></g>
 <path class="dot" d="M716 112L720 116L716 120L712 116Z"/>
-<g><rect class="k-backend" x="752" y="104" width="152" height="64" rx="6"/><text class="n-name-sm" x="764" y="134">5. Communities</text><text class="n-sub" x="764" y="148">label propagation</text></g>
+<g><rect class="k-backend" x="752" y="104" width="152" height="64" rx="6"/><text class="n-name-sm" x="764" y="134">5. Reflection</text><text class="n-sub" x="764" y="148">lesson proposals</text></g>
 <path class="dot" d="M892 112L896 116L892 120L888 116Z"/>
-<g><rect class="k-backend" x="752" y="248" width="152" height="64" rx="6"/><text class="n-name-sm" x="764" y="278">6. Reflection</text><text class="n-sub" x="764" y="292">lesson proposals</text></g>
+<g><rect class="k-backend" x="752" y="248" width="152" height="64" rx="6"/><text class="n-name-sm" x="764" y="278">6. Scoring</text><text class="n-sub" x="764" y="292">importance scores</text></g>
 <path class="dot" d="M892 256L896 260L892 264L888 260Z"/>
-<g><rect class="k-backend" x="576" y="248" width="152" height="64" rx="6"/><text class="n-name-sm" x="588" y="278">7. Scoring</text><text class="n-sub" x="588" y="292">importance scores</text></g>
+<g><rect class="k-backend" x="576" y="248" width="152" height="64" rx="6"/><text class="n-name-sm" x="588" y="278">7. Prune and archive</text><text class="n-sub" x="588" y="292">reversible</text></g>
 <path class="dot" d="M716 256L720 260L716 264L712 260Z"/>
-<g><rect class="k-backend" x="400" y="248" width="152" height="64" rx="6"/><text class="n-name-sm" x="412" y="278">8. Prune and archive</text><text class="n-sub" x="412" y="292">reversible</text></g>
+<g><rect class="k-backend" x="400" y="248" width="152" height="64" rx="6"/><text class="n-name-sm" x="412" y="278">8. Report</text><text class="n-sub" x="412" y="292">near misses, disputes</text></g>
 <path class="dot" d="M540 256L544 260L540 264L536 260Z"/>
-<g><rect class="k-backend" x="224" y="248" width="152" height="64" rx="6"/><text class="n-name-sm" x="236" y="278">9. Report</text><text class="n-sub" x="236" y="292">near misses, disputes</text></g>
-<path class="dot" d="M364 256L368 260L364 264L360 260Z"/>
 <path class="dot" d="M32 376L36 380L32 384L28 380Z"/>
 <text class="n-sub" x="44" y="384" text-anchor="start">A watermark is stored only when the stage finishes without failure.</text>
 </svg>

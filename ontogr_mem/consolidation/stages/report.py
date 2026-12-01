@@ -1,4 +1,4 @@
-"""Stage 9: collect what the run found but did not act on. Never fails.
+"""Stage 8: collect what the run found but did not act on. Never fails.
 
 Near misses are the pairs the deduplication stage judged distinct. Each one looked
 alike enough to be checked and was kept apart.
