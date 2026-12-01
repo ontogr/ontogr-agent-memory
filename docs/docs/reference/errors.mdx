@@ -1,34 +1,30 @@
 ---
 title: Errors
-description: Stable error codes, their meaning, and the default service limits.
+description: Stable error codes and the default rate limits.
 ---
 
-Service errors carry a stable code, a message, and an optional hint. MCP tools
-return them as JSON with the same fields. Internal error details are masked in
-tool responses.
+Errors carry a stable code and a message. Each error class in `ontogr_mem.errors`
+sets its code. MCP tools return the code and message as JSON. Internal error
+details are masked in tool responses.
 
-| Code | Meaning |
-| --- | --- |
-| `invalid_argument` | A field is missing, malformed, or out of range. |
-| `not_found` | The tenant or object does not exist, or the caller cannot see it. |
-| `conflict` | The request collides with current state, such as a stale slot revision. |
-| `llm_unavailable` | A verb that needs a model was called without one, or a provider call failed after retries. |
-| `rate_limited` | The caller spent its token budget for the minute. |
-| `payload_too_large` | A field is over its byte limit. |
-| `internal` | An unexpected failure inside the service. |
+| Code | Error class | Meaning |
+| --- | --- | --- |
+| `invalid_request` | `InvalidRequestError` | A request field has an invalid value. |
+| `invalid_identifier` | `InvalidIdentifierError` | A resource identifier is malformed. |
+| `not_found` | `NotFoundError` | The requested resource is absent from the current tenant. |
+| `resource_already_exists` | `AlreadyExistsError` | The tenant already has a resource with this identifier. |
+| `configuration_error` | `ConfigurationError` | A required dependency or setting is missing or invalid. |
+| `task_timeout` | `TaskTimeoutError` | The task did not reach a terminal status within the wait time. |
+| `idempotency_key_conflict` | `IdempotencyConflictError` | The request key already belongs to a different request. |
+| `merge_blocked` | `MergeBlockedError` | The merge would combine conflicting identities or time intervals. |
+| `unsupported_filter` | `UnsupportedFilterError` | The requested scope cannot apply the filter. |
+| `stale_version` | `StaleVersionError` | The supplied version no longer describes the saved state. |
+| `rate_limited` | `RateLimitedError` | The caller spent its tokens for one kind of call. |
+| `internal_error` | `OntogrMemError` | An unexpected failure inside the service. |
 
 ## Limits
 
-The default limits are 60 writes and 600 reads per caller per minute, 64 KiB per
-content field, and 100 results per read. The limiter is per process.
+The default limits are 60 writes and 600 reads per caller per minute. The limiter
+is per process.
 
-`llm_unavailable` has three distinct causes: no model is configured for the
-role, a provider call such as a timeout ends the extraction, or a reply still
-does not match the expected shape after two re-asks. A fact that fails a check
-after a valid reply is dropped with a reason code instead of failing the job.
-`timeout_s` applies to each HTTP attempt, and the extraction pipelines never
-truncate input. A prompt larger than the model's context window is rejected by
-the provider.
-
-`not_found` is returned for a missing tenant, a missing object, and a missing
-grant alike. See [Python API](python-api.mdx) and [MCP tools](mcp-tools.mdx).
+See [Python API](python-api.mdx) and [MCP tools](mcp-tools.mdx).

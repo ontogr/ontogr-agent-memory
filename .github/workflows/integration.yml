@@ -40,8 +40,8 @@ jobs:
         # no two share a database. services lists the compose services the
         # module uses: falkordb, neo4j and relational. A test that
         # needs a service that is not running fails, so keep the list exact.
-        # The small access and observability modules share one job
-        # because a runner costs more to start than they take to run.
+        # The small observability tests share one job because a runner
+        # costs more to start than they take to run.
         suite:
           - name: graphstore
             paths: tests/integration/graphstore
@@ -64,7 +64,7 @@ jobs:
             workers: "0"
             timeout: 15
           - name: access-observability
-            paths: tests/integration/access tests/integration/observability
+            paths: tests/integration/observability
             services: ""
             timeout: 10
           # Neighbourhood traversal tests.
@@ -81,7 +81,7 @@ jobs:
             timeout: 15
           # Client, resolution, and core memory service tests.
           - name: service-client-resolution
-            paths: tests/integration/client tests/integration/resolution tests/integration/service/test_memory_service.py
+            paths: tests/integration/client tests/integration/resolution
             services: falkordb neo4j
             workers: "0"
             timeout: 15
@@ -103,7 +103,6 @@ jobs:
               tests/integration/service
               --ignore=tests/integration/service/test_neighbourhood.py
               --ignore=tests/integration/service/test_retrieval_ablation.py
-              --ignore=tests/integration/service/test_memory_service.py
             services: falkordb neo4j
             workers: "0"
             timeout: 30
@@ -112,7 +111,6 @@ jobs:
             backend: sqlite
             paths: >-
               tests/integration
-              --ignore=tests/integration/access
               --ignore=tests/integration/agent
               --ignore=tests/integration/client
               --ignore=tests/integration/graphstore
@@ -137,7 +135,6 @@ jobs:
             backend: postgres
             paths: >-
               tests/integration
-              --ignore=tests/integration/access
               --ignore=tests/integration/agent
               --ignore=tests/integration/client
               --ignore=tests/integration/graphstore

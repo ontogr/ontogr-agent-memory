@@ -776,7 +776,7 @@ A read does not create a job. A search that finds nothing reports an `indexing` 
 
 ## Service API
 
-`MemoryService` is the async facade for every verb. It applies access checks, rate limits, operation records, and tenant rules.
+The server and MCP doors expose these verbs. They apply access checks, rate limits, operation records, and tenant rules.
 
 ### Write verbs
 
@@ -831,25 +831,9 @@ AddMemory writes accept a `role`, which defaults to `user`, and a `speaker`. The
 
 Completed text and message results include `unplaced`, the number of stored facts without a relation type, and `skipped`, counts keyed by remaining temporal skip reason. Events and actual states are visible by default. Planned, conditional and desired facts are stored but hidden from default reads unless a search names those modalities. Facts without a usable stated time start at the episode time and carry the `reference` time basis. An invalid stated time is cleared and reported as a time issue. Host writes do not call a model judge.
 
-### Errors
-
-Service errors carry a stable code, a message, and an optional hint:
-
-| Code | Meaning |
-| --- | --- |
-| `invalid_argument` | A field is missing, malformed, or out of range. |
-| `not_found` | The tenant or object does not exist, or the caller cannot see it. |
-| `conflict` | The request collides with current state. |
-| `llm_unavailable` | A verb that needs a model was called without one. |
-| `rate_limited` | The caller spent its token budget for the minute. |
-| `payload_too_large` | A field is over its byte limit. |
-| `internal` | An unexpected failure inside the service. |
-
-The default limits are 60 writes and 600 reads per caller per minute, 64 KiB per content field, and 100 results per read. The limiter is per process.
-
 ### Using components directly
 
-`MemoryService` is the high-level path, but it is not required. Each component defines an async port and takes its collaborators by constructor. The caller can open a tenant, build the adapters, and pass them in. For example, retrieval can run without the service:
+The `AsyncMemory` client is the high-level path, but it is not required. Each component defines an async port and takes its collaborators by constructor. The caller can open a tenant, build the adapters, and pass them in. For example, retrieval can run without the service:
 
 ```python
 from ontogr_mem.retrieval import RetrievalRequest, Retriever
@@ -1064,26 +1048,16 @@ LLM_API_KEY=<api key>
 MEMORY_LLM_FACT_EXTRACTION_MODEL=openai-responses:<model name>
 ```
 
-### Model pool and service setup
+### Model setup
 
-Build one model pool for each process with `build_models()`. The pool creates one model for each role that has a model. All of those models share one concurrency limit, and roles that use the same protocol, base URL and API key share one HTTP client.
+`ServiceBootstrap` builds the embedder and language models from the `MEMORY_` settings. Pass your own instances to `models()` to use them instead of the configured ones.
 
 ```python
-from ontogr_mem.llm import build_models
-from ontogr_mem.service.bootstrap import open_service
+from ontogr_mem.service.bootstrap import ServiceBootstrap
+from ontogr_mem.settings import MemorySettings
 
-role_models = build_models()
-try:
-    async with open_service(
-        models=role_models,
-        embedder=embedder,
-    ) as runtime:
-        ...
-finally:
-    await role_models.aclose()
+models = ServiceBootstrap(MemorySettings()).models(embedder=embedder)
 ```
-
-`build_service` requires a `RoleModels` pool. `open_service` accepts a pool or builds one from settings. It closes only a pool that it builds itself. A pool passed in with `models=` belongs to the caller, who must call `await role_models.aclose()` after all runs that use it have finished.
 
 Entity extraction and fact extraction handle failures in the following way:
 

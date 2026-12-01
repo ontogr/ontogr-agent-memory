@@ -27,10 +27,10 @@ flag or exclude disputed facts, and search several tenants the caller may read.
 Type filters use ontology labels. `entity_types`, `exclude_entity_types`,
 `relation_types`, and `exclude_relation_types` narrow search. Entity type
 filters include descendants, and old labels and aliases resolve through the
-tenant's ontology. An unknown label raises `invalid_argument`. Include filters
-keep facts with at least one matching endpoint; exclude filters remove facts
-with either matching endpoint. Labels within a filter are alternatives, and
-filter categories combine with AND. Filters do not call a model.
+tenant's ontology. Include filters keep facts with at least one matching
+endpoint; exclude filters remove facts with either matching endpoint. Labels
+within a filter are alternatives, and filter categories combine with AND.
+Filters do not call a model.
 
 `modalities` accepts `actual`, `planned`, `conditional`, and `desired`. Search
 defaults to `actual`, and a caller must name the other modalities to include
