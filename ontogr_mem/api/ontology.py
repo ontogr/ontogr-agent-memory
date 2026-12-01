@@ -22,5 +22,4 @@ class Ontologies:
     ) -> Ontology:
         """Replace the entire tenant default."""
         value = self._service.validate(entity_types=entity_types, edge_types=edge_types)
-        await self._service.replace_default(self._key.tenant, value)
-        return value
+        return await self._service.replace_default(self._key.tenant, value)

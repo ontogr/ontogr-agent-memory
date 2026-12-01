@@ -74,8 +74,12 @@ class Ontology(BaseModel):
         entity_types: Custom entity types in scope.
         edge_types: Custom edge types in scope.
         inherited: Whether the graph uses an inherited ontology.
+        version: Version of the stored setting that holds this ontology. It
+            changes on every write to the tenant default or a graph override,
+            and 0 means that no ontology is stored.
     """
 
     entity_types: list[EntityType] = Field(default_factory=list)
     edge_types: list[EdgeType] = Field(default_factory=list)
     inherited: bool = False
+    version: int = 0

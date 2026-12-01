@@ -32,6 +32,7 @@ class EpisodeRepository(Repository):
         "source_class",
         "processed",
         "task_uuid",
+        "ontology_version",
         "created_at",
     )
     _MENTION_COLUMNS: ClassVar[tuple[str, ...]] = (
@@ -64,6 +65,7 @@ class EpisodeRepository(Repository):
             "source_class": episode.source_class,
             "processed": int(episode.processed),
             "task_uuid": episode.task_uuid,
+            "ontology_version": episode.ontology_version,
             "created_at": TimestampCodec.encode(episode.created_at),
         }
         self._insert("episodes", self._EPISODE_COLUMNS, values)
@@ -107,6 +109,48 @@ class EpisodeRepository(Repository):
             order=order,
             page_size=page_size,
             cursor=cursor,
+        )
+
+    def list_stale_episodes(
+        self,
+        graph_uuid: str,
+        *,
+        ontology_version: int,
+        page_size: int,
+        cursor: str | None,
+    ) -> Page[EpisodeRecord]:
+        """List a graph's extracted episodes whose version differs from the given one.
+
+        Episodes without an extraction carry no version and are never listed.
+        """
+        terms, values = FilterSqlBuilder(self._dialect).episodes(
+            graph_uuid,
+            None,
+            MergeRepository(self._connection, self._dialect).merge_group,
+        )
+        terms.extend(("ontology_version IS NOT NULL", "ontology_version != ?"))
+        values.append(ontology_version)
+        return self._page(
+            self._episode,
+            "episodes",
+            terms,
+            values,
+            column="created_at",
+            order="desc",
+            page_size=page_size,
+            cursor=cursor,
+        )
+
+    def set_episode_ontology_version(
+        self, graph_uuid: str, uuid: str, ontology_version: int
+    ) -> None:
+        """Record the ontology version an episode's extraction committed under."""
+        self._connection.execute(
+            """
+            UPDATE episodes SET ontology_version = ?
+            WHERE graph_uuid = ? AND uuid = ?
+            """,
+            (ontology_version, graph_uuid, uuid),
         )
 
     def mark_episode_processed(self, graph_uuid: str, uuid: str) -> None:

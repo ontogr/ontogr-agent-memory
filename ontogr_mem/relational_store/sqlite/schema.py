@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS episodes (
     source_class TEXT,
     processed INTEGER NOT NULL,
     task_uuid TEXT,
+    ontology_version INTEGER,
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS episodes_by_graph ON episodes (graph_uuid, created_at, uuid);

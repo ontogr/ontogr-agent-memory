@@ -1,0 +1,9 @@
+{
+  "after_change": [
+    "Northwind renewed under the first default."
+  ],
+  "after_extraction": [
+    "Northwind renewed under the first default."
+  ],
+  "before_change": []
+}
