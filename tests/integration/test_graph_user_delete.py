@@ -72,6 +72,9 @@ class TestGraphUserDelete:
             embedder=StubEmbedder(), llm=FunctionModel(_unused), run_worker=False
         )
         graph = await submitter.graph.create(graph_id="graph-to-delete")
+        await submitter.graph.document.add(
+            graph.uuid, data="Doomed notes.", document_id="doomed-notes"
+        )
         user = await submitter.user.create(user_id="delete-veto-user")
         pending = await submitter.graph.node.add(
             graph.uuid, nodes=[NodeInput(name="Doomed")]

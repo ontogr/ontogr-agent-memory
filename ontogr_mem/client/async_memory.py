@@ -12,6 +12,7 @@ from typing_extensions import Self
 
 from ontogr_mem.api.claims import Claims
 from ontogr_mem.api.context import Context, ContextBuilder
+from ontogr_mem.api.documents import Documents
 from ontogr_mem.api.edges import Edges
 from ontogr_mem.api.episodes import Episodes
 from ontogr_mem.api.graphs import GraphKeyResolver, Graphs
@@ -174,6 +175,13 @@ class AsyncMemory:
                 deletions=deletions,
             ),
             claim=Claims(self._memory_store, tenant, keys=keys, queries=queries),
+            document=Documents(
+                self._memory_store,
+                tenant,
+                keys=keys,
+                llm=self._llm,
+                embedder=self._embedder,
+            ),
             review=reviews,
             instructions=instructions,
             ontology=ontology,
