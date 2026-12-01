@@ -1,5 +1,6 @@
 """Settings and construction helpers for the memory service."""
 
+import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from ontogr_mem.combined_extraction.settings import ExtractionSettings
 from ontogr_mem.data_models.clock import Clock, SystemClock
 from ontogr_mem.errors import ConfigurationError, StoreInUseError
+from ontogr_mem.graphstore.errors import DatabaseUnavailableError
 from ontogr_mem.graphstore.protocol import GraphStore
 from ontogr_mem.inference.embedders import EmbedderFactory
 from ontogr_mem.inference.language_models import LanguageModelFactory
@@ -582,3 +584,25 @@ class ServiceBootstrap:
 
         driver = FalkorDriver.from_url(self._settings.graph_url)
         return FalkorSearchIndex(driver), driver.close
+
+    async def check_graph(self) -> str | None:
+        """Ping the configured graph backend once and close it.
+
+        The ping waits at most three seconds.
+
+        Returns:
+            None when the backend answers. Otherwise the class name of the error
+            that stopped the check. The result never contains the graph URL.
+        """
+        target = parse_graph_url(self._settings.graph_url)
+        try:
+            graph_store, _ = _graph_stores(target)
+            try:
+                health = await asyncio.wait_for(graph_store.health(), timeout=3)
+            finally:
+                await graph_store.close()
+        except Exception as error:
+            return type(error).__name__
+        if health.ok:
+            return None
+        return DatabaseUnavailableError.__name__

@@ -9,8 +9,7 @@ from ontogr_mem.cli import main
 from ontogr_mem.errors import AgentMemoryError, ConfigurationError, MissingExtraError
 from ontogr_mem.llm.failures import ModelNotConfiguredError
 from ontogr_mem.ontology.errors import InvalidChange
-from ontogr_mem.service.errors import InvalidArgumentError
-from ontogr_mem.vectorstore.builtin import EmbedderUnavailableError
+from ontogr_mem.vectorstore.errors import EmbedderUnavailableError
 
 
 class ChatLimits(BaseModel):
@@ -119,6 +118,20 @@ class TestMain:
         assert status == 1
         assert "pass --tenant" in capsys.readouterr().err
 
+    def test_server_run_refuses_store_locations_in_server_env(
+        self, monkeypatch, tmp_path, capsys
+    ):
+        """A server.env key that moves the store locations stops the server command."""
+        monkeypatch.setenv("MEMORY_DATA_DIR", str(tmp_path))
+        (tmp_path / "server.env").write_text(
+            "MEMORY_STATE_URL=sqlite:///elsewhere.sqlite3\n", encoding="utf-8"
+        )
+
+        status = main(["server", "run"])
+
+        assert status == 1
+        assert "server.env cannot set MEMORY_STATE_URL" in capsys.readouterr().err
+
     def test_keyboard_interrupt_returns_130(self, monkeypatch):
         """An interrupted chat session returns the conventional status 130."""
         monkeypatch.setattr(
@@ -168,11 +181,6 @@ class TestMain:
                 InvalidChange("cannot read the ontology file"),
                 ("Invalid ontology: cannot read the ontology file",),
                 id="invalid-ontology",
-            ),
-            pytest.param(
-                InvalidArgumentError("the ontology does not apply: name collides"),
-                ("the ontology does not apply: name collides",),
-                id="stored-ontology-conflict",
             ),
         ],
     )

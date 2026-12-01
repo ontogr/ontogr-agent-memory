@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from dotenv import dotenv_values
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from ontogr_mem.agent import build_default_agent
 from ontogr_mem.cli.chat import default_graph_uuid, run_chat
@@ -19,7 +19,7 @@ from ontogr_mem.cli.data import clear_tenant_command, list_tenants_text
 from ontogr_mem.cli.doctor import run_doctor
 from ontogr_mem.cli.warm import warm_model
 from ontogr_mem.client import AsyncMemory
-from ontogr_mem.data_models.tenant import InvalidTenantError, validate_tenant_id
+from ontogr_mem.data_models.tenant import TENANT_ID_PATTERN
 from ontogr_mem.errors import (
     AgentMemoryError,
     ConfigurationError,
@@ -32,13 +32,10 @@ from ontogr_mem.llm.failures import ModelNotConfiguredError
 from ontogr_mem.mcp_server.settings import McpSettings
 from ontogr_mem.ontology.errors import InvalidChange
 from ontogr_mem.paths import data_directory
-from ontogr_mem.relational_store.config import StateSettings
 from ontogr_mem.requirements import check_requirements
 from ontogr_mem.server.entry import ServerUnavailableError
 from ontogr_mem.server.files import read_server_info, read_server_token
 from ontogr_mem.server.settings import ServerSettings
-from ontogr_mem.service.bootstrap import ServiceSettings
-from ontogr_mem.service.errors import InvalidArgumentError
 from ontogr_mem.settings import MemorySettings
 from ontogr_mem.store_urls import (
     ExplicitTenantError,
@@ -46,26 +43,28 @@ from ontogr_mem.store_urls import (
     parse_state_url,
     require_explicit_tenant,
 )
-from ontogr_mem.vectorstore.builtin import EmbedderUnavailableError
 from ontogr_mem.vectorstore.builtin.settings import EmbeddingSettings
+from ontogr_mem.vectorstore.errors import EmbedderUnavailableError
 
 
 def _tenant_id_argument(value: str) -> str:
-    """Validate a tenant id argument and report the validator's message on failure."""
-    try:
-        return validate_tenant_id(value)
-    except InvalidTenantError as error:
-        raise argparse.ArgumentTypeError(str(error)) from error
+    """Validate a tenant id argument with the rule AsyncMemory enforces."""
+    if not TENANT_ID_PATTERN.fullmatch(value):
+        raise argparse.ArgumentTypeError(
+            f"invalid tenant id {value!r}: "
+            "use 1 to 60 letters, digits, dashes or underscores"
+        )
+    return value
 
 
 async def _chat(tenant: str | None) -> None:
     """Run chat on a local client until its answers and saves have finished."""
+    settings = MemorySettings()
     require_explicit_tenant(
-        ServiceSettings().graph_url,
+        SecretStr(settings.graph_url),
         tenant_given=tenant is not None,
         hint="pass --tenant",
     )
-    settings = MemorySettings()
     check_requirements(
         models=None,
         graph=parse_graph_url(settings.graph_url),
@@ -116,12 +115,11 @@ def _dispatch(args: argparse.Namespace) -> int:  # noqa: PLR0911
     if args.command == "clear":
         return asyncio.run(clear_tenant_command(args.tenant))
     if args.command == "mcp":
-        service = ServiceSettings()
-        state = StateSettings()
+        settings = MemorySettings()
         check_requirements(
             models=None,
-            graph=parse_graph_url(service.graph_url.get_secret_value()),
-            state=parse_state_url(state.url.get_secret_value()),
+            graph=parse_graph_url(settings.graph_url),
+            state=parse_state_url(settings.state_url),
             embedding=EmbeddingSettings(),
             mcp=True,
         ).raise_for_missing(subcommand="mcp")
@@ -151,14 +149,7 @@ def _report_error(error: Exception) -> int:
         message = "Invalid memory settings; check the named MEMORY_* variables."
     elif isinstance(error, InvalidChange):
         message = f"Invalid ontology: {error}"
-    elif isinstance(
-        error,
-        (
-            InvalidArgumentError,
-            ExplicitTenantError,
-            StoreInUseError,
-        ),
-    ):
+    elif isinstance(error, (ExplicitTenantError, StoreInUseError)):
         message = str(error)
     elif isinstance(error, AgentMemoryError):
         message = "Memory failed; check database, embedding and model settings."
@@ -234,7 +225,7 @@ def _apply_server_env() -> None:
     if present:
         name = sorted(present)[0]
         msg = f"server.env cannot set {name}; remove it from server.env"
-        raise InvalidArgumentError(msg)
+        raise ConfigurationError(msg)
     for key, value in values.items():
         if value is not None:
             os.environ.setdefault(key, value)
