@@ -24,6 +24,10 @@ class StubEmbedder:
     model_name = "recording-test"
     dimensions = 2
 
+    async def embed_query(self, text: str) -> list[float]:
+        """Return the embedding of the query text as one passage."""
+        return (await self.embed([text]))[0]
+
     async def embed(self, texts: list[str]) -> list[list[float]]:
         """Return one fixed vector for each input text."""
         return [[0.0, 1.0] for _ in texts]

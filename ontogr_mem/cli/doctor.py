@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from pydantic_ai.exceptions import UserError
 
 from ontogr_mem.errors import ConfigurationError
+from ontogr_mem.inference.embedders import model_cached
 from ontogr_mem.inference.language_models import LanguageModelFactory
 from ontogr_mem.mcp_server.settings import McpSettings
 from ontogr_mem.paths import cache_directory, data_directory, model_cache_directory
@@ -27,8 +28,6 @@ from ontogr_mem.store_urls import (
     parse_graph_url,
     parse_state_url,
 )
-from ontogr_mem.vectorstore.builtin.local import model_cached
-from ontogr_mem.vectorstore.builtin.settings import EmbeddingSettings
 
 
 async def run_doctor() -> int:
@@ -47,12 +46,12 @@ async def run_doctor() -> int:
         )
         return _print_results(results)
     graph, state = _check_urls(results, settings)
-    _check_preflight(results, graph, state)
+    _check_preflight(results, graph, state, settings)
     await _check_state(results, state)
     await _check_graph(results, graph, settings)
     tenants = await _count_tenants(results, settings, state)
     _check_tenant_rules(results, graph, state)
-    _check_embedding(results)
+    _check_embedding(results, settings)
     _check_models(results, settings)
     _check_server_env(results)
     _check_server(results, settings, state)
@@ -98,34 +97,19 @@ def _check_urls(results, settings: MemorySettings):
     return graph, state
 
 
-def _embedding_settings(results):
-    try:
-        return EmbeddingSettings()
-    except ValidationError as error:
-        results.append(
-            (
-                "fail",
-                "embedding settings",
-                f"invalid fields: {_invalid_fields(error)}",
-                None,
-            )
-        )
-        return None
-
-
-def _check_preflight(results, graph, state):
+def _check_preflight(results, graph, state, settings: MemorySettings):
     if graph is None or state is None:
         results.append(("warn", "preflight", "not checked, invalid store URL", None))
         return
-    embedding = _embedding_settings(results)
-    if embedding is None:
+    try:
+        check = check_requirements(
+            models=None, graph=graph, state=state, embedding=settings
+        )
+    except ConfigurationError:
         results.append(
             ("warn", "preflight", "not checked, invalid embedding settings", None)
         )
         return
-    check = check_requirements(
-        models=None, graph=graph, state=state, embedding=embedding
-    )
     if check.missing:
         results.append(
             (
@@ -245,11 +229,8 @@ def _check_tenant_rules(results, graph, state):
         )
 
 
-def _check_embedding(results):
-    settings = _embedding_settings(results)
-    if settings is None:
-        return
-    if settings.provider == "endpoint" or settings.base_url:
+def _check_embedding(results, settings: MemorySettings):
+    if settings.embedding_provider == "endpoint" or settings.embedding_base_url:
         results.append(("pass", "embedder", "endpoint configured", None))
     elif _has_extra("fastembed"):
         try:

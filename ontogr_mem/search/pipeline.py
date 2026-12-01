@@ -65,8 +65,7 @@ class SearchPipeline:
         """Embed the query when an embedder is configured."""
         if self._embedder is None:
             return None
-        vectors = await self._embedder.embed([query])
-        return list(vectors[0]) if vectors else None
+        return list(await self._embedder.embed_query(query))
 
     def _index(self) -> SearchIndex:
         """Return the projection index, or explain why search is unavailable."""

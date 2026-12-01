@@ -19,6 +19,10 @@ class ScriptedEmbedder:
         self.dimensions = dimensions
         self._vector_length = vector_length
 
+    async def embed_query(self, text: str) -> list[float]:
+        """Return the embedding of the query text as one passage."""
+        return (await self.embed([text]))[0]
+
     async def embed(self, texts: list[str]) -> list[list[float]]:
         """Return one vector of the scripted length for each text."""
         return [[0.5] * self._vector_length for _ in texts]

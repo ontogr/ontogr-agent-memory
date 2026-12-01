@@ -5,12 +5,12 @@ from importlib.util import find_spec
 from typing import Literal, Mapping
 
 from ontogr_mem.errors import MissingExtraError
+from ontogr_mem.inference.embedders import choose_provider
 from ontogr_mem.llm.failures import ModelNotConfiguredError
 from ontogr_mem.llm.models import RoleModels
 from ontogr_mem.llm.roles import ModelRole
+from ontogr_mem.settings import MemorySettings
 from ontogr_mem.store_urls import GraphTarget, StateTarget
-from ontogr_mem.vectorstore.builtin.select import choose_provider
-from ontogr_mem.vectorstore.builtin.settings import EmbeddingSettings
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,7 +71,7 @@ def check_requirements(
     models: RoleModels | None,
     graph: GraphTarget,
     state: StateTarget,
-    embedding: EmbeddingSettings | None,
+    embedding: MemorySettings | None,
     mcp: bool = False,
     required_roles: frozenset[ModelRole] = frozenset(),
 ) -> Preflight:

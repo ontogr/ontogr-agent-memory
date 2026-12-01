@@ -1,5 +1,6 @@
 """Embedding endpoint requests against a stub transport."""
 
+import json
 from collections.abc import Callable
 
 import httpx2
@@ -45,3 +46,17 @@ class TestEndpointEmbedder:
         for value in seen[0].headers.values():
             for ambient in AMBIENT_CREDENTIALS.values():
                 assert ambient not in value
+
+    async def test_query_is_sent_as_one_passage_text(
+        self, stub_transport: Callable[[dict], list[httpx2.Request]]
+    ) -> None:
+        """A search query uses the same request and receives its vector back."""
+        seen = stub_transport(EMBEDDING_REPLY)
+        embedder = EndpointEmbedder(
+            model_name="embed-model", dimensions=2, base_url="http://stub.test/v1"
+        )
+
+        vector = await embedder.embed_query("text")
+
+        assert vector == [1.0, 2.0]
+        assert json.loads(seen[0].content)["input"] == ["text"]

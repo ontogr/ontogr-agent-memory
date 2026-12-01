@@ -3,6 +3,8 @@
 from types import SimpleNamespace
 
 from ontogr_mem.cli import doctor, warm
+from ontogr_mem.settings import MemorySettings
+from ontogr_mem.store_urls import parse_graph_url, parse_state_url
 
 
 class TestDoctor:
@@ -28,7 +30,9 @@ class TestDoctor:
                 missing=("falkordb",), required=("falkordb",)
             ),
         )
-        monkeypatch.setattr(doctor, "_check_embedding", lambda _results: None)
+        monkeypatch.setattr(
+            doctor, "_check_embedding", lambda _results, _settings: None
+        )
         monkeypatch.setenv("MEMORY_DATA_DIR", str(tmp_path))
         monkeypatch.setenv(
             "MEMORY_GRAPH_URL", "redis://doctor-user:doctor-secret@127.0.0.1:1"
@@ -50,7 +54,7 @@ class TestDoctor:
         monkeypatch.setattr(doctor, "model_cached", lambda _settings: False)
         results = []
 
-        doctor._check_embedding(results)
+        doctor._check_embedding(results, MemorySettings(_env_file=None))
 
         assert results[0][:3] == ("warn", "embedder", "model not cached")
         assert results[0][3] == "ontogr-mem warm"
@@ -65,9 +69,24 @@ class TestDoctor:
         monkeypatch.setattr(doctor, "model_cached", failed_probe)
         results = []
 
-        doctor._check_embedding(results)
+        doctor._check_embedding(results, MemorySettings(_env_file=None))
 
         assert results == [("warn", "embedder", "cache probe failed (OSError)", None)]
+
+    def test_incomplete_endpoint_setting_skips_preflight_without_aborting(self):
+        """An endpoint with only a model name is reported, and the other checks run."""
+        results = []
+
+        doctor._check_preflight(
+            results,
+            parse_graph_url("redis://127.0.0.1:6379"),
+            parse_state_url("sqlite:///unused.sqlite3"),
+            MemorySettings(_env_file=None, embedding_model="endpoint-model"),
+        )
+
+        assert results == [
+            ("warn", "preflight", "not checked, invalid embedding settings", None)
+        ]
 
 
 class TestWarm:
@@ -78,13 +97,19 @@ class TestWarm:
     ):
         """Endpoint settings avoid opening a local embedder."""
 
-        async def unexpected_open(_settings):
+        def unexpected_open(_settings):
             raise AssertionError("endpoint embeddings do not need a local model")
 
-        monkeypatch.setattr(warm.LocalEmbedder, "open", unexpected_open)
+        monkeypatch.setattr(warm, "select_embedder", unexpected_open)
 
         result = await warm.warm_model(
-            warm.EmbeddingSettings(provider="endpoint", base_url="https://example.test")
+            MemorySettings(
+                _env_file=None,
+                embedding_provider="endpoint",
+                embedding_model="endpoint-model",
+                embedding_base_url="https://example.test",
+                embedding_dimensions=3,
+            )
         )
 
         assert result == 0
