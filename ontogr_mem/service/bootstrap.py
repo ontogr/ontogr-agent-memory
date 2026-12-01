@@ -16,7 +16,7 @@ from ontogr_mem.errors import ConfigurationError, StoreInUseError
 from ontogr_mem.graphstore.protocol import GraphStore
 from ontogr_mem.inference.embedders import EmbedderFactory
 from ontogr_mem.inference.endpoint import LanguageModelFactory
-from ontogr_mem.inference.ports import Embedder
+from ontogr_mem.inference.ports import CrossEncoder, Embedder
 from ontogr_mem.llm import RoleModels, build_models
 from ontogr_mem.memory_store.ports import MemoryStore
 from ontogr_mem.observability import NoOpTracer, Tracer
@@ -40,6 +40,7 @@ from ontogr_mem.relational_store.sqlite.audit import SqliteAuditLog
 from ontogr_mem.resolution.config import ResolverSettings
 from ontogr_mem.resolution.policy import ResolutionPolicy
 from ontogr_mem.retrieval.settings import RetrievalSettings
+from ontogr_mem.search.ports import SearchIndex
 from ontogr_mem.server.lock import ServerLock
 from ontogr_mem.service.access.audit_sink import AuditSink, ChainedAuditSink
 from ontogr_mem.service.access.authz import Authorizer
@@ -474,6 +475,7 @@ class ModelSet:
     embedder: Embedder | None
     llm: Model | None
     small_llm: Model | None
+    cross_encoder: CrossEncoder | None
 
 
 class ServiceBootstrap:
@@ -515,6 +517,7 @@ class ServiceBootstrap:
         embedder: Embedder | None = None,
         llm: Model | None = None,
         small_llm: Model | None = None,
+        cross_encoder: CrossEncoder | None = None,
     ) -> ModelSet:
         """Use caller-supplied models first and build configured defaults."""
         settings = self._settings
@@ -529,10 +532,18 @@ class ServiceBootstrap:
             small_llm = LanguageModelFactory.build(
                 settings, model_name=settings.llm_small_model
             )
+        if cross_encoder is None and settings.reranker_model:
+            try:
+                from ontogr_mem.inference.reranker import FastEmbedCrossEncoder
+
+                cross_encoder = FastEmbedCrossEncoder(settings.reranker_model)
+            except ImportError as error:
+                raise ConfigurationError("Install the fastembed extra.") from error
         return ModelSet(
             embedder=embedder,
             llm=llm,
             small_llm=small_llm or llm,
+            cross_encoder=cross_encoder,
         )
 
     def projection(
@@ -547,3 +558,14 @@ class ServiceBootstrap:
 
         driver = FalkorDriver.from_url(self._settings.graph_url)
         return FalkorProjection(driver, model=embedder.model_name), driver.close
+
+    def search_index(self) -> tuple[SearchIndex, Callable[[], Awaitable[None]]]:
+        """Build the projection search adapter and return its cleanup."""
+        try:
+            from ontogr_mem.graphstore.falkordb.driver import FalkorDriver
+            from ontogr_mem.graphstore.falkordb.search import FalkorSearchIndex
+        except ImportError as error:
+            raise ConfigurationError("Install the falkordb extra.") from error
+
+        driver = FalkorDriver.from_url(self._settings.graph_url)
+        return FalkorSearchIndex(driver), driver.close

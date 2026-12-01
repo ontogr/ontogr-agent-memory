@@ -1,0 +1,20 @@
+{
+  "edge": {
+    "region": [
+      "eu",
+      "west"
+    ],
+    "team": [
+      "alpha"
+    ]
+  },
+  "node": {
+    "region": [
+      "eu",
+      "west"
+    ],
+    "team": [
+      "alpha"
+    ]
+  }
+}

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import builtins
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import ValidationError
 
@@ -18,12 +18,17 @@ from ontogr_mem.models.common import IdentifierValidator, Page
 from ontogr_mem.models.nodes import Node, NodeInput
 from ontogr_mem.models.records import EntityRecord
 from ontogr_mem.models.search import (
+    NeighborEntry,
     SearchFilters,
     SearchFilterValidator,
 )
 from ontogr_mem.models.tasks import Task
 from ontogr_mem.projection.ports import Projection
 from ontogr_mem.search.validation import SearchRequestValidator
+
+
+if TYPE_CHECKING:
+    from ontogr_mem.api.search import Search
 
 
 _MAX_EPISODE_UUIDS = 100
@@ -40,6 +45,7 @@ class Nodes:
         *,
         keys: GraphKeyResolver,
         queries: ListQueryValidator,
+        search: Search | None = None,
         projection: Projection | None = None,
         embedder: Embedder | None = None,
     ) -> None:
@@ -48,6 +54,7 @@ class Nodes:
         self._tenant = tenant
         self._keys = keys
         self._queries = queries
+        self._search = search
         self._projection = projection
         self._embedder = embedder
 
@@ -214,3 +221,25 @@ class Nodes:
             )
 
         return await self._memory_store.read(work)
+
+    async def list_neighbors(
+        self,
+        graph_uuid: str,
+        *,
+        node_uuid: str,
+        direction: Literal["out", "in", "both"] = "both",
+        filters: SearchFilters | None = None,
+        page_size: int = 50,
+        cursor: str | None = None,
+    ) -> Page[NeighborEntry]:
+        """Return one page of neighbors with the edges that connect them."""
+        if self._search is None:
+            raise ConfigurationError("Search is not configured.")
+        return await self._search.list_neighbors(
+            graph_uuid,
+            node_uuid=node_uuid,
+            direction=direction,
+            filters=filters,
+            page_size=page_size,
+            cursor=cursor,
+        )
