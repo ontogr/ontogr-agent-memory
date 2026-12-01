@@ -4,7 +4,6 @@ import asyncio
 from collections.abc import Sequence
 from datetime import datetime
 
-from ontogr_mem.export import TenantExport
 from ontogr_mem.relational_store import (
     OperationRecord,
 )
@@ -39,7 +38,6 @@ from ontogr_mem.service.jobs import ServiceJobs
 from ontogr_mem.service.operation_context import OperationRecorder
 from ontogr_mem.service.principal import Principal
 from ontogr_mem.service.queries import ServiceQueries
-from ontogr_mem.summaries import EntityCard
 from ontogr_mem.temporal.lineage import FactHistory
 from ontogr_mem.temporal.report import Outcome
 
@@ -172,26 +170,6 @@ class MemoryService:
             principal, tenant_id, fact_id, valid_at=valid_at, known_at=known_at
         )
 
-    async def entity(
-        self,
-        principal: Principal,
-        tenant_id: str,
-        *,
-        entity_id: str | None = None,
-        name: str | None = None,
-        include_history: bool = False,
-        max_facts: int = 25,
-    ) -> EntityCard:
-        """Read an entity card and its latest visible fact versions."""
-        return await self._queries.entity(
-            principal,
-            tenant_id,
-            entity_id=entity_id,
-            name=name,
-            include_history=include_history,
-            max_facts=max_facts,
-        )
-
     async def graph(
         self,
         principal: Principal,
@@ -214,10 +192,6 @@ class MemoryService:
             include_history=include_history,
         )
 
-    async def stats(self, principal: Principal, tenant_id: str) -> dict[str, object]:
-        """Return tenant data counts and operation usage without creating a row."""
-        return await self._queries.stats(principal, tenant_id)
-
     async def operations(
         self, principal: Principal, tenant_id: str, *, limit: int = 50
     ) -> list[OperationRecord]:
@@ -229,10 +203,6 @@ class MemoryService:
     ) -> list[AuditRow]:
         """List recent tenant audit rows without creating another row."""
         return await self._queries.audit_log(principal, tenant_id, limit=limit)
-
-    async def export(self, principal: Principal, tenant_id: str) -> TenantExport:
-        """Export one tenant's memory and record its row counts in the audit log."""
-        return await self._queries.export(principal, tenant_id)
 
     async def get_job(
         self, principal: Principal, job_id: str, *, trace_id: str | None = None

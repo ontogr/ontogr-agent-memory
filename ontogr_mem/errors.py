@@ -18,22 +18,6 @@ class StoreInUseError(AgentMemoryError):
     """The local store is already owned by another process."""
 
 
-class AmbiguousNameError(AgentMemoryError):
-    """A name resolves to more than one entity.
-
-    Attributes:
-        code: Stable error code for this condition.
-        ids: Distinct matching entity ids in sorted order.
-    """
-
-    code = "ambiguous_name"
-
-    def __init__(self, ids: Sequence[str]) -> None:
-        """Build the error with the distinct matching entity ids."""
-        self.ids = tuple(sorted(set(ids)))
-        super().__init__(f"name matches multiple entities: {', '.join(self.ids)}")
-
-
 class MissingExtraError(AgentMemoryError):
     """One or more optional extras are not installed.
 

@@ -4,7 +4,6 @@ from datetime import UTC, datetime
 
 import pytest
 
-from ontogr_mem.relational_store.audit import AuditAction
 from ontogr_mem.retrieval.errors import KeywordTimeoutError
 from ontogr_mem.retrieval.models import MENTION_CAP
 from ontogr_mem.service.contracts import (
@@ -15,7 +14,7 @@ from ontogr_mem.service.contracts import (
     MemoryKind,
     SearchMemory,
 )
-from ontogr_mem.service.errors import InvalidArgumentError, ObjectNotFoundError
+from ontogr_mem.service.errors import InvalidArgumentError
 from ontogr_mem.service.principal import Grant
 from tests.support.graph_backend import GraphBackend
 from tests.support.jobs import wait_for_job
@@ -87,10 +86,10 @@ class TestMemoryServiceExtended:
         )
         assert reflection["status"] == "skipped"
 
-    async def test_history_entity_graph_stats_and_operations_are_readable(
+    async def test_history_graph_and_operations_are_readable(
         self, graph_backend: GraphBackend
     ):
-        """Tenant reads return domain data, while stats and lists add no rows."""
+        """Tenant reads return domain data, and list reads add no rows."""
         harness = await memory_service_harness(
             graph_backend,
         )
@@ -118,66 +117,21 @@ class TestMemoryServiceExtended:
         before = await harness.operations.list_operations(tenant="t1", limit=100)
 
         history = await harness.service.history(principal, "t1", fact_id)
-        card = await harness.service.entity(principal, "t1", name="Ana")
         graph = await harness.service.graph(
             principal, "t1", seeds=(entity_view.entity.entity_id,), depth=1
         )
-        stats = await harness.service.stats(principal, "t1")
         operations = await harness.service.operations(principal, "t1", limit=1)
         audit_rows = await harness.service.audit_log(principal, "t1", limit=1)
         after = await harness.operations.list_operations(tenant="t1", limit=100)
 
         assert history.fact_id == fact_id and len(history.versions) == 1
-        assert card.name == "Ana" and card.facts[0].fact_id == fact_id
         assert {node.entity_id for node in graph.nodes} == {
             entity_view.entity.entity_id,
             entity_view.facts[0].object.entity_id,
         }
-        assert stats["fact_versions"] == 1
-        usage = stats["usage"]
-        if not isinstance(usage, dict) or not isinstance(usage.get("operations"), int):
-            raise AssertionError("stats usage must be a mapping")
-        assert usage["operations"] >= 1
         assert len(operations) == 1
         assert audit_rows == []
-        assert len(after) == len(before) + 3
-
-    async def test_export_is_audited_and_requires_export_grant(
-        self, graph_backend: GraphBackend
-    ):
-        """Export writes a scalar-detail audit event and checks its grant."""
-        harness = await memory_service_harness(
-            graph_backend,
-        )
-        writer = harness.principal.model_copy(
-            update={
-                "grants": {"t1": frozenset({Grant.READ, Grant.WRITE, Grant.EXPORT})}
-            }
-        )
-        admin = harness.principal.model_copy(
-            update={"grants": {"t1": frozenset({Grant.ADMIN})}}
-        )
-
-        with pytest.raises(ObjectNotFoundError):
-            await harness.service.export(harness.principal, "t1")
-        exported = await harness.service.export(writer, "t1")
-        audit_rows = await harness.service.audit_log(admin, "t1", limit=10)
-
-        assert exported.jsonl.endswith("\n")
-        assert exported.counts["meta"] == 1
-        assert len(audit_rows) == 1
-        row = audit_rows[0]
-        assert row.entry.action is AuditAction.EXPORT
-        assert row.entry.detail == {
-            "count_meta": 1,
-            "count_entity": 0,
-            "count_fact": 0,
-            "count_episode": 0,
-        }
-        assert all(
-            value is None or isinstance(value, (str, int, bool))
-            for value in row.entry.detail.values()
-        )
+        assert len(after) == len(before) + 2
 
     @pytest.mark.parametrize(
         "overrides",
