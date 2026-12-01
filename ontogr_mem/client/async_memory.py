@@ -12,6 +12,7 @@ from typing_extensions import Self
 
 from ontogr_mem.api.claims import Claims
 from ontogr_mem.api.context import Context, ContextBuilder
+from ontogr_mem.api.data import Data
 from ontogr_mem.api.documents import Documents
 from ontogr_mem.api.edges import Edges
 from ontogr_mem.api.episodes import Episodes
@@ -30,6 +31,8 @@ from ontogr_mem.context.instructions import InstructionsService
 from ontogr_mem.data_models.tenant import TENANT_ID_PATTERN
 from ontogr_mem.errors import ConfigurationError, InvalidIdentifierError
 from ontogr_mem.governance.calibration import CalibrationService
+from ontogr_mem.governance.export import TenantExporter
+from ontogr_mem.governance.tenant_clear import TenantClearService
 from ontogr_mem.inference.ports import CrossEncoder, Embedder
 from ontogr_mem.ingestion.delete_writes import (
     DeletionWriteService,
@@ -60,6 +63,7 @@ class AsyncMemory:
         ontology: Read and write the tenant's default ontology.
         policy: Read and change authority policies.
         privacy: Plan and execute erasure operations.
+        data: Read statistics and export or clear the tenant's data.
     """
 
     def __init__(
@@ -210,6 +214,12 @@ class AsyncMemory:
             calibration=CalibrationService(
                 self._memory_store, policies, tenant, keys=keys
             ),
+        )
+        self.data = Data(
+            tenant,
+            self._memory_store,
+            clear=TenantClearService(self._memory_store, tenant),
+            exporter=TenantExporter(self._memory_store, tenant),
         )
         self.privacy = Privacy(
             tenant,

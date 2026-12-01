@@ -12,6 +12,7 @@ from ontogr_mem.service.errors import (
 from ontogr_mem.service.ontologies import apply_ontology
 from ontogr_mem.service.principal import ALL_TENANTS, Grant, Principal
 from ontogr_mem.service.runtime import TenantRuntime
+from ontogr_mem.settings import MemorySettings
 from ontogr_mem.tenant_stores import TenantStores
 
 
@@ -113,3 +114,28 @@ class TenantRuntimeCache:
         return sorted(
             tenant for tenant in candidates if principal.holds(tenant, Grant.READ)
         )
+
+
+class TenantDirectory:
+    """List the tenants that hold records in the configured memory store.
+
+    This crosses tenants, so it is a service-level operation and is not exposed
+    on a tenant-scoped client.
+    """
+
+    def __init__(self, settings: MemorySettings) -> None:
+        """Bind the directory to the settings that locate the memory store."""
+        self._settings = settings
+
+    async def list(self) -> list[str]:
+        """Return the sorted tenants that own a graph, a user or a task."""
+        # The bootstrap module imports this one, so it is imported here.
+        from ontogr_mem.service.bootstrap import (  # noqa: PLC0415
+            ServiceBootstrap,
+        )
+
+        memory_store = ServiceBootstrap(self._settings).memory_store()
+        try:
+            return await memory_store.read(lambda transaction: transaction.tenant_ids())
+        finally:
+            await memory_store.close()

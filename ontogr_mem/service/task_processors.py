@@ -4,6 +4,7 @@ from pydantic_ai.models import Model
 
 from ontogr_mem.context.instructions import InstructionsService
 from ontogr_mem.governance.policy_task import PolicySetProcessor, PolicySetWrite
+from ontogr_mem.governance.tenant_clear import TenantClearProcessor
 from ontogr_mem.inference.embedders import EmbeddingCache
 from ontogr_mem.inference.ports import Embedder
 from ontogr_mem.ingestion.delete_writes import (
@@ -106,6 +107,7 @@ class TaskProcessorFactory:
             PartitionDeleteProcessor(memory_store, self._projection, write)
             for write in (GraphDeleteWrite(), UserDeleteWrite())
         )
+        processors.append(TenantClearProcessor(memory_store, self._projection))
         resolver = EpisodeResolver(memory_store, embeddings, small_llm, instructions)
         processors.append(
             SourcedFactIngestionProcessor(

@@ -18,6 +18,7 @@ from ontogr_mem.relational_store.sql.projection import OutboxRepository
 from ontogr_mem.relational_store.sql.reviews import ReviewRepository
 from ontogr_mem.relational_store.sql.tasks import TaskRepository
 from ontogr_mem.relational_store.sql.templates import TemplateRepository
+from ontogr_mem.relational_store.sql.tenant_data import TenantDataRepository
 from ontogr_mem.relational_store.sql.users import UserRepository
 
 
@@ -41,5 +42,6 @@ class SqlTransaction(
     ErasureRepository,
     DeletionRepository,
     OriginRepository,
+    TenantDataRepository,
 ):
     """Expose all SQL repositories through one transaction port."""
