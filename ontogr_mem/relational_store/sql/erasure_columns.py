@@ -98,6 +98,10 @@ ERASURE_TABLES = {
     "idempotency_keys": ErasureTable(
         "tenant", ("key", "method"), ("task_uuid",), "tenant"
     ),
+    "feedback": ErasureTable(
+        "graph_uuid", ("note",), ("uuid", "target_uuid"), "graph_uuid"
+    ),
+    "archive": ErasureTable("graph_uuid", ("reason",), ("target_uuid",), "graph_uuid"),
     # Documents and audit need their own rewrite protocols.
     "documents": ErasureTable(
         "graph_uuid",

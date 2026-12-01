@@ -27,6 +27,7 @@ class FactStore(Protocol):
         filters: SearchFilters | None = None,
         page_size: int = 50,
         cursor: str | None = None,
+        include_archived: bool = False,
     ) -> Page[FactRecord]:
         """Return a page of facts believed valid at the specified time."""
 

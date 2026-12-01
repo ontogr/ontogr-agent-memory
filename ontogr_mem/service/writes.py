@@ -701,24 +701,6 @@ async def invalidate_memory(
     }
 
 
-async def run_consolidation(tenant: TenantRuntime) -> dict[str, Any]:
-    """Run the tenant's consolidation stages and return their public summary."""
-    result = await (await tenant.consolidation()).run()
-    return {
-        "status": result.status.value,
-        "stages": [
-            {
-                "stage": stage.stage,
-                "status": stage.status.value,
-                "notes": stage.notes,
-                "errors": stage.errors,
-            }
-            for stage in result.stages
-        ],
-        "rerun_pending": result.rerun_pending,
-    }
-
-
 def _fact_for_update(
     episode: Episode,
     statement: str,

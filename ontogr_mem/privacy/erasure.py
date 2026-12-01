@@ -276,6 +276,9 @@ class ErasureService:
         transaction.clear_claim_origins(graph_uuid, discovery.rewritten_claims)
         transaction.delete_claims(graph_uuid, deleted["claims"])
         transaction.delete_facts(graph_uuid, deleted["facts"])
+        transaction.delete_consolidation_targets(
+            graph_uuid, [*deleted["facts"], *deleted["entities"]]
+        )
         for table in ("mentions", "merges", "judgments", "reviews"):
             transaction.delete_erasure_rows(table, graph_uuid, deleted[table])
         for episode_uuid in deleted["episodes"]:

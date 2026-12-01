@@ -3,6 +3,8 @@
 from pydantic_ai.models import Model
 
 from ontogr_mem.context.instructions import InstructionsService
+from ontogr_mem.governance.consolidation import ConsolidationProcessor
+from ontogr_mem.governance.consolidation_settings import ConsolidationSettings
 from ontogr_mem.governance.policy_task import PolicySetProcessor, PolicySetWrite
 from ontogr_mem.governance.tenant_clear import TenantClearProcessor
 from ontogr_mem.inference.embedders import EmbeddingCache
@@ -30,6 +32,7 @@ from ontogr_mem.ingestion.pipeline import (
     EpisodeResolver,
     SourcedFactIngestionProcessor,
 )
+from ontogr_mem.ingestion.restore_writes import EdgeRestoreWrite
 from ontogr_mem.ingestion.sourced_facts import SourcedFactAnalyzer
 from ontogr_mem.ingestion.summaries import EntitySummarizer, SummaryRebuilder
 from ontogr_mem.ingestion.user_summary import UserSummarizer, UserSummaryService
@@ -89,6 +92,7 @@ class TaskProcessorFactory:
                 NodeDeleteWrite(),
                 EdgeDeleteWrite(),
                 EdgeInvalidateWrite(),
+                EdgeRestoreWrite(),
                 MergeWrite(merge, operation="merge"),
                 MergeWrite(merge, operation="unmerge"),
             )
@@ -108,6 +112,11 @@ class TaskProcessorFactory:
             for write in (GraphDeleteWrite(), UserDeleteWrite())
         )
         processors.append(TenantClearProcessor(memory_store, self._projection))
+        processors.append(
+            ConsolidationProcessor(
+                memory_store, self._projection, ConsolidationSettings()
+            )
+        )
         resolver = EpisodeResolver(memory_store, embeddings, small_llm, instructions)
         processors.append(
             SourcedFactIngestionProcessor(

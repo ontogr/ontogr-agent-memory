@@ -31,6 +31,7 @@ class OutboxBatch:
         self._transaction = transaction
         self._graph_uuid = graph_uuid
         self._ops: list[ProjectionOp] = []
+        self._archived: frozenset[str] | None = None
 
     def entity(self, record: EntityRecord) -> None:
         """Add the upsert of an entity."""
@@ -93,7 +94,12 @@ class OutboxBatch:
         )
 
     def fact(self, record: FactRecord) -> None:
-        """Add the upsert of a fact with the metadata of its supporting episodes."""
+        """Add the upsert of a fact unless the fact is archived.
+
+        An archived fact stays out of the projection while later writes rederive it.
+        """
+        if record.uuid in self._archived_facts():
+            return
         self._ops.append(
             UpsertFact(
                 uuid=record.uuid,
@@ -122,6 +128,12 @@ class OutboxBatch:
     ) -> None:
         """Add the removal of a projected record."""
         self._ops.append(Delete(kind, uuid))
+
+    def _archived_facts(self) -> frozenset[str]:
+        """Return the archived facts of the graph, read once per batch."""
+        if self._archived is None:
+            self._archived = self._transaction.archived_fact_uuids(self._graph_uuid)
+        return self._archived
 
     def append(self, task_uuid: str) -> None:
         """Write the collected operations to the outbox as one row group."""

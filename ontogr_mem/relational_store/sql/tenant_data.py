@@ -28,6 +28,7 @@ class TenantDataRepository(Repository):
         "settings": ("tenant", "graph_uuid", "kind"),
         "policies": ("tenant", "graph_uuid", "version"),
         "fact_history": ("fact_uuid", "known_from"),
+        "archive": ("graph_uuid", "target_uuid"),
     }
 
     def tenant_ids(self) -> list[str]:

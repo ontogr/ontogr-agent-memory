@@ -1,4 +1,4 @@
-"""Public feedback, consolidation, and tenant-read service behavior."""
+"""Tenant-read service behavior: history, graph reads, search limits and errors."""
 
 from datetime import UTC, datetime
 
@@ -6,14 +6,7 @@ import pytest
 
 from ontogr_mem.retrieval.errors import KeywordTimeoutError
 from ontogr_mem.retrieval.models import MENTION_CAP
-from ontogr_mem.service.contracts import (
-    AddMemory,
-    ConsolidateMemory,
-    GetEntity,
-    MemoryFeedback,
-    MemoryKind,
-    SearchMemory,
-)
+from ontogr_mem.service.contracts import AddMemory, GetEntity, MemoryKind, SearchMemory
 from ontogr_mem.service.errors import InvalidArgumentError
 from ontogr_mem.service.principal import Grant
 from tests.support.graph_backend import GraphBackend
@@ -23,68 +16,6 @@ from tests.support.memory_service import memory_service_harness
 
 class TestMemoryServiceExtended:
     """Exercise the additional public service verbs on isolated tenants."""
-
-    async def test_feedback_records_entity_and_fact_scores(
-        self, graph_backend: GraphBackend
-    ):
-        """Feedback scores map from -1..1 to persisted 0..1 ratings."""
-        harness = await memory_service_harness(
-            graph_backend,
-        )
-        receipt = await harness.service.add_memory(
-            harness.principal,
-            AddMemory(
-                tenant="t1",
-                kind=MemoryKind.FACT,
-                subject="Ana",
-                relation="works_at",
-                object="Acme",
-                wait_seconds=5,
-            ),
-        )
-        job = await wait_for_job(harness.service, harness.principal, receipt.job_id)
-        assert job.result is not None
-        fact_id = job.result["fact_ids"][0]
-        entity = await harness.service.get_entity(
-            harness.principal, GetEntity(tenant="t1", name="Ana")
-        )
-        writer = harness.principal.model_copy(
-            update={"grants": {"t1": frozenset({Grant.READ, Grant.WRITE})}}
-        )
-
-        entity_result = await harness.service.memory_feedback(
-            writer,
-            MemoryFeedback(tenant="t1", entity_id=entity.entity.entity_id, score=1.0),
-        )
-        fact_result = await harness.service.memory_feedback(
-            writer,
-            MemoryFeedback(tenant="t1", fact_id=fact_id, score=-1.0),
-        )
-
-        assert entity_result == {"recorded": 1, "rating": 1.0, "tenant_id": "t1"}
-        assert fact_result == {"recorded": 2, "rating": 0.0, "tenant_id": "t1"}
-
-    async def test_consolidate_memory_runs_as_a_write_job(
-        self, graph_backend: GraphBackend
-    ):
-        """Consolidation returns its stage report through the job result."""
-        harness = await memory_service_harness(
-            graph_backend,
-        )
-
-        receipt = await harness.service.consolidate_memory(
-            harness.principal, ConsolidateMemory(tenant="t1", wait_seconds=5)
-        )
-        job = await wait_for_job(harness.service, harness.principal, receipt.job_id)
-
-        assert job.status.value == "done"
-        assert job.result is not None
-        assert isinstance(job.result["stages"], list)
-        assert job.result["status"]
-        reflection = next(
-            stage for stage in job.result["stages"] if stage["stage"] == "reflection"
-        )
-        assert reflection["status"] == "skipped"
 
     async def test_history_graph_and_operations_are_readable(
         self, graph_backend: GraphBackend

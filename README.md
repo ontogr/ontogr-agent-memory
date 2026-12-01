@@ -272,9 +272,9 @@ Every component talks to storage through its own async port. A port has domain v
 
 | Store | Holds | Backends |
 | --- | --- | --- |
-| Graph store | Episodes with their sources and actors, entities, aliases, mentions, observations, fact versions, the temporal ledger, the ontology, and consolidation records. | FalkorDB (default) or Neo4j |
+| Graph store | Episodes with their sources and actors, entities, aliases, mentions, observations, fact versions, the temporal ledger, and the ontology. | FalkorDB (default) or Neo4j |
 | Vector store | Embeddings of entity names, fact statements, and episode text, each with a hash of the embedded text. | Graph-native |
-| Relation store | Jobs with their request payloads, operation rows, audit rows, and the erase journal. | SQLite (default) or Postgres |
+| Relation store | Jobs with their request payloads, operation rows, audit rows, the erase journal, and consolidation feedback, importance scores and archive records. | SQLite (default) or Postgres |
 
 A deployment that shares state between processes can use FalkorDB for the graph and Postgres for the relation store. The relation store has no in-memory backend.
 
@@ -355,29 +355,7 @@ A lane reports one of four statuses:
 
 *A background run keeps one tenant's memory tidy over time.*
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ontogr/ontogr-agent-memory/main/img/consolidation.svg" alt="One consolidation run takes a per-tenant lease and runs eight stages in order. A failure in the first stage stops the run. A watermark is stored for a stage only when it finishes without failure, and a run can request another pass while it holds the lease." width="860">
-</p>
-
-Writes arrive one episode at a time, so duplicate entities, stale summaries, and low-value items build up between runs. Consolidation handles that work in one ordered pass that runs as its own job, apart from the write path.
-
-Consolidation runs eight stages in order for one tenant:
-
-| Stage | What it does |
-| --- | --- |
-| 1. Ingest cleanup | Finishes temporal writes that a crash left pending. This stage is fatal on failure. |
-| 2. Deduplication | Finds duplicate entities and runs the resolution pipeline. |
-| 3. Feedback weights | Applies new feedback to streaming weights and drops neutral ones. |
-| 4. Descriptions | Regenerates summaries for entities marked stale. |
-| 5. Reflection | Distills session entries into lesson proposals for review. |
-| 6. Scoring | Recomputes entity and current-fact importance from recency, frequency, and salience. |
-| 7. Prune and archive | Archives low-score items and optionally deletes them after retention. |
-| 8. Report | Collects near misses, stale summaries, disputed facts, and pending proposals. |
-
-- **One run at a time:** A per-tenant lease allows one run at a time. The lease expires after its time to live, so a crashed worker cannot block the tenant forever. A run can request another pass while it holds the lease.
-- **Watermarks are honest:** A watermark is stored only when a stage finishes without failure.
-- **Feedback decays:** Weights start at 0.5, which is neutral. Each rating moves the weight part of the way toward the rating, and the weight drifts back toward neutral while the item gets no feedback.
-- **Archiving is reversible:** An archived item is hidden from normal reads but is not deleted. Retention deletion is off by default.
+Consolidation is a background task over one graph. It scores each node and current fact from stored feedback, recency, frequency and salience. It archives cold facts, which then leave default reads. A dry run computes the same result and writes nothing. `graph.edge.restore` returns an archived fact to default reads.
 
 ### Access control
 
@@ -758,7 +736,7 @@ source
   -> episode
   -> extracted entities -> canonical entities -> mentions and aliases
   -> observations -> fact versions -> retrieval -> context block
-  -> consolidation -> summaries, scores, archives
+  -> consolidation -> scores, archives
 ```
 
 First, ingestion stores a source item as an episode. Second, entity extraction finds names, and entity resolution links them to canonical entities. Third, fact extraction finds grounded claims and their valid times, and temporal reconciliation turns the observations into fact versions. Fourth, retrieval searches facts, episodes, and entities and builds a context block. Finally, consolidation runs in the background.
@@ -815,8 +793,6 @@ A read does not create a job. A search that finds nothing reports an `indexing` 
 | `add_memory` | write | Queues a fact, text, or message write. |
 | `update_memory` | write | Closes one current fact and asserts its replacement. |
 | `invalidate` | forget | Closes one current fact and keeps its history. |
-| `consolidate_memory` | write | Queues a consolidation run. |
-| `memory_feedback` | write | Records a rating on an entity or a fact. |
 | `write_facts` | write | `Memory` client method. Queues source text with facts the caller extracted. It needs no model. |
 
 ### Read verbs
@@ -913,7 +889,7 @@ The model pool serves these consumers:
 - `FACT_EXTRACTION` handles fact extraction.
 - `RESOLUTION` handles entity-resolution verification.
 - `JUDGE` checks candidate facts for contradictions during text and message writes. Each new actual state fact with candidates gets one call. Host writes do not call the judge.
-- `CONSOLIDATION` handles entity descriptions and reflection.
+- `CONSOLIDATION` has no consumer in this version.
 
 The `ANSWER` role supplies the model of the default chat agent and of agents that read it from the client. No service pipeline uses it. The model layer has no gate, response cache, model-price table, or input-token cap. Graph stores and the embedding gateway retain their own resilience behavior.
 
@@ -1024,7 +1000,7 @@ Settings classes use `pydantic-settings`. They read the `.env` file in the curre
 | `MEMORY_RESOLUTION_` | Entity resolution thresholds and verification budgets. |
 | `MEMORY_TEMPORAL_` | Temporal retries, batch size, and episode pending time. |
 | `MEMORY_CLOSURE_` | Closure judge settings: `ENABLED`, `MAX_CANDIDATES` and `PROMPT_VERSION`. |
-| `MEMORY_CONSOLIDATION_` | Consolidation leases, feedback, scoring, and retention. |
+| `MEMORY_CONSOLIDATION_` | Consolidation feedback weights, importance scores, and archiving. |
 | `MEMORY_ENTITY_EXTRACTION_` | Entity extractor concurrency, context, and thresholds. |
 | `MEMORY_FACT_EXTRACTION_` | Fact extractor concurrency, context, and version. |
 | `MEMORY_EXTRACTION_MODE` | Selects `two_pass` (the default) or `combined` entity and fact extraction. `two_pass` runs separate entity and fact passes. `combined` requests both in one pass. Invalid model replies can trigger retries. |

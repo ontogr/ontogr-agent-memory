@@ -277,32 +277,6 @@ class InvalidateMemory(WriteRequest):
     idempotency_key: str | None = Field(default=None, max_length=128)
 
 
-class ConsolidateMemory(WriteRequest):
-    """Run the consolidation stages for a tenant as a background job."""
-
-
-class MemoryFeedback(ScopedRequest):
-    """A score on one entity or on a fact's two entities."""
-
-    entity_id: str | None = None
-    fact_id: str | None = None
-    score: float = Field(ge=-1.0, le=1.0)
-    note: str = ""
-
-    @model_validator(mode="after")
-    def _one_target(self) -> MemoryFeedback:
-        """Check that exactly one target is named.
-
-        Returns:
-            The same request.
-
-        Raises:
-            ValueError: If the target count is not one.
-        """
-        _exactly_one(entity_id=self.entity_id, fact_id=self.fact_id)
-        return self
-
-
 class SearchMemory(ContractModel):
     """Recall facts, entities and a ready-to-prompt context.
 
@@ -511,8 +485,8 @@ class WriteReceipt(ContractModel):
     result: dict[str, Any] | None = Field(
         default=None,
         description=(
-            "Payload of the write that ran; add_memory, update_memory and "
-            "consolidate_memory fill their own keys."
+            "Payload of the write that ran; add_memory and update_memory fill "
+            "their own keys."
         ),
     )
     error: ErrorInfo | None = None

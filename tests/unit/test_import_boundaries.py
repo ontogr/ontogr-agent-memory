@@ -87,7 +87,6 @@ class TestImportBoundaries:
 
             modules = {GRAPHSTORE_KERNEL_MODULES!r}
             components = {{
-                "consolidation",
                 "entity_extraction",
                 "fact_extraction",
                 "ingestion",

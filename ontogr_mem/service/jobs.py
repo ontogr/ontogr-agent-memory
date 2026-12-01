@@ -17,7 +17,6 @@ from ontogr_mem.relational_store.jobs.runner import JobRunner
 from ontogr_mem.request_context import RequestContext
 from ontogr_mem.service.contracts import (
     AddMemory,
-    ConsolidateMemory,
     ErrorInfo,
     InvalidateMemory,
     JobView,
@@ -38,15 +37,7 @@ from ontogr_mem.service.principal import Grant, Principal
 from ontogr_mem.service.runtime import TenantRuntime
 from ontogr_mem.service.writes import add_memory as write_memory
 from ontogr_mem.service.writes import invalidate_memory as write_invalidation
-from ontogr_mem.service.writes import run_consolidation
 from ontogr_mem.service.writes import update_memory as write_update
-
-
-async def _consolidate(
-    runtime: TenantRuntime, job: Job, payload: dict[str, Any]
-) -> dict[str, Any]:
-    """Run consolidation through the shared job execution boundary."""
-    return await run_consolidation(runtime)
 
 
 def _job_view(job: Job) -> JobView:
@@ -116,7 +107,6 @@ class ServiceJobs:
                 "add_memory": self._run_add_memory,
                 "update_memory": self._run_update_memory,
                 "invalidate_memory": self._run_invalidate_memory,
-                "consolidate_memory": self._run_consolidate_memory,
             },
             deps.clock,
             max_attempts=deps.max_attempts,
@@ -250,43 +240,6 @@ class ServiceJobs:
             await self._deps.tenants.get(tenant_id, create=True)
             return await self.submit(
                 "invalidate_memory", principal, request, tenant_id, context
-            )
-
-    async def consolidate_memory(
-        self, principal: Principal, request: ConsolidateMemory
-    ) -> WriteReceipt:
-        """Authorize and queue a consolidation run for one tenant."""
-        self._deps.limiter.check(principal.id, "write")
-        tenant_id = request.tenant or principal.default_tenant
-        tenant_id = await self._deps.tenants.require(
-            principal, tenant_id, Grant.WRITE, "memory.consolidate"
-        )
-        async with self._recorder.track(
-            OperationKind.WRITE, principal.id, tenant_id
-        ) as context:
-            await self._deps.tenants.get(tenant_id, create=True)
-            async with self._write_lock:
-                job = await self._runner.submit(
-                    tenant_id,
-                    "consolidate_memory",
-                    {"principal_id": principal.id},
-                    wait_s=0.0,
-                    trace_id=context.trace_id,
-                )
-            self._job_contexts[job.job_id] = JobContext(
-                context.operation_id,
-                context.trace_id,
-                None,
-            )
-            job = await self._wait_for_job(job, request.wait_seconds)
-            return WriteReceipt(
-                job_id=job.job_id,
-                status=job.status,
-                tenant=tenant_id,
-                idempotent_replay=job.replayed,
-                trace_id=context.trace_id,
-                result=job.result,
-                error=_error_info(job.error),
             )
 
     async def get_job(
@@ -432,7 +385,3 @@ class ServiceJobs:
     async def _run_invalidate_memory(self, job: Job) -> dict[str, Any]:
         """Run the queued invalidate_memory operation."""
         return await self._run_job(job, write_invalidation)
-
-    async def _run_consolidate_memory(self, job: Job) -> dict[str, Any]:
-        """Run the queued consolidate_memory operation."""
-        return await self._run_job(job, _consolidate)

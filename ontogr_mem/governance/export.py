@@ -27,9 +27,13 @@ EXPORTED_TABLES: tuple[str, ...] = (
     "reviews",
     "policies",
     "context_templates",
+    "feedback",
+    "archive",
 )
 
 NOT_EXPORTED_TABLES: tuple[tuple[str, str], ...] = (
+    ("access_events", "Access timestamps used only to score importance."),
+    ("importance", "Scores recomputed by each consolidation run."),
     ("embeddings", "Vector cache shared by every tenant and keyed by text hash."),
     ("origins", "Copy-detection index of text shingles, rebuilt from episode text."),
     ("outbox", "Pending projection operations derived from the stored rows."),

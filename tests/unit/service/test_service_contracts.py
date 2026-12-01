@@ -9,7 +9,6 @@ from ontogr_mem.service import contracts
 from ontogr_mem.service.contracts import (
     MAX_CONTENT_BYTES,
     AddMemory,
-    ConsolidateMemory,
     ContractModel,
     EntityOut,
     EntityPage,
@@ -31,7 +30,6 @@ from ontogr_mem.service.contracts import (
     ListEpisodes,
     ListStaleEpisodes,
     MemoryContext,
-    MemoryFeedback,
     MemoryKind,
     OntologyView,
     PatternOut,
@@ -163,8 +161,6 @@ EXAMPLES = (
         idempotency_key="key-2",
     ),
     InvalidateMemory(tenant="t1", fact_id="f1", reason="stale", wait_seconds=1.0),
-    ConsolidateMemory(tenant="t1", wait_seconds=2.0),
-    MemoryFeedback(tenant="t1", entity_id="e1", score=0.5, note="useful"),
     SearchMemory(
         tenant="t1",
         query="where does Alice live",
@@ -208,7 +204,7 @@ EXAMPLES = (
     JobView(
         job_id="j1",
         tenant="t1",
-        op="consolidate_memory",
+        op="add_memory",
         status=JobState.DONE,
         attempts=2,
         result={"stage": "dedup"},
@@ -387,24 +383,7 @@ class TestAddMemory:
 
 
 class TestExactlyOneTarget:
-    """Three requests must name exactly one of their two possible targets."""
-
-    @pytest.mark.parametrize(
-        ("kwargs", "ok"),
-        [
-            ({}, False),
-            ({"entity_id": "e1", "fact_id": "f1"}, False),
-            ({"entity_id": "e1"}, True),
-            ({"fact_id": "f1"}, True),
-        ],
-    )
-    def test_feedback_names_exactly_one_target(self, kwargs, ok):
-        """A score lands on one entity or one fact, never both or neither."""
-        if ok:
-            assert MemoryFeedback(score=0.0, **kwargs).score == 0.0
-        else:
-            with pytest.raises(ValidationError):
-                MemoryFeedback(score=0.0, **kwargs)
+    """A lookup must name exactly one of its two possible targets."""
 
     @pytest.mark.parametrize(
         ("kwargs", "ok"),

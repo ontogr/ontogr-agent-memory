@@ -47,7 +47,17 @@ class ProjectionSnapshotRepository:
         entities = self._snapshot_rows("entities", graph_uuid, "created_at")
         episodes = self._snapshot_rows("episodes", graph_uuid, "created_at")
         claims = self._snapshot_rows("claims", graph_uuid, "recorded_at")
-        facts = self._snapshot_rows("facts", graph_uuid, "created_at")
+        archived = {
+            row["target_uuid"]
+            for row in self._connection.execute(
+                "SELECT target_uuid FROM archive WHERE graph_uuid=?", (graph_uuid,)
+            ).fetchall()
+        }
+        facts = [
+            row
+            for row in self._snapshot_rows("facts", graph_uuid, "created_at")
+            if row["uuid"] not in archived
+        ]
         mentions = self._snapshot_rows("mentions", graph_uuid, "created_at")
         episode_mentions: dict[str, list[MentionReference]] = {}
         for mention in mentions:

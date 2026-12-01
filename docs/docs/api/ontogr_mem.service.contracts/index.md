@@ -11,7 +11,6 @@ The request and result models every verb shares.
 **Classes:**
 
 - [**AddMemory**](AddMemory.md) – Store a fact or extract facts from text.
-- [**ConsolidateMemory**](ConsolidateMemory.md) – Run the consolidation stages for a tenant as a background job.
 - [**ContractModel**](ContractModel.md) – Base for every contract model: unknown fields are errors.
 - [**EntityOut**](EntityOut.md) – A canonical entity.
 - [**EntityPage**](EntityPage.md) – One page of active entities.
@@ -31,7 +30,6 @@ The request and result models every verb shares.
 - [**ListEpisodes**](ListEpisodes.md) – Page through stored episodes, newest first.
 - [**ListStaleEpisodes**](ListStaleEpisodes.md) – Page through episodes extracted under an older ontology version.
 - [**MemoryContext**](MemoryContext.md) – Search output. `state` separates "nothing stored" from "not ready".
-- [**MemoryFeedback**](MemoryFeedback.md) – A score on one entity or on a fact's two entities.
 - [**MemoryKind**](MemoryKind.md) – What add_memory was given.
 - [**OntologyView**](OntologyView.md) – Ontology vocabulary exposed to callers.
 - [**PatternOut**](PatternOut.md) – A permitted source and target entity type pair.

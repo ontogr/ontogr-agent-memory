@@ -242,6 +242,7 @@ class DeletionCommitter:
         for uuid in uuids:
             self._transaction.delete_entity(self._key.graph_uuid, uuid)
             self._batch.delete("entity", uuid)
+        self._transaction.delete_consolidation_targets(self._key.graph_uuid, uuids)
 
     def facts(self, facts: Iterable[FactRecord]) -> None:
         """Delete facts with their history and reviews."""
@@ -249,6 +250,7 @@ class DeletionCommitter:
         for uuid in uuids:
             self._batch.delete("fact", uuid)
         self._transaction.delete_facts(self._key.graph_uuid, uuids)
+        self._transaction.delete_consolidation_targets(self._key.graph_uuid, uuids)
 
     def rederive(self, *, skip_subjects: frozenset[str] = frozenset()) -> None:
         """Derive every touched slot again and project the changed facts."""

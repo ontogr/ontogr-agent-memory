@@ -3,6 +3,7 @@
 from ontogr_mem.relational_store.sql.audit import AuditRepository
 from ontogr_mem.relational_store.sql.calibration import CalibrationRepository
 from ontogr_mem.relational_store.sql.claims import ClaimRepository
+from ontogr_mem.relational_store.sql.consolidation import ConsolidationRepository
 from ontogr_mem.relational_store.sql.deletion import DeletionRepository
 from ontogr_mem.relational_store.sql.documents import DocumentRepository
 from ontogr_mem.relational_store.sql.entities import EntityRepository
@@ -30,6 +31,7 @@ class SqlTransaction(
     EntityRepository,
     ClaimRepository,
     CalibrationRepository,
+    ConsolidationRepository,
     FactRepository,
     OutboxRepository,
     TemplateRepository,
