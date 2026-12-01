@@ -16,6 +16,7 @@ from pydantic import BaseModel, SecretStr
 from pydantic_core import PydanticUndefined
 from pydantic_settings import BaseSettings
 
+from ontogr_mem import settings as memory_settings
 from ontogr_mem.combined_extraction import settings as combined_extraction_settings
 from ontogr_mem.consolidation import config as consolidation_config
 from ontogr_mem.entity_extraction import settings as entity_extraction_settings
@@ -43,6 +44,7 @@ BEGIN = "{/* BEGIN GENERATED CONFIG */}"
 END = "{/* END GENERATED CONFIG */}"
 
 SETTINGS_MODULES: tuple[ModuleType, ...] = (
+    memory_settings,
     combined_extraction_settings,
     consolidation_config,
     entity_extraction_settings,

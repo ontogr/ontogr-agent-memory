@@ -12,8 +12,10 @@ except PackageNotFoundError:  # pragma: no cover
     __version__ = "0.0.0.dev0"
 
 __all__ = [
+    "AsyncMemory",
     "EntityPage",
     "Memory",
+    "MemorySettings",
     "Modality",
     "OntologyView",
     "StaleEpisodePage",
@@ -22,7 +24,10 @@ __all__ = [
 
 
 def __getattr__(name: str) -> Any:
-    """Load public client exports only when they are requested."""
+    """Load public exports only when they are requested."""
+    if name == "MemorySettings":
+        settings = import_module("ontogr_mem.settings")
+        return getattr(settings, name)
     if name in __all__ and name != "__version__":
         client = import_module("ontogr_mem.client")
         return getattr(client, name)

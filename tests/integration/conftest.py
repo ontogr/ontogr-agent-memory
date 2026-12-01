@@ -1,12 +1,23 @@
 """Fixtures shared by integration tests."""
 
-from collections.abc import AsyncGenerator
+import os
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator
+from contextlib import AsyncExitStack
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
 
 import pytest
 
+from ontogr_mem import AsyncMemory, MemorySettings
 from ontogr_mem.graphstore.falkordb import FalkorDBGraphStore
 from ontogr_mem.graphstore.neo4j import Neo4jGraphStore
+from ontogr_mem.models.tasks import Task, TaskStatus
+from ontogr_mem.service.bootstrap import ServiceBootstrap
 from ontogr_mem.store_urls import parse_graph_url
+from tests.integration.helpers.database import StateDatabase
+from tests.integration.helpers.falkordb import falkordb_url
+from tests.integration.helpers.postgres import postgres_schema
 from tests.support.falkordb import falkordb_test_settings, falkordb_test_url
 from tests.support.graph_backend import GraphBackend
 from tests.support.neo4j import neo4j_test_settings, neo4j_test_url
@@ -48,3 +59,99 @@ async def graph_backend(
     backend = GraphBackend(store, request.param)
     yield backend
     await backend.erase()
+
+
+@pytest.fixture
+def tenant() -> str:
+    """Return an isolated integration-test tenant."""
+    return f"test-{uuid4().hex}"
+
+
+@pytest.fixture
+def backend() -> str:
+    """Return the configured integration backend."""
+    selected = os.getenv("INTEGRATION_BACKEND", "sqlite")
+    if selected not in {"sqlite", "postgres"}:
+        raise pytest.UsageError(
+            "INTEGRATION_BACKEND must be either 'sqlite' or 'postgres'."
+        )
+    return selected
+
+
+@pytest.fixture
+def settings(tmp_path: Path, backend: str) -> Iterator[MemorySettings]:
+    """Give the test an isolated database for its selected backend."""
+    if backend == "postgres":
+        base_url = os.getenv(
+            "INTEGRATION_POSTGRES_URL",
+            "postgresql://memory:memorytest123@localhost:15433/memory",
+        )
+        with postgres_schema(base_url, f"test_{uuid4().hex}") as state_url:
+            yield MemorySettings(
+                data_dir=tmp_path,
+                state_url=state_url,
+                graph_url=falkordb_url(),
+                _env_file=None,
+            )
+        return
+    yield MemorySettings(
+        data_dir=tmp_path,
+        graph_url=falkordb_url(),
+        _env_file=None,
+    )
+
+
+@pytest.fixture
+async def memory_factory(
+    tenant: str, settings: MemorySettings
+) -> AsyncIterator[Callable[..., Any]]:
+    """Create clients on the test's database and close them after the test."""
+    async with AsyncExitStack() as stack:
+
+        async def create(tenant: str = tenant, **kwargs: Any) -> AsyncMemory:
+            kwargs.setdefault("settings", settings)
+            return await stack.enter_async_context(AsyncMemory(tenant, **kwargs))
+
+        yield create
+
+
+@pytest.fixture
+async def memory(
+    memory_factory: Callable[..., Any],
+) -> AsyncMemory:
+    """Create a client for the test tenant."""
+    return await memory_factory()
+
+
+@pytest.fixture
+def seed_task(settings: MemorySettings) -> Callable[..., Any]:
+    """Insert tasks via the memory store for API read tests."""
+
+    async def seed(
+        tenant: str,
+        *,
+        status: TaskStatus,
+        type: str,  # noqa: A002
+    ) -> Task:
+        memory_store = ServiceBootstrap(settings).memory_store()
+        try:
+            task = await memory_store.write(
+                lambda transaction: transaction.insert_task(tenant, None, type, {})
+            )
+            if status == "pending":
+                return task
+            with StateDatabase(settings) as connection:
+                connection.execute(
+                    "UPDATE tasks SET status = ? WHERE tenant = ? AND uuid = ?",
+                    (status, tenant, task.uuid),
+                )
+            updated = await memory_store.read(
+                lambda transaction: transaction.get_task(tenant, task.uuid)
+            )
+            if updated is None:
+                raise RuntimeError("Seeded task disappeared.")
+            return updated
+        finally:
+            await memory_store.close()
+
+    return seed

@@ -112,12 +112,40 @@ jobs:
             services: falkordb neo4j
             workers: "0"
             timeout: 30
+          # Tests of AsyncMemory: everything outside the directories listed here.
+          - name: memory
+            backend: sqlite
+            paths: >-
+              tests/integration
+              --ignore=tests/integration/access
+              --ignore=tests/integration/agent
+              --ignore=tests/integration/client
+              --ignore=tests/integration/consolidation
+              --ignore=tests/integration/graphstore
+              --ignore=tests/integration/ingestion
+              --ignore=tests/integration/integrations
+              --ignore=tests/integration/journey
+              --ignore=tests/integration/llm
+              --ignore=tests/integration/mcp_server
+              --ignore=tests/integration/observability
+              --ignore=tests/integration/ontology
+              --ignore=tests/integration/relational_store
+              --ignore=tests/integration/resolution
+              --ignore=tests/integration/retrieval
+              --ignore=tests/integration/server
+              --ignore=tests/integration/service
+              --ignore=tests/integration/temporal
+              --ignore=tests/integration/vectorstore
+            services: falkordb
+            workers: "0"
+            timeout: 30
     env:
       UV_PYTHON: "3.12"
       # Throwaway values for the databases that tests/integration/compose.yaml
       # starts on this runner. They are not secrets and are not used elsewhere.
       SERVICES: ${{ matrix.suite.services }}
       INTEGRATION_PATHS: ${{ matrix.suite.paths }}
+      INTEGRATION_BACKEND: ${{ matrix.suite.backend || 'sqlite' }}
       # pytest-xdist workers. The default is one per core, and 0 runs in one
       # process. FalkorDB v4.22 can crash with a segmentation fault when two
       # clients create indexes at the same moment, and the Postgres tests

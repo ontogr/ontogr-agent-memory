@@ -1,0 +1,76 @@
+{
+  "get": {
+    "created_at": "<timestamp>",
+    "disable_default_ontology": false,
+    "email": "First@Example.com",
+    "first_name": "First",
+    "graph_uuid": "<uuid>",
+    "last_name": "Person",
+    "metadata": {
+      "region": "west"
+    },
+    "time_zone": "UTC",
+    "user_id": "e2e-1",
+    "uuid": "<uuid>"
+  },
+  "list": {
+    "items": [
+      {
+        "created_at": "<timestamp>",
+        "disable_default_ontology": false,
+        "email": "First@Example.com",
+        "first_name": "Renamed",
+        "graph_uuid": "<uuid>",
+        "last_name": "Person",
+        "metadata": {
+          "region": "west"
+        },
+        "time_zone": "UTC",
+        "user_id": "e2e-1",
+        "uuid": "<uuid>"
+      },
+      {
+        "created_at": "<timestamp>",
+        "disable_default_ontology": false,
+        "email": "second@example.com",
+        "first_name": "Second",
+        "graph_uuid": "<uuid>",
+        "last_name": null,
+        "metadata": null,
+        "time_zone": null,
+        "user_id": "e2e-2",
+        "uuid": "<uuid>"
+      }
+    ],
+    "next_cursor": null,
+    "total_size": 2
+  },
+  "lookup": {
+    "created_at": "<timestamp>",
+    "disable_default_ontology": false,
+    "email": "First@Example.com",
+    "first_name": "First",
+    "graph_uuid": "<uuid>",
+    "last_name": "Person",
+    "metadata": {
+      "region": "west"
+    },
+    "time_zone": "UTC",
+    "user_id": "e2e-1",
+    "uuid": "<uuid>"
+  },
+  "updated": {
+    "created_at": "<timestamp>",
+    "disable_default_ontology": false,
+    "email": "First@Example.com",
+    "first_name": "Renamed",
+    "graph_uuid": "<uuid>",
+    "last_name": "Person",
+    "metadata": {
+      "region": "west"
+    },
+    "time_zone": "UTC",
+    "user_id": "e2e-1",
+    "uuid": "<uuid>"
+  }
+}
