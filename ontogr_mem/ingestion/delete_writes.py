@@ -236,6 +236,7 @@ class DeletionCommitter:
         for uuid in uuids:
             self._transaction.delete_episode(self._key.graph_uuid, uuid)
             self._batch.delete("episode", uuid)
+        self._transaction.delete_lessons_citing(self._key.graph_uuid, uuids)
 
     def entities(self, uuids: list[str]) -> None:
         """Delete entities and their references from the memory store and projection."""

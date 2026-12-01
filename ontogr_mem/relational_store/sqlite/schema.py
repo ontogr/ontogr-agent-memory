@@ -395,6 +395,30 @@ CREATE TABLE IF NOT EXISTS archive (
 );
 """
 
+    LESSONS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS lessons (
+    uuid TEXT PRIMARY KEY,
+    tenant TEXT NOT NULL,
+    graph_uuid TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    text TEXT NOT NULL,
+    source_uuids TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pending', 'accepted', 'rejected')),
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS lessons_by_graph
+    ON lessons (graph_uuid, created_at, uuid);
+CREATE TABLE IF NOT EXISTS reflection_watermarks (
+    tenant TEXT NOT NULL,
+    graph_uuid TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    episode_uuid TEXT NOT NULL,
+    PRIMARY KEY (graph_uuid, session_id)
+);
+"""
+
     SCRIPT = "\n".join(
         (
             GRAPHS_SCHEMA,
@@ -414,6 +438,7 @@ CREATE TABLE IF NOT EXISTS archive (
             DOCUMENTS_SCHEMA,
             ORIGINS_SCHEMA,
             CONSOLIDATION_SCHEMA,
+            LESSONS_SCHEMA,
         )
     )
 

@@ -133,6 +133,7 @@ class IdentityDiscovery:
             key=len,
             reverse=True,
         )
+        deleted["lessons"] = self._lessons(rows, deleted, strings)
         texts = self._texts(rows)
         return ErasureDiscovery(
             rows=rows,
@@ -471,6 +472,35 @@ class IdentityDiscovery:
             return True
         encoded = json.dumps(payload, sort_keys=True)
         return any(entity in encoded for entity in entities)
+
+    def _lessons(
+        self,
+        rows: ErasureRows,
+        deleted: dict[str, list[str]],
+        strings: list[str],
+    ) -> list[str]:
+        """Choose lessons that cite an erased episode or entity, or name an identifier.
+
+        A lesson is matched by its cited episodes and entities, and by the word-bounded
+        identity strings and identifiers of the erased rows in its text.
+        """
+        gone = {*deleted.get("episodes", []), *deleted.get("entities", [])}
+        pattern = self._pattern(strings)
+        found: list[str] = []
+        for lesson in rows.get("lessons", []):
+            sources = lesson.get("source_uuids")
+            cited = isinstance(sources, list) and any(
+                source in gone for source in sources
+            )
+            text = lesson.get("text")
+            named = (
+                pattern is not None
+                and isinstance(text, str)
+                and pattern.search(text) is not None
+            )
+            if cited or named:
+                found.append(str(lesson["uuid"]))
+        return sorted(found)
 
     def _texts(self, rows: ErasureRows) -> list[str]:
         """Collect every stored text value so cached vectors can be dropped."""

@@ -24,6 +24,7 @@ from ontogr_mem.inference.ports import ContentHash
 from ontogr_mem.models.consolidation import ArchivedItem
 from ontogr_mem.models.context import Instruction
 from ontogr_mem.models.edges import EdgeNodeRef
+from ontogr_mem.models.lessons import Lesson, LessonStatus, ReflectionWatermark
 from ontogr_mem.models.nodes import NodeInput
 from ontogr_mem.models.policy import AuthorityPolicy
 from ontogr_mem.models.records import JudgmentRecord, ReviewRecord
@@ -146,6 +147,7 @@ async def _populate(
     )
     assert (await memory.task.wait(merge.uuid, timeout=30)).status == "succeeded"
     await _open_consolidation_rows(memory, settings, graph.uuid)
+    await _open_lesson_rows(settings, graph.uuid)
     return graph.uuid, user.graph_uuid
 
 
@@ -202,6 +204,43 @@ async def _open_consolidation_rows(
                 datetime.now(UTC).isoformat(timespec="microseconds"),
             ),
         )
+
+
+async def _open_lesson_rows(settings: MemorySettings, graph_uuid: str) -> None:
+    """Write one lesson and one reflection watermark through the memory store.
+
+    Reflection runs need a language model, which this test does not drive, so the
+    rows are written directly.
+    """
+    with StateDatabase(settings) as connection:
+        tenant = connection.fetch_one(
+            "SELECT tenant FROM graphs WHERE uuid = ?", (graph_uuid,)
+        )[0]
+    memory_store = ServiceBootstrap(settings).memory_store()
+    try:
+        lesson = Lesson(
+            uuid=str(uuid4()),
+            graph_uuid=graph_uuid,
+            session_id="populated",
+            text="Populated lesson.",
+            source_uuids=[],
+            status=LessonStatus.PENDING,
+            created_at=datetime.now(UTC),
+        )
+        await memory_store.write(
+            lambda transaction: transaction.insert_lessons(tenant, [lesson])
+        )
+        mark = ReflectionWatermark(
+            graph_uuid=graph_uuid,
+            session_id="populated",
+            created_at=datetime.now(UTC),
+            episode_uuid=str(uuid4()),
+        )
+        await memory_store.write(
+            lambda transaction: transaction.set_reflection_watermark(tenant, mark)
+        )
+    finally:
+        await memory_store.close()
 
 
 async def _open_review_and_judgment(

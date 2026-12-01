@@ -15,6 +15,7 @@ from ontogr_mem.memory_store.erasure_store import ErasureStore
 from ontogr_mem.memory_store.fact_store import FactStore
 from ontogr_mem.memory_store.graph_store import GraphStore
 from ontogr_mem.memory_store.judgment_store import JudgmentStore
+from ontogr_mem.memory_store.lesson_store import LessonStore
 from ontogr_mem.memory_store.merge_store import MergeStore
 from ontogr_mem.memory_store.origin_store import OriginStore
 from ontogr_mem.memory_store.policy_store import PolicyStore
@@ -56,6 +57,7 @@ class MemoryStoreTransaction(
     ClaimStore,
     CalibrationStore,
     ConsolidationStore,
+    LessonStore,
     DocumentStore,
     FactStore,
     ProjectionStore,

@@ -6,6 +6,7 @@ from ontogr_mem.context.instructions import InstructionsService
 from ontogr_mem.governance.consolidation import ConsolidationProcessor
 from ontogr_mem.governance.consolidation_settings import ConsolidationSettings
 from ontogr_mem.governance.policy_task import PolicySetProcessor, PolicySetWrite
+from ontogr_mem.governance.reflection import ReflectionProcessor
 from ontogr_mem.governance.tenant_clear import TenantClearProcessor
 from ontogr_mem.inference.embedders import EmbeddingCache
 from ontogr_mem.inference.ports import Embedder
@@ -112,9 +113,18 @@ class TaskProcessorFactory:
             for write in (GraphDeleteWrite(), UserDeleteWrite())
         )
         processors.append(TenantClearProcessor(memory_store, self._projection))
+        consolidation_settings = ConsolidationSettings()
         processors.append(
             ConsolidationProcessor(
-                memory_store, self._projection, ConsolidationSettings()
+                memory_store, self._projection, consolidation_settings
+            )
+        )
+        processors.append(
+            ReflectionProcessor(
+                memory_store,
+                consolidation_settings.reflection,
+                llm=self._llm,
+                small_llm=small_llm,
             )
         )
         resolver = EpisodeResolver(memory_store, embeddings, small_llm, instructions)

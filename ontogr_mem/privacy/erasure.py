@@ -279,7 +279,7 @@ class ErasureService:
         transaction.delete_consolidation_targets(
             graph_uuid, [*deleted["facts"], *deleted["entities"]]
         )
-        for table in ("mentions", "merges", "judgments", "reviews"):
+        for table in ("mentions", "merges", "judgments", "reviews", "lessons"):
             transaction.delete_erasure_rows(table, graph_uuid, deleted[table])
         for episode_uuid in deleted["episodes"]:
             transaction.delete_episode_rows(graph_uuid, episode_uuid)

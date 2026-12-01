@@ -21,6 +21,7 @@ from ontogr_mem.api.episodes import Episodes
 from ontogr_mem.api.feedback import Feedback
 from ontogr_mem.api.graphs import GraphKeyResolver, Graphs
 from ontogr_mem.api.instructions import Instructions
+from ontogr_mem.api.lessons import Lessons
 from ontogr_mem.api.nodes import Nodes
 from ontogr_mem.api.ontology import Ontologies
 from ontogr_mem.api.policy import Policies, PolicyService
@@ -36,6 +37,7 @@ from ontogr_mem.errors import ConfigurationError, InvalidIdentifierError
 from ontogr_mem.governance.calibration import CalibrationService
 from ontogr_mem.governance.consolidation import ConsolidationService
 from ontogr_mem.governance.export import TenantExporter
+from ontogr_mem.governance.reflection import ReflectionService
 from ontogr_mem.governance.tenant_clear import TenantClearService
 from ontogr_mem.inference.ports import CrossEncoder, Embedder
 from ontogr_mem.ingestion.delete_writes import (
@@ -208,6 +210,8 @@ class AsyncMemory:
             review=reviews,
             feedback=Feedback(self._memory_store, tenant, keys=keys),
             consolidation=ConsolidationService(self._memory_store, tenant, keys=keys),
+            reflection=ReflectionService(self._memory_store, tenant, keys=keys),
+            lesson=Lessons(self._memory_store, tenant, keys=keys, queries=queries),
             instructions=instructions,
             ontology=ontology,
             search=search,

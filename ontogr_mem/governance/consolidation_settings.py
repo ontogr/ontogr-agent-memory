@@ -63,6 +63,24 @@ class PruneSettings(BaseModel):
     min_age_days: float = Field(default=30.0, ge=0)
 
 
+class ReflectionSettings(BaseModel):
+    """Lesson distillation from session episodes.
+
+    Attributes:
+        min_helpfulness: Mean feedback of the facts that cite an episode below
+            which the episode is not distilled. Episodes without rated facts are
+            always distilled. Unmeasured.
+        batch_size: Episodes per curator call. Unmeasured.
+        auto_accept: Store lessons the writer accepts as accepted, not pending.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    min_helpfulness: float = Field(default=0.0, ge=0.0, le=1.0)
+    batch_size: int = Field(default=6, ge=1)
+    auto_accept: bool = False
+
+
 class ConsolidationSettings(BaseSettings):
     """All consolidation settings in one place.
 
@@ -70,6 +88,7 @@ class ConsolidationSettings(BaseSettings):
         feedback: Feedback weight update and decay.
         scoring: Importance terms.
         prune: Archiving threshold and minimum age.
+        reflection: Lesson distillation from session episodes.
     """
 
     model_config = SettingsConfigDict(
@@ -83,3 +102,4 @@ class ConsolidationSettings(BaseSettings):
     feedback: FeedbackSettings = Field(default_factory=FeedbackSettings)
     scoring: ScoringSettings = Field(default_factory=ScoringSettings)
     prune: PruneSettings = Field(default_factory=PruneSettings)
+    reflection: ReflectionSettings = Field(default_factory=ReflectionSettings)
