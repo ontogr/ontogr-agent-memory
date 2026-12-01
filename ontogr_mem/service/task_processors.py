@@ -6,6 +6,7 @@ from ontogr_mem.context.instructions import InstructionsService
 from ontogr_mem.inference.embedders import EmbeddingCache
 from ontogr_mem.inference.ports import Embedder
 from ontogr_mem.ingestion.extraction import EpisodeExtractor
+from ontogr_mem.ingestion.merging import MergeTransaction, MergeWrite
 from ontogr_mem.ingestion.pipeline import (
     EpisodeAnalyzer,
     EpisodeEnricher,
@@ -58,6 +59,7 @@ class TaskProcessorFactory:
             None if small_llm is None else UserSummarizer(small_llm),
             instructions,
         )
+        merge = MergeTransaction()
         processors: list[TaskProcessor] = [
             GraphWriteProcessor(
                 memory_store, projector, embeddings, write, user_summary=user_summary
@@ -65,6 +67,8 @@ class TaskProcessorFactory:
             for write in (
                 NodeAddWrite(),
                 EdgeAddWrite(),
+                MergeWrite(merge, operation="merge"),
+                MergeWrite(merge, operation="unmerge"),
             )
         ]
         if self._llm is None or small_llm is None:

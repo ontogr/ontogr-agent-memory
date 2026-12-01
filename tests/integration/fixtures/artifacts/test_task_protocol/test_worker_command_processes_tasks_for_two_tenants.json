@@ -1,0 +1,11 @@
+{
+  "shutdown_signal": "SIGTERM",
+  "statuses": {
+    "worker-tenant-one": 1,
+    "worker-tenant-two": 1
+  },
+  "tenants_completed": [
+    "worker-tenant-one",
+    "worker-tenant-two"
+  ]
+}

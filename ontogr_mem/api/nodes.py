@@ -12,6 +12,7 @@ from ontogr_mem.api.graphs import GraphKeyResolver
 from ontogr_mem.api.validation import ListQueryValidator
 from ontogr_mem.errors import ConfigurationError, InvalidRequestError, NotFoundError
 from ontogr_mem.inference.ports import Embedder
+from ontogr_mem.ingestion.merging import MergeService
 from ontogr_mem.ingestion.writes import DirectWriteService
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
 from ontogr_mem.models.common import IdentifierValidator, Page
@@ -48,6 +49,7 @@ class Nodes:
         search: Search | None = None,
         projection: Projection | None = None,
         embedder: Embedder | None = None,
+        merges: MergeService | None = None,
     ) -> None:
         """Bind the namespace to a memory store, one tenant, and its collaborators."""
         self._memory_store = memory_store
@@ -57,6 +59,7 @@ class Nodes:
         self._search = search
         self._projection = projection
         self._embedder = embedder
+        self._merges = merges
 
     async def add(
         self,
@@ -94,6 +97,59 @@ class Nodes:
         return await DirectWriteService(self._memory_store, self._tenant).add_nodes(
             key.graph_uuid,
             nodes=parsed,
+            idempotency_key=idempotency_key,
+        )
+
+    async def merge(
+        self,
+        graph_uuid: str,
+        *,
+        winner_node_uuid: str,
+        loser_node_uuid: str,
+        actor: str,
+        force: bool = False,
+        idempotency_key: str | None = None,
+    ) -> Task:
+        """Queue a reversible entity merge."""
+        if self._merges is None:
+            raise ConfigurationError("Entity merging is not configured.")
+        graph_id = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
+        key = await self._memory_store.read(
+            lambda transaction: self._keys.resolve(transaction, graph_id)
+        )
+        return await self._merges.merge(
+            key.graph_uuid,
+            winner_node_uuid=IdentifierValidator.parse_uuid(
+                winner_node_uuid, "winner_node_uuid"
+            ),
+            loser_node_uuid=IdentifierValidator.parse_uuid(
+                loser_node_uuid, "loser_node_uuid"
+            ),
+            actor=actor,
+            force=force,
+            idempotency_key=idempotency_key,
+        )
+
+    async def unmerge(
+        self,
+        graph_uuid: str,
+        merge_uuid: str,
+        *,
+        actor: str,
+        idempotency_key: str | None = None,
+    ) -> Task:
+        """Queue an undo for one active entity merge."""
+        if self._merges is None:
+            raise ConfigurationError("Entity merging is not configured.")
+        graph_id = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
+        merge_id = IdentifierValidator.parse_uuid(merge_uuid, "merge_uuid")
+        key = await self._memory_store.read(
+            lambda transaction: self._keys.resolve(transaction, graph_id)
+        )
+        return await self._merges.unmerge(
+            key.graph_uuid,
+            merge_id,
+            actor=actor,
             idempotency_key=idempotency_key,
         )
 
