@@ -142,8 +142,8 @@ def _report_error(error: Exception) -> int:
         message = f"{error}\n{error.hint}" if error.hint else str(error)
     elif isinstance(error, ModelNotConfiguredError):
         message = (
-            "Configure MEMORY_LLM_MODEL, MEMORY_LLM_BASE_URL and "
-            "MEMORY_LLM_API_KEY for answers and text extraction."
+            "Configure LLM_MODEL, LLM_BASE_URL and LLM_API_KEY for answers "
+            "and text extraction."
         )
     elif isinstance(error, ConfigurationError):
         message = error.message
@@ -286,12 +286,12 @@ def _server_status() -> int:
     except (OSError, urllib.error.URLError):
         print("not running")
         return 1
-    roles = health.get("roles", {})
     print(
         f"running pid={health.get('pid')} version={health.get('version')} "
         f"port={info.get('port')} store={health.get('store')} "
-        f"embedder={health.get('embedder')} roles={roles} "
-        f"embedding_model={health.get('embedding_model')}"
+        f"embedder={health.get('embedder')} "
+        f"embedding_model={health.get('embedding_model')} "
+        f"llm_model={health.get('llm_model')} ontology={health.get('ontology')}"
     )
     return 0
 

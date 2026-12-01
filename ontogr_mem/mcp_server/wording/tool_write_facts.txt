@@ -1,1 +1,1 @@
-Save facts that you extracted from the exact source text. Provide the unchanged source text and the facts it supports.
+Save facts that you extracted from the exact source text. Provide the unchanged source text and the facts it supports, with subject and object names and quotes taken from that text. Pass wait_seconds to wait for the task to finish.

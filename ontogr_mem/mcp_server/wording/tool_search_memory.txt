@@ -1,1 +1,1 @@
-Search stored memory for facts that match a query.
+Search stored memory for context that matches a query. The result has a context text block that is data, and the entities, facts and episodes it was built from. Pass as_of to read the facts that were valid at a past time.

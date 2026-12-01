@@ -3,6 +3,7 @@
 from ontogr_mem._extras import import_extra
 from ontogr_mem.mcp_server.instructions import INSTRUCTIONS
 from ontogr_mem.mcp_server.settings import McpSettings
+from ontogr_mem.settings import MemorySettings
 
 
 async def run_mcp() -> None:
@@ -13,13 +14,12 @@ async def run_mcp() -> None:
     from fastmcp.client.transports import StreamableHttpTransport  # noqa: PLC0415
     from fastmcp.server.server import create_proxy  # noqa: PLC0415
 
-    from ontogr_mem.relational_store.config import StateSettings  # noqa: PLC0415
     from ontogr_mem.server.entry import ensure_server  # noqa: PLC0415
-    from ontogr_mem.service.bootstrap import ServiceSettings  # noqa: PLC0415
 
     settings = McpSettings()
-    graph_url = ServiceSettings().graph_url.get_secret_value()
-    state_url = StateSettings().url.get_secret_value()
+    memory_settings = MemorySettings()
+    graph_url = memory_settings.graph_url
+    state_url = memory_settings.state_url
 
     endpoint = await ensure_server(graph_url=graph_url, state_url=state_url)
     headers = {"Authorization": f"Bearer {endpoint.token}"} if endpoint.token else {}

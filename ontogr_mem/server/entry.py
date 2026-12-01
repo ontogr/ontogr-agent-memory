@@ -30,15 +30,15 @@ class ServerUnavailableError(AgentMemoryError):
 
 @dataclass(frozen=True, slots=True)
 class ServerEndpoint:
-    """Connection details and capabilities reported by the server."""
+    """Connection details for the running server.
+
+    Attributes:
+        url: Base URL of the server's HTTP listener.
+        token: Bearer token for the listener, or None when it is not required.
+    """
 
     url: str
     token: str | None
-    roles: dict[str, bool]
-    embedding_model: str | None
-    llm_model: str | None
-    dimension: int | None
-    ontology: str
 
 
 def _store_identity(graph_url: str, state_url: str) -> str:
@@ -59,6 +59,9 @@ def _health(url: str, token: str | None = None) -> dict[str, object] | None:
 def _version_tuple(value: str) -> tuple[int, ...]:
     match = re.match(r"^(\d+(?:\.\d+)*)", value)
     return tuple(map(int, match.group(1).split("."))) if match else (0,)
+
+
+_FORWARDED_PREFIXES = ("XDG_", "LC_", "LLM_", "MEMORY_EMBEDDING_", "MEMORY_ACCESS_")
 
 
 def _child_environment(graph_url: str, state_url: str) -> dict[str, str]:
@@ -91,11 +94,12 @@ def _child_environment(graph_url: str, state_url: str) -> dict[str, str]:
         "HF_HUB_OFFLINE",
         "HF_ENDPOINT",
         "MEMORY_MCP_API_KEY",
+        "MEMORY_GRANTS",
     }
     environment = {
         key: value
         for key, value in os.environ.items()
-        if key in exact or key.startswith(("XDG_", "LC_"))
+        if key in exact or key.startswith(_FORWARDED_PREFIXES)
     }
     environment.update(
         {
@@ -107,20 +111,8 @@ def _child_environment(graph_url: str, state_url: str) -> dict[str, str]:
     return environment
 
 
-def _endpoint(url: str, health: dict[str, object], token: str | None) -> ServerEndpoint:
-    roles = health.get("roles")
-    embedding_model = health.get("embedding_model")
-    llm_model = health.get("llm_model")
-    dimension = health.get("dimension")
-    return ServerEndpoint(
-        url=url,
-        token=token,
-        roles=roles if isinstance(roles, dict) else {},
-        embedding_model=embedding_model if isinstance(embedding_model, str) else None,
-        llm_model=llm_model if isinstance(llm_model, str) else None,
-        dimension=dimension if isinstance(dimension, int) else None,
-        ontology=str(health.get("ontology", "default")),
-    )
+def _endpoint(url: str, token: str | None) -> ServerEndpoint:
+    return ServerEndpoint(url=url, token=token)
 
 
 async def ensure_server(  # noqa: PLR0912, PLR0915
@@ -142,7 +134,7 @@ async def ensure_server(  # noqa: PLR0912, PLR0915
             raise ServerUnavailableError(
                 f"Memory server at {explicit_url} is unavailable"
             )
-        return _endpoint(server_url, health, token)
+        return _endpoint(server_url, token)
 
     expected_store = _store_identity(graph_url, state_url)
     info = read_server_info(directory / "server.json")
@@ -166,7 +158,7 @@ async def ensure_server(  # noqa: PLR0912, PLR0915
                 "The memory server is newer; update the plugin or the package."
             )
         if _version_tuple(running_version) == _version_tuple(version):
-            return _endpoint(current_url, health, token)
+            return _endpoint(current_url, token)
         try:
             request = Request(
                 f"{current_url}/shutdown",
@@ -244,6 +236,6 @@ async def ensure_server(  # noqa: PLR0912, PLR0915
                 and health.get("version") == version
                 and health.get("store") == expected_store
             ):
-                return _endpoint(current_url, health, token)
+                return _endpoint(current_url, token)
         await asyncio.sleep(0.2)
     raise ServerUnavailableError(f"Memory server did not become ready. See {log_path}")

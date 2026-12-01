@@ -5,6 +5,10 @@ import hmac
 from fastmcp.server.auth import AccessToken, TokenVerifier
 
 
+# Every authenticated request has this id, so the rate limiter sees one caller.
+CALLER_ID = "local"
+
+
 class ApiKeyVerifier(TokenVerifier):
     """Accept the configured bearer token using a constant-time comparison."""
 
@@ -24,4 +28,4 @@ class ApiKeyVerifier(TokenVerifier):
         """Return the fixed local identity only for the configured token."""
         if not hmac.compare_digest(token.encode("utf-8"), self._key):
             return None
-        return AccessToken(token=token, client_id="local", scopes=[])
+        return AccessToken(token=token, client_id=CALLER_ID, scopes=[])

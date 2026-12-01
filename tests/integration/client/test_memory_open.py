@@ -29,7 +29,7 @@ class TestMemoryOpen:
         }
         options["embedder"] = None
         async with Memory.open(**options):
-            with pytest.raises(StoreInUseError, match="Memory.connect"):
+            with pytest.raises(StoreInUseError, match="RemoteMemory.connect"):
                 async with Memory.open(**options):
                     pass
         async with Memory.open(**options):

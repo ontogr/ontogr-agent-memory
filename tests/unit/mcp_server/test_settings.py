@@ -20,6 +20,8 @@ MCP_ENV_NAMES = (
 
 DEFAULT_TOOLS = (
     "search_memory",
+    "search_facts",
+    "search_claims",
     "get_entity",
     "list_entities",
     "get_ontology",

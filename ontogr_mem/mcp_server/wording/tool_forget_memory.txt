@@ -1,1 +1,1 @@
-Close a fact's validity and keep its history.
+Close the validity of one fact by its edge id. The fact keeps its history and stops appearing as current. Pass invalid_at to set when the fact stopped holding; it defaults to now.

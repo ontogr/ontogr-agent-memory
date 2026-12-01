@@ -1,1 +1,1 @@
-Save plain text content and extract facts from it.
+Save plain text as an episode. The server extracts entities and facts from it in the background and returns the episode and the task that does the work. Pass wait_seconds to wait for the task to finish.

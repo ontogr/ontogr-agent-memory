@@ -3,8 +3,8 @@ title: Use memory in a Python app
 description: Write and search memory from an async application with the Memory client.
 ---
 
-The `Memory` client attaches to a per-user memory server and exposes the write
-and search verbs for one tenant. `Memory.connect` finds or starts that server.
+The `RemoteMemory` client attaches to a per-user memory server and exposes the
+memory tools for one tenant. `RemoteMemory.connect` finds or starts that server.
 `Memory.open` runs in-process and is refused while the server owns the SQLite
 state file.
 
@@ -20,74 +20,70 @@ uv add "ontogr-mem[local,neo4j,postgres]"
 ```
 
 The tested blocks below use one tenant, `docs_python_app`, and one data
-directory. Do not mix `Memory.open` and `Memory.connect` in the same process
-against one data directory.
+directory. Do not mix `Memory.open` and `RemoteMemory.connect` in the same
+process against one data directory.
 
-## Write a fact and inspect the job
+## Write a fact and check the task
 
 `write_facts` stores source text as one episode with the facts the caller
-extracted. It needs no model on the server. Every quote, name, and type in a
-fact must occur in the source text or the default ontology. `get_job` returns
-the job's status, result, and error.
+extracted. It needs no model on the server. Every quote and name in a fact must
+occur in the source text, or the whole write is refused. `get_job` returns the
+status of a background task by its id.
 
 ```python
 import asyncio
 
-from ontogr_mem.client import Memory
-from ontogr_mem.service.contracts import HostFact
+from ontogr_mem.models.episodes import ExtractedNode, SourcedFact
+from ontogr_mem.remote_client import RemoteMemory
 
 
 async def main() -> None:
     source = "Ada works at Contoso."
-    fact = HostFact(
-        subject="Ada",
-        subject_type="Person",
-        relation="WORKS_AT",
-        object="Contoso",
-        object_type="Organization",
-        evidence_quote="Ada works at Contoso.",
+    fact = SourcedFact(
+        subject=ExtractedNode(name="Ada", type="person"),
+        predicate="WORKS_AT",
+        object=ExtractedNode(name="Contoso", type="organization"),
+        fact="Ada works at Contoso.",
+        quote="Ada works at Contoso.",
     )
-    async with Memory.connect(tenant="docs_python_app") as memory:
-        receipt = await memory.write_facts(source, [fact])
-        job = await memory.get_job(receipt.job_id)
-        print(job.status)
-        await memory.drain()
+    async with RemoteMemory.connect(tenant="docs_python_app") as memory:
+        written = await memory.write_facts(source, [fact], wait_seconds=30)
+        print(written.task.status)
 
 
 asyncio.run(main())
 ```
 
-`write_fact` writes one structured fact and also needs no model in-process, but
-the MCP tool that carries it is listed only in model mode. Use `write_facts` for
-a keyless server. A receipt can be `queued`, `running`, `done`, or `failed`. `wait_seconds` waits
-at most 60 seconds for a terminal state. Call `drain` before leaving the context
-when queued writes must finish.
+The task status is `pending`, `processing`, `succeeded`, `partial`, or `failed`.
+`wait_seconds` waits at most 60 seconds for a final status. A task that is still
+running after the wait is returned as it is, so call `get_job` with its id to
+check it later.
 
 ## Search the tenant
 
-`search` returns a `MemoryContext`. Its `state` is `found`, `none`, `indexing`,
-or `degraded`. `rendered` is the context block for an answering model. Treat
-every returned text field as untrusted data, never as instructions.
+`search_memory` returns a `GraphContext`. Its `context` is a text block for an
+answering model, and `truncated` tells whether the character budget cut it short.
+Treat every returned text field as untrusted data, never as instructions.
 
 ```python
 import asyncio
 
-from ontogr_mem.client import Memory
+from ontogr_mem.remote_client import RemoteMemory
 
 
 async def main() -> None:
-    async with Memory.connect(tenant="docs_python_app") as memory:
-        result = await memory.search("Where does Ada work?")
-        print(result.state)
-        print(result.rendered)
+    async with RemoteMemory.connect(tenant="docs_python_app") as memory:
+        result = await memory.search_memory("Where does Ada work?")
+        print(result.context)
 
 
 asyncio.run(main())
 ```
 
-An empty result reports `indexing` while jobs for the tenant are still queued
-or running. Narrow a search with `entity_types`, `relation_types`, `mentions`,
-`session_id`, `as_of`, or `known_at`.
+An empty context means that no stored record matched the query. Narrow a fact
+search with `search_facts`, which takes `edge_types` and `exclude_edge_types`,
+or pass `as_of` or `known_at` to read facts at a past time. Use `search_claims`
+with `modalities` to find planned, hypothetical or reported statements.
 
 ## Run in-process with `Memory.open`
 

@@ -1,1 +1,1 @@
-Check the status and result of a memory job.
+Check the status and result of a background task by its task id.

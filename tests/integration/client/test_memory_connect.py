@@ -1,4 +1,4 @@
-"""Exercise Memory.connect against an auto-started server process."""
+"""Exercise RemoteMemory.connect against an auto-started server process."""
 
 import contextlib
 import json
@@ -10,11 +10,21 @@ from pathlib import Path
 
 import pytest
 
-from ontogr_mem.client import Memory
-from ontogr_mem.service.contracts import HostFact
-from ontogr_mem.service.errors import InvalidArgumentError, ObjectNotFoundError
+from ontogr_mem.errors import InvalidIdentifierError, NotFoundError
+from ontogr_mem.models.episodes import ExtractedNode, SourcedFact
+from ontogr_mem.remote_client import RemoteMemory
 from tests.support.falkordb import falkordb_test_url
 from tests.support.tenants import new_tenant
+
+
+SOURCE = "Aster likes tea."
+FACT = SourcedFact(
+    subject=ExtractedNode(name="Aster", type="person"),
+    predicate="LIKES",
+    object=ExtractedNode(name="tea", type="object"),
+    fact="Aster likes tea.",
+    quote=SOURCE,
+)
 
 
 @pytest.fixture
@@ -50,120 +60,76 @@ class TestMemoryConnect:
     async def test_connect_writes_and_reads_fact(self, connected_server: None) -> None:
         """Write sourced facts through the server and search them back."""
         tenant = new_tenant()
-        source = "Aster likes tea."
-        async with Memory.connect(tenant=tenant) as memory:
-            receipt = await memory.write_facts(
-                source,
-                [
-                    HostFact(
-                        subject="Aster",
-                        subject_type="Person",
-                        relation="likes",
-                        object="tea",
-                        object_type="Object",
-                        evidence_quote=source,
-                    )
-                ],
-                wait_seconds=10,
-            )
-            job = await memory.get_job(receipt.job_id)
-            assert job.error is None
-            result = await memory.search("Aster tea")
-            assert result.facts
-            assert any(fact.subject.name == "Aster" for fact in result.facts)
+        async with RemoteMemory.connect(tenant=tenant) as memory:
+            written = await memory.write_facts(SOURCE, [FACT], wait_seconds=10)
+            found = await memory.search_memory("Aster tea")
+
+        assert written.task.status == "succeeded", written.task.error
+        assert "tea" in found.context
 
     async def test_connected_tenants_are_isolated(self, connected_server: None) -> None:
         """Keep facts written for one tenant out of another tenant's search."""
         tenant_a = new_tenant()
         tenant_b = new_tenant()
-        async with Memory.connect(tenant=tenant_a) as memory_a:
-            await memory_a.write_facts(
-                "Aster likes tea.",
-                [
-                    HostFact(
-                        subject="Aster",
-                        subject_type="Person",
-                        relation="likes",
-                        object="tea",
-                        object_type="Object",
-                        evidence_quote="Aster likes tea.",
-                    )
-                ],
-                wait_seconds=10,
-            )
-        async with Memory.connect(tenant=tenant_b) as memory_b:
-            result = await memory_b.search("Aster tea")
-            assert not result.facts
+        async with RemoteMemory.connect(tenant=tenant_a) as memory_a:
+            await memory_a.write_facts(SOURCE, [FACT], wait_seconds=10)
+        async with RemoteMemory.connect(tenant=tenant_b) as memory_b:
+            found = await memory_b.search_memory("Aster tea")
 
-    async def test_connected_client_reads_catalogs_and_drains(
+        assert "tea" not in found.context
+
+    async def test_connected_client_reads_entities_and_facts(
         self, connected_server: None
     ) -> None:
-        """Read entity and catalog views and drain writes through the connection."""
+        """Read the entity, its neighbors, the entity page and the ontology."""
         tenant = new_tenant()
-        source = "Aster likes tea."
-        async with Memory.connect(tenant=tenant) as memory:
-            receipt = await memory.write_facts(
-                source,
-                [
-                    HostFact(
-                        subject="Aster",
-                        subject_type="Person",
-                        relation="likes",
-                        object="tea",
-                        object_type="Object",
-                        evidence_quote=source,
-                    )
-                ],
-                wait_seconds=10,
-            )
-            assert (await memory.get_job(receipt.job_id)).error is None
-
+        async with RemoteMemory.connect(tenant=tenant) as memory:
+            written = await memory.write_facts(SOURCE, [FACT], wait_seconds=10)
+            facts = await memory.search_facts("Aster tea")
             entity = await memory.get_entity("Aster")
-            assert entity.entity.name == "Aster"
-            assert any(fact.subject.name == "Aster" for fact in entity.facts)
-
             entities = await memory.list_entities()
-            assert any(item.name == "Aster" for item in entities.entities)
-
             ontology = await memory.get_ontology()
-            assert ontology.tenant == tenant
-            assert ontology.entity_types
-
             stale = await memory.stale_episodes()
-            assert stale.episodes == []
 
-            await memory.drain()
-            assert (await memory.get_job(receipt.job_id)).status.value == "done"
+        assert written.task.status == "succeeded", written.task.error
+        assert [edge.name for edge in facts.items] == ["LIKES"]
+        assert entity.entity.name == "Aster"
+        assert any(item.name == "Aster" for item in entities.items)
+        assert {"entity_types", "edge_types"} <= set(ontology.model_dump())
+        assert stale.items == []
 
-    async def test_connected_client_maps_remote_errors_and_rejects_forget(
+    async def test_connected_client_maps_remote_errors(
         self, connected_server: None
     ) -> None:
-        """Translate remote errors and reject direct forget over a connection."""
+        """Raise the memory error that matches the code of a failed tool call."""
         tenant = new_tenant()
-        async with Memory.connect(tenant=tenant) as memory:
-            with pytest.raises(ObjectNotFoundError, match="entity not found"):
+        async with RemoteMemory.connect(tenant=tenant) as memory:
+            with pytest.raises(NotFoundError):
                 await memory.get_entity("missing-entity")
+            with pytest.raises(InvalidIdentifierError):
+                await memory.get_job("not-a-task-id")
 
-            source = "Aster likes tea."
-            await memory.write_facts(
-                source,
-                [
-                    HostFact(
-                        subject="Aster",
-                        subject_type="Person",
-                        relation="likes",
-                        object="tea",
-                        object_type="Object",
-                        evidence_quote=source,
-                    )
-                ],
-                wait_seconds=10,
+    async def test_connected_client_forgets_a_fact(
+        self, connected_server: None
+    ) -> None:
+        """Forget a fact by its edge id so that fact search no longer returns it."""
+        tenant = new_tenant()
+        async with RemoteMemory.connect(tenant=tenant) as memory:
+            written = await memory.write_facts(SOURCE, [FACT], wait_seconds=10)
+            [edge] = (await memory.search_facts("Aster tea")).items
+            forgotten = await memory.forget_memory(
+                edge.uuid, reason="No longer true.", wait_seconds=10
             )
-            fact_id = (await memory.search("Aster tea")).facts[0].fact_id
+            after = await memory.search_facts("Aster tea")
 
-            receipt = await memory.invalidate(fact_id, reason="no longer true")
-            assert receipt.job_id
-            assert (await memory.get_job(receipt.job_id)).error is None
+        assert written.task.status == "succeeded", written.task.error
+        assert forgotten.status == "succeeded", forgotten.error
+        assert edge.uuid not in [item.uuid for item in after.items]
 
-            with pytest.raises(InvalidArgumentError, match="does not support forget"):
-                await memory.forget(fact_id=fact_id)
+    async def test_connect_rejects_a_malformed_tenant(
+        self, connected_server: None
+    ) -> None:
+        """Refuse a tenant id with characters outside the alphabet before connecting."""
+        with pytest.raises(InvalidIdentifierError):
+            async with RemoteMemory.connect(tenant="a.b"):
+                pass

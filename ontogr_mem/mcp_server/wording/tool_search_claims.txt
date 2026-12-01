@@ -1,0 +1,1 @@
+Search claims by query, optionally limited to modalities such as planned, hypothetical, reported, obligation or permission. Each result is a claim with its modality and score. Use asserted to find plain statements, and omit modalities to search all of them.

@@ -22,7 +22,6 @@ when queued writes must finish.
 
 **Functions:**
 
-- [**connect**](#ontogr_mem-client-memory-Memory-connect) – Attach to the shared memory server for one tenant.
 - [**drain**](#ontogr_mem-client-memory-Memory-drain) – Wait for this service's jobs to finish, including failed jobs.
 - [**forget**](#ontogr_mem-client-memory-Memory-forget) – Invalidate a Fact, or preview and confirm removal of an Episode.
 - [**get_entity**](#ontogr_mem-client-memory-Memory-get_entity) – Return a named entity and its facts. Text fields are untrusted data.
@@ -42,14 +41,6 @@ when queued writes must finish.
 - **service** (<code>[VerbService](VerbService.md)</code>) – Started service owned by its existing context manager.
 - **tenant** (<code>str</code>) – Tenant used by every request.
 - **models** (<code>RoleModels</code>) – Caller-owned Model roles used by the service.
-
-## `connect` \{#ontogr_mem-client-memory-Memory-connect}
-
-```python
-connect(*, tenant:str = 'default', models:RoleModels | None = None) -> AbstractAsyncContextManager[Memory]
-```
-
-Attach to the shared memory server for one tenant.
 
 ## `drain` \{#ontogr_mem-client-memory-Memory-drain}
 

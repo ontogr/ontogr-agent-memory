@@ -36,8 +36,8 @@ def server_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Point each test at isolated state and a reachable graph service."""
     monkeypatch.setenv("MEMORY_GRAPH_URL", falkordb_test_url())
     monkeypatch.setenv("MEMORY_STATE_URL", f"sqlite:///{tmp_path / 'state.sqlite3'}")
-    monkeypatch.setenv("MEMORY_LLM_MODEL", "configured-model")
-    monkeypatch.setenv("MEMORY_LLM_BASE_URL", "http://127.0.0.1:9999/v1")
+    monkeypatch.setenv("LLM_MODEL", "configured-model")
+    monkeypatch.setenv("LLM_BASE_URL", "http://127.0.0.1:9999/v1")
     monkeypatch.setenv("MEMORY_SERVER_IDLE_MINUTES", "30")
     for key in (
         "MEMORY_MCP_API_KEY",
@@ -178,9 +178,7 @@ class TestInProcessServer:
                 assert not result.is_error
                 ontology = result.structured_content
                 assert isinstance(ontology, dict)
-                assert {"tenant", "version", "entity_types", "relation_types"} <= set(
-                    ontology
-                )
+                assert {"entity_types", "edge_types", "version"} <= set(ontology)
 
     @pytest.mark.parametrize("path", ["", "/mcp"])
     async def test_explicit_mcp_url_returns_server_endpoint(
