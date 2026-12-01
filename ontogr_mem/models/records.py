@@ -33,6 +33,8 @@ class EpisodeRecord:
         processed: Whether extraction has finished.
         task_uuid: Task that processes the episode.
         created_at: When the episode was recorded.
+        ontology_version: Ontology version in force when the episode's
+            extraction was committed, or None when no extraction ran.
     """
 
     uuid: str
@@ -50,6 +52,7 @@ class EpisodeRecord:
     source_class: str | None = None
     processed: bool = False
     task_uuid: str | None = None
+    ontology_version: int | None = None
     created_at: datetime = field(kw_only=True)
 
 

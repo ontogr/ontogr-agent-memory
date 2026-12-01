@@ -1,0 +1,7 @@
+{
+  "after_change": [
+    "Northwind renewed its contract."
+  ],
+  "after_refresh": [],
+  "before_change": []
+}

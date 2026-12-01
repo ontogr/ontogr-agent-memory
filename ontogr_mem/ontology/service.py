@@ -167,16 +167,37 @@ class OntologyService:
             lambda transaction: self.read(transaction, key)
         )
 
+    @staticmethod
+    def _next_version(transaction: MemoryStoreTransaction, tenant: str) -> int:
+        """Advance the tenant's ontology counter and return the new value.
+
+        The counter is shared by the tenant default and every graph override and
+        never goes back, even when an override is cleared. Each version number
+        therefore names one write in the tenant, so two different ontologies
+        never carry the same number.
+        """
+        row = transaction.get_setting(tenant, "", "ontology_version")
+        version = (row["value"] if row else 0) + 1
+        transaction.put_setting(tenant, "", "ontology_version", {"value": version})
+        return version
+
     def _store(
         self, transaction: MemoryStoreTransaction, key: GraphKey, ontology: Ontology
-    ) -> None:
-        """Store a complete ontology override, clearing empty overrides."""
-        if ontology.entity_types or ontology.edge_types:
+    ) -> Ontology:
+        """Store a complete ontology override, clearing empty overrides.
+
+        Returns the ontology as stored, carrying its new version.
+        """
+        stored = ontology.model_copy(
+            update={"version": self._next_version(transaction, key.tenant)}
+        )
+        if stored.entity_types or stored.edge_types:
             transaction.put_setting(
-                key.tenant, key.graph_uuid, "ontology", ontology.model_dump(mode="json")
+                key.tenant, key.graph_uuid, "ontology", stored.model_dump(mode="json")
             )
         else:
             transaction.delete_setting(key.tenant, key.graph_uuid, "ontology")
+        return stored
 
     async def replace(self, key: GraphKey, ontology: Ontology) -> Ontology:
         """Store a graph ontology and recompute slots whose cardinality changed.
@@ -234,11 +255,15 @@ class OntologyService:
                 )
             return result
 
-    async def replace_default(self, tenant: str, ontology: Ontology) -> None:
-        """Replace the tenant default ontology used by graphs without an override."""
+    async def replace_default(self, tenant: str, ontology: Ontology) -> Ontology:
+        """Replace the tenant default ontology used by graphs without an override.
+
+        Returns:
+            The stored default, carrying its new version.
+        """
         key = GraphKey(tenant, "")
 
-        def commit(transaction: MemoryStoreTransaction) -> None:
-            self._store(transaction, key, ontology)
+        def commit(transaction: MemoryStoreTransaction) -> Ontology:
+            return self._store(transaction, key, ontology)
 
-        await self._memory_store.write(commit)
+        return await self._memory_store.write(commit)

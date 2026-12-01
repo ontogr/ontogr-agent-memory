@@ -98,7 +98,11 @@ class OntologyResolver:
                     for item in _DEFAULT_EDGE_TYPES
                     if item.name not in known_edges
                 )
-        return Ontology(entity_types=entity_types, edge_types=edge_types)
+        return Ontology(
+            entity_types=entity_types,
+            edge_types=edge_types,
+            version=configured.version,
+        )
 
     async def effective(self, memory_store: MemoryStore, key: GraphKey) -> Ontology:
         """Resolve the effective ontology in one memory store transaction."""

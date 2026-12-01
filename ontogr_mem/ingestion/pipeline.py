@@ -516,6 +516,12 @@ class EpisodeCommit:
             raise InputDeletedError("graph_deleted")
         if transaction.get_episode(self._key.graph_uuid, self._episode.uuid) is None:
             raise InputDeletedError("episode_deleted")
+        ontology = self._analysis.ontology or OntologyResolver().resolve(
+            transaction, self._key
+        )
+        transaction.set_episode_ontology_version(
+            self._key.graph_uuid, self._episode.uuid, ontology.version
+        )
         batch = OutboxBatch(transaction, self._key.graph_uuid)
         entity_uuids, uuid_by_name = self._write_entities(transaction, now)
         mentions = [

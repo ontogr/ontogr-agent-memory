@@ -13,6 +13,7 @@ from ontogr_mem.api.validation import ListQueryValidator
 from ontogr_mem.errors import ConfigurationError, InvalidRequestError, NotFoundError
 from ontogr_mem.inference.ports import Embedder
 from ontogr_mem.ingestion.delete_writes import DeletionWriteService
+from ontogr_mem.ingestion.ontology_config import OntologyResolver
 from ontogr_mem.ingestion.pipeline import EpisodeIngestionService
 from ontogr_mem.ingestion.update_writes import GraphUpdateService
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
@@ -265,6 +266,64 @@ class Episodes:
         if episode is None:
             raise NotFoundError(f"Episode {episode_id} does not exist")
         return Episode.from_record(episode)
+
+    async def list_stale(
+        self,
+        graph_uuid: str,
+        *,
+        page_size: int = 50,
+        cursor: str | None = None,
+    ) -> Page[Episode]:
+        """Return one page of episodes extracted under an ontology that has changed.
+
+        An episode is stale when the ontology version recorded by its extraction
+        differs from the version now in force for the graph. This covers changes
+        to the tenant default that the graph inherits and switches between the
+        graph override and the default. Episodes without an extraction are never
+        stale.
+
+        To refresh a stale episode, add its content again with
+        ``graph.episode.add`` so it is extracted under the current ontology, then
+        delete the old episode with ``graph.episode.delete``.
+
+        Args:
+            graph_uuid: UUID of a graph or of the user who owns it.
+            page_size: Maximum number of episodes in the page.
+            cursor: Opaque cursor from an earlier page.
+
+        Returns:
+            A page of stale episodes, newest first, with a cursor when more remain.
+
+        Raises:
+            InvalidIdentifierError: The graph identifier is malformed.
+            InvalidRequestError: A list argument is invalid.
+            NotFoundError: The graph does not exist in the tenant.
+        """
+        self._queries.validate_list(
+            order_by="created_at",
+            order="desc",
+            page_size=page_size,
+            allowed_orders=_EPISODE_ORDER,
+            entity_name="episodes",
+        )
+        identifier = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
+
+        def work(transaction: MemoryStoreTransaction) -> Page[Episode]:
+            key = self._keys.resolve(transaction, identifier)
+            version = OntologyResolver().resolve(transaction, key).version
+            page = transaction.list_stale_episodes(
+                key.graph_uuid,
+                ontology_version=version,
+                page_size=page_size,
+                cursor=cursor,
+            )
+            return Page[Episode](
+                items=[Episode.from_record(episode) for episode in page.items],
+                next_cursor=page.next_cursor,
+                total_size=page.total_size,
+            )
+
+        return await self._memory_store.read(work)
 
     async def list(
         self,

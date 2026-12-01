@@ -1,0 +1,12 @@
+{
+  "after_clear": [
+    "Northwind renewed under the override."
+  ],
+  "after_override": [
+    "Northwind renewed under the default."
+  ],
+  "after_reset": [
+    "Northwind renewed under the default.",
+    "Northwind renewed under the override."
+  ]
+}

@@ -30,6 +30,21 @@ class EpisodeStore(Protocol):
     ) -> Page[EpisodeRecord]:
         """List episodes, optionally limited to one developer document ID."""
 
+    def list_stale_episodes(
+        self,
+        graph_uuid: str,
+        *,
+        ontology_version: int,
+        page_size: int,
+        cursor: str | None,
+    ) -> Page[EpisodeRecord]:
+        """List episodes extracted under an ontology version other than this one."""
+
+    def set_episode_ontology_version(
+        self, graph_uuid: str, uuid: str, ontology_version: int
+    ) -> None:
+        """Record the ontology version an episode's extraction committed under."""
+
     def mark_episode_processed(self, graph_uuid: str, uuid: str) -> None:
         """Mark an episode's processing as finished."""
 
