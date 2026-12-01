@@ -1,0 +1,10 @@
+{
+  "content_kept": true,
+  "key_count": 10,
+  "merged": {
+    "first": "one",
+    "third": "three"
+  },
+  "overflow_rejected": true,
+  "source_kept": true
+}

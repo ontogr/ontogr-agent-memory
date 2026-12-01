@@ -27,11 +27,16 @@ from ontogr_mem.api.validation import ListQueryValidator
 from ontogr_mem.context.instructions import InstructionsService
 from ontogr_mem.errors import InvalidIdentifierError
 from ontogr_mem.inference.ports import CrossEncoder, Embedder
+from ontogr_mem.ingestion.delete_writes import (
+    DeletionWriteService,
+)
 from ontogr_mem.ingestion.merging import MergeService
+from ontogr_mem.ingestion.update_writes import GraphUpdateService
 from ontogr_mem.ingestion.worker import TaskWorker
 from ontogr_mem.models.common import TENANT_PATTERN
 from ontogr_mem.ontology import OntologyService
 from ontogr_mem.projection.ports import Projection
+from ontogr_mem.projection.projector import OutboxProjector
 from ontogr_mem.search.visibility import FactVisibility
 from ontogr_mem.service.bootstrap import ServiceBootstrap
 from ontogr_mem.service.task_processors import TaskProcessorFactory
@@ -101,6 +106,13 @@ class AsyncMemory:
         keys = GraphKeyResolver(tenant)
         queries = ListQueryValidator()
         instructions = InstructionsService(self._memory_store)
+        projector = (
+            OutboxProjector(self._memory_store, self._projection)
+            if self._projection is not None
+            else None
+        )
+        updates = GraphUpdateService(self._memory_store, projector)
+        deletions = DeletionWriteService(self._memory_store, tenant)
         context_builder = ContextBuilder(
             self._memory_store, keys, search, self._cross_encoder
         )
@@ -117,6 +129,7 @@ class AsyncMemory:
             instructions=instructions,
             projection=self._projection,
             embedder=self._embedder,
+            deletions=deletions,
         )
         self.graph = Graphs(
             self._memory_store,
@@ -131,6 +144,8 @@ class AsyncMemory:
                 projection=self._projection,
                 embedder=self._embedder,
                 merges=MergeService(self._memory_store, tenant),
+                updates=updates,
+                deletions=deletions,
             ),
             edge=Edges(
                 self._memory_store,
@@ -141,6 +156,8 @@ class AsyncMemory:
                 explanations=explanations,
                 projection=self._projection,
                 embedder=self._embedder,
+                updates=updates,
+                deletions=deletions,
             ),
             episode=Episodes(
                 self._memory_store,
@@ -149,6 +166,8 @@ class AsyncMemory:
                 queries=queries,
                 llm=self._llm,
                 embedder=self._embedder,
+                updates=updates,
+                deletions=deletions,
             ),
             claim=Claims(self._memory_store, tenant, keys=keys, queries=queries),
             review=reviews,
@@ -158,6 +177,7 @@ class AsyncMemory:
             context=context_builder,
             projection=self._projection,
             embedder=self._embedder,
+            deletions=deletions,
         )
         self.task = Tasks(self._memory_store, tenant)
         self.context = Context(self._memory_store, tenant)

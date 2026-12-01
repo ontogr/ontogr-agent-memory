@@ -6,6 +6,15 @@ from ontogr_mem.context.instructions import InstructionsService
 from ontogr_mem.governance.policy_task import PolicySetProcessor, PolicySetWrite
 from ontogr_mem.inference.embedders import EmbeddingCache
 from ontogr_mem.inference.ports import Embedder
+from ontogr_mem.ingestion.delete_writes import (
+    EdgeDeleteWrite,
+    EpisodeDeleteProcessor,
+    EpisodeDeleteWrite,
+    GraphDeleteWrite,
+    NodeDeleteWrite,
+    PartitionDeleteProcessor,
+    UserDeleteWrite,
+)
 from ontogr_mem.ingestion.extraction import EpisodeExtractor
 from ontogr_mem.ingestion.merging import MergeTransaction, MergeWrite
 from ontogr_mem.ingestion.pipeline import (
@@ -13,7 +22,7 @@ from ontogr_mem.ingestion.pipeline import (
     EpisodeEnricher,
     EpisodeIngestionProcessor,
 )
-from ontogr_mem.ingestion.summaries import EntitySummarizer
+from ontogr_mem.ingestion.summaries import EntitySummarizer, SummaryRebuilder
 from ontogr_mem.ingestion.user_summary import UserSummarizer, UserSummaryService
 from ontogr_mem.ingestion.worker import TaskProcessor
 from ontogr_mem.ingestion.writes import EdgeAddWrite, GraphWriteProcessor, NodeAddWrite
@@ -68,11 +77,26 @@ class TaskProcessorFactory:
             for write in (
                 NodeAddWrite(),
                 EdgeAddWrite(),
+                NodeDeleteWrite(),
+                EdgeDeleteWrite(),
                 MergeWrite(merge, operation="merge"),
                 MergeWrite(merge, operation="unmerge"),
             )
         ]
         processors.append(PolicySetProcessor(memory_store, projector, PolicySetWrite()))
+        summarizer = None if small_llm is None else EntitySummarizer(small_llm)
+        processors.append(
+            EpisodeDeleteProcessor(
+                memory_store,
+                projector,
+                EpisodeDeleteWrite(),
+                SummaryRebuilder(memory_store, summarizer),
+            )
+        )
+        processors.extend(
+            PartitionDeleteProcessor(memory_store, self._projection, write)
+            for write in (GraphDeleteWrite(), UserDeleteWrite())
+        )
         if self._llm is None or small_llm is None:
             return processors
         enricher = EpisodeEnricher(

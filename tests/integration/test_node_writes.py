@@ -5,9 +5,12 @@ from typing import Any
 
 import pytest
 
-from ontogr_mem.errors import IdempotencyConflictError
+from ontogr_mem.errors import IdempotencyConflictError, NotFoundError
+from ontogr_mem.models.edges import EdgeNodeRef
 from ontogr_mem.models.nodes import NodeInput
+from ontogr_mem.settings import MemorySettings
 from tests.integration.helpers.artifacts import assert_artifact
+from tests.integration.helpers.database import StateDatabase
 from tests.integration.helpers.replay import RecordedEmbedder, recording_path
 
 
@@ -103,4 +106,147 @@ class TestGraphNode:
                 kind="artifacts",
             ),
             {"conflict_rejected": True},
+        )
+
+    async def test_update_renames_node_and_its_edges(
+        self, memory_factory: Callable[..., Any]
+    ) -> None:
+        """A rename is visible on the node and on edges that mention it."""
+        memory = await memory_factory(embedder=StubEmbedder())
+        graph = await memory.graph.create(graph_id="node-update")
+        added = await memory.graph.node.add(
+            graph.uuid, nodes=[NodeInput(name="Lyra", attributes={"role": "pilot"})]
+        )
+        done = await memory.task.wait(added.uuid, timeout=10)
+        assert done.result is not None
+        node_uuid = done.result.node_uuids[0]
+        edge = await memory.graph.edge.add(
+            graph.uuid,
+            source_node=EdgeNodeRef(uuid=node_uuid),
+            target_node=EdgeNodeRef(name="Orion"),
+            fact_name="WORKS_WITH",
+            fact="Lyra works with Orion",
+        )
+        assert (
+            await memory.task.wait(edge.task.uuid, timeout=10)
+        ).status == "succeeded"
+        before = await memory.graph.node.get(graph.uuid, node_uuid)
+
+        updated = await memory.graph.node.update(
+            graph.uuid, node_uuid, name="Lyra Vega", summary="Renamed navigator"
+        )
+        after_edge = await memory.graph.edge.get(graph.uuid, edge.edge_uuid)
+
+        assert updated.name == "Lyra Vega"
+        assert updated.summary == "Renamed navigator"
+        assert updated.labels == before.labels
+        assert updated.created_at == before.created_at
+        assert after_edge.source_node_name == "Lyra Vega"
+        assert_artifact(
+            recording_path(
+                "test_node_writes",
+                "test_update_renames_node_and_its_edges",
+                kind="artifacts",
+            ),
+            {
+                "name": updated.name,
+                "labels_kept": updated.labels == before.labels,
+                "created_at_kept": updated.created_at == before.created_at,
+                "edge_shows_new_name": after_edge.source_node_name == updated.name,
+            },
+        )
+
+    async def test_update_removes_null_attribute_key(
+        self, memory_factory: Callable[..., Any]
+    ) -> None:
+        """A null attribute removes its key and other keys remain."""
+        memory = await memory_factory(embedder=StubEmbedder())
+        graph = await memory.graph.create(graph_id="node-attribute-removal")
+        added = await memory.graph.node.add(
+            graph.uuid,
+            nodes=[
+                NodeInput(
+                    name="Orion",
+                    attributes={"role": "navigator", "home": "Pune"},
+                )
+            ],
+        )
+        done = await memory.task.wait(added.uuid, timeout=10)
+        assert done.result is not None
+
+        updated = await memory.graph.node.update(
+            graph.uuid,
+            done.result.node_uuids[0],
+            attributes={"role": None, "home": "Berlin"},
+        )
+
+        assert updated.attributes == {"home": "Berlin"}
+        assert_artifact(
+            recording_path(
+                "test_node_writes",
+                "test_update_removes_null_attribute_key",
+                kind="artifacts",
+            ),
+            {"attributes": updated.attributes},
+        )
+
+    async def test_delete_removes_claims_and_facts_but_keeps_episodes(
+        self,
+        memory_factory: Callable[..., Any],
+        settings: MemorySettings,
+    ) -> None:
+        """Deleting a node removes its claims and facts, not its episodes."""
+        memory = await memory_factory(embedder=StubEmbedder())
+        graph = await memory.graph.create(graph_id="node-delete")
+        added = await memory.graph.node.add(graph.uuid, nodes=[NodeInput(name="Lyra")])
+        node_done = await memory.task.wait(added.uuid, timeout=10)
+        assert node_done.result is not None
+        node_uuid = node_done.result.node_uuids[0]
+        edge = await memory.graph.edge.add(
+            graph.uuid,
+            source_node=EdgeNodeRef(uuid=node_uuid),
+            target_node=EdgeNodeRef(name="Orion"),
+            fact_name="WORKS_WITH",
+            fact="Lyra works with Orion",
+        )
+        edge_done = await memory.task.wait(edge.task.uuid, timeout=10)
+        assert edge_done.result is not None
+        episode_uuid = edge_done.result.episode_uuid
+        assert episode_uuid is not None
+
+        deletion = await memory.graph.node.delete(graph.uuid, node_uuid)
+        done = await memory.task.wait(deletion.uuid, timeout=10)
+
+        assert done.status == "succeeded"
+        with pytest.raises(NotFoundError):
+            await memory.graph.node.get(graph.uuid, node_uuid)
+        with pytest.raises(NotFoundError):
+            await memory.graph.edge.get(graph.uuid, edge.edge_uuid)
+        episode = await memory.graph.episode.get(graph.uuid, episode_uuid)
+        assert episode.uuid == episode_uuid
+        with StateDatabase(settings) as connection:
+            claims = connection.execute(
+                "SELECT COUNT(*) FROM claims WHERE graph_uuid=? "
+                "AND (subject_uuid=? OR object_uuid=?)",
+                (graph.uuid, node_uuid, node_uuid),
+            ).fetchone()[0]
+            facts = connection.execute(
+                "SELECT COUNT(*) FROM facts WHERE graph_uuid=? "
+                "AND (subject_uuid=? OR object_uuid=?)",
+                (graph.uuid, node_uuid, node_uuid),
+            ).fetchone()[0]
+        assert claims == 0
+        assert facts == 0
+        assert_artifact(
+            recording_path(
+                "test_node_writes",
+                "test_delete_removes_claims_and_facts_but_keeps_episodes",
+                kind="artifacts",
+            ),
+            {
+                "status": done.status,
+                "claims_removed": claims == 0,
+                "facts_removed": facts == 0,
+                "episode_kept": episode.uuid == episode_uuid,
+            },
         )

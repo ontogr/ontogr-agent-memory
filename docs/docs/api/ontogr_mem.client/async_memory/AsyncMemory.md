@@ -42,7 +42,7 @@ context = Context(self._memory_store, tenant)
 ## `graph` \{#ontogr_mem-client-async_memory-AsyncMemory-graph}
 
 ```python
-graph = Graphs(self._memory_store, tenant, keys=keys, node=Nodes(self._memory_store, tenant, keys=keys, queries=queries, search=search, projection=self._projection, embedder=self._embedder, merges=MergeService(self._memory_store, tenant)), edge=Edges(self._memory_store, tenant, keys=keys, queries=queries, visibility=visibility, explanations=explanations, projection=self._projection, embedder=self._embedder), episode=Episodes(self._memory_store, tenant, keys=keys, queries=queries, llm=self._llm, embedder=self._embedder), claim=Claims(self._memory_store, tenant, keys=keys, queries=queries), review=reviews, instructions=instructions, ontology=ontology, search=search, context=context_builder, projection=self._projection, embedder=self._embedder)
+graph = Graphs(self._memory_store, tenant, keys=keys, node=Nodes(self._memory_store, tenant, keys=keys, queries=queries, search=search, projection=self._projection, embedder=self._embedder, merges=MergeService(self._memory_store, tenant), updates=updates, deletions=deletions), edge=Edges(self._memory_store, tenant, keys=keys, queries=queries, visibility=visibility, explanations=explanations, projection=self._projection, embedder=self._embedder, updates=updates, deletions=deletions), episode=Episodes(self._memory_store, tenant, keys=keys, queries=queries, llm=self._llm, embedder=self._embedder, updates=updates, deletions=deletions), claim=Claims(self._memory_store, tenant, keys=keys, queries=queries), review=reviews, instructions=instructions, ontology=ontology, search=search, context=context_builder, projection=self._projection, embedder=self._embedder, deletions=deletions)
 ```
 
 ## `instructions` \{#ontogr_mem-client-async_memory-AsyncMemory-instructions}
@@ -72,5 +72,5 @@ task = Tasks(self._memory_store, tenant)
 ## `user` \{#ontogr_mem-client-async_memory-AsyncMemory-user}
 
 ```python
-user = Users(self._memory_store, tenant, instructions=instructions, projection=self._projection, embedder=self._embedder)
+user = Users(self._memory_store, tenant, instructions=instructions, projection=self._projection, embedder=self._embedder, deletions=deletions)
 ```
