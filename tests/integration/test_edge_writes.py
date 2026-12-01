@@ -12,7 +12,10 @@ import pytest
 from ontogr_mem.errors import IdempotencyConflictError, NotFoundError
 from ontogr_mem.models.edges import EdgeNodeRef
 from ontogr_mem.models.ontology import EdgeType
+from ontogr_mem.models.policy import SourceClass
+from ontogr_mem.settings import MemorySettings
 from tests.integration.helpers.artifacts import assert_artifact
+from tests.integration.helpers.database import StateDatabase
 from tests.integration.helpers.replay import RecordedEmbedder, recording_path
 
 
@@ -343,6 +346,77 @@ class TestGraphEdge:
             },
         )
 
+    async def test_update_voids_old_statement_and_expires_its_fact(
+        self,
+        memory_factory: Callable[..., Any],
+        settings: MemorySettings,
+    ) -> None:
+        """An update voids the old claim and keeps its expired fact in history."""
+        memory = await memory_factory(embedder=StubEmbedder())
+        graph = await memory.graph.create(graph_id="edge-update")
+        await memory.graph.set_ontology(
+            graph.uuid,
+            entity_types=[],
+            edge_types=[EdgeType(name="LIVES_IN", cardinality="single")],
+        )
+        first = await memory.graph.edge.add(
+            graph.uuid,
+            source_node=EdgeNodeRef(name="Lyra"),
+            target_node=EdgeNodeRef(name="Pune"),
+            fact_name="LIVES_IN",
+            fact="Lyra lives in Pune",
+        )
+        assert (
+            await memory.task.wait(first.task.uuid, timeout=10)
+        ).status == "succeeded"
+        before = await memory.graph.edge.get(graph.uuid, first.edge_uuid)
+
+        updated = await memory.graph.edge.update(
+            graph.uuid,
+            first.edge_uuid,
+            fact="Lyra lives in Berlin",
+            attributes={"source": "directory"},
+        )
+
+        assert updated.uuid != first.edge_uuid
+        assert updated.fact == "Lyra lives in Berlin"
+        assert updated.attributes == {"source": "directory"}
+        assert (await memory.graph.edge.get(graph.uuid, updated.uuid)).fact == (
+            "Lyra lives in Berlin"
+        )
+        with StateDatabase(settings) as connection:
+            old_fact = connection.execute(
+                "SELECT expired_at FROM facts WHERE uuid=?", (first.edge_uuid,)
+            ).fetchone()
+            voids = connection.execute(
+                "SELECT COUNT(*) FROM claims WHERE graph_uuid=? AND kind='void'",
+                (graph.uuid,),
+            ).fetchone()[0]
+            history = connection.execute(
+                "SELECT COUNT(*) FROM fact_history WHERE fact_uuid=?",
+                (first.edge_uuid,),
+            ).fetchone()[0]
+        assert old_fact is not None and old_fact[0] is not None
+        assert voids == 1
+        assert updated.episode_uuids != before.episode_uuids
+        claims = (await memory.graph.claim.list(graph.uuid)).items
+        assert {claim.source_class for claim in claims} == {SourceClass.UNLABELED}
+        assert history >= 1
+        assert before.fact == "Lyra lives in Pune"
+        assert_artifact(
+            recording_path(
+                "test_edge_writes",
+                "test_update_voids_old_statement_and_expires_its_fact",
+                kind="artifacts",
+            ),
+            {
+                "new_fact": updated.fact,
+                "new_uuid": updated.uuid != first.edge_uuid,
+                "old_fact_expired": old_fact[0] is not None,
+                "void_claims": voids,
+            },
+        )
+
     async def test_a_repeated_statement_adds_support_to_one_edge(
         self, memory_factory: Callable[..., Any]
     ) -> None:
@@ -365,3 +439,125 @@ class TestGraphEdge:
 
         assert [edge.fact for edge in edges] == ["Lyra lives in Pune"]
         assert len(edges[0].episode_uuids) == 2
+
+    async def test_update_of_a_higher_ranked_fact_opens_a_review(
+        self, memory_factory: Callable[..., Any]
+    ) -> None:
+        """A correction cannot replace a statement from a stronger source."""
+        memory = await memory_factory(embedder=StubEmbedder())
+        graph = await memory.graph.create(graph_id="edge-update-outranked")
+        first = await memory.graph.edge.add(
+            graph.uuid,
+            source_node=EdgeNodeRef(name="Lyra"),
+            target_node=EdgeNodeRef(name="Pune"),
+            fact_name="LIVES_IN",
+            fact="Lyra lives in Pune",
+            source_class=SourceClass.RECORD,
+        )
+        await memory.task.wait(first.task.uuid, timeout=10)
+
+        kept = await memory.graph.edge.update(
+            graph.uuid, first.edge_uuid, fact="Lyra lives in Berlin"
+        )
+
+        assert kept.uuid == first.edge_uuid
+        assert kept.fact == "Lyra lives in Pune"
+        reviews = await memory.graph.review.list(graph.uuid)
+        assert [item.kind for item in reviews.items] == ["outranked_correction"]
+
+    async def test_delete_keeps_earlier_corrections(
+        self, memory_factory: Callable[..., Any]
+    ) -> None:
+        """Deleting the newest correction restores only the statement before it."""
+        memory = await memory_factory(embedder=StubEmbedder())
+        graph = await memory.graph.create(graph_id="edge-delete-chain")
+        await memory.graph.set_ontology(
+            graph.uuid,
+            entity_types=[],
+            edge_types=[EdgeType(name="LIVES_IN", cardinality="single")],
+        )
+        first = await memory.graph.edge.add(
+            graph.uuid,
+            source_node=EdgeNodeRef(name="Lyra"),
+            target_node=EdgeNodeRef(name="Pune"),
+            fact_name="LIVES_IN",
+            fact="Lyra lives in Pune",
+        )
+        await memory.task.wait(first.task.uuid, timeout=10)
+        second = await memory.graph.edge.update(
+            graph.uuid, first.edge_uuid, fact="Lyra lives in Berlin"
+        )
+        third = await memory.graph.edge.update(
+            graph.uuid, second.uuid, fact="Lyra lives in Delhi"
+        )
+
+        deletion = await memory.graph.edge.delete(
+            graph.uuid, third.uuid, idempotency_key="delete-newest"
+        )
+        done = await memory.task.wait(deletion.uuid, timeout=10)
+        repeated = await memory.graph.edge.delete(
+            graph.uuid, third.uuid, idempotency_key="delete-newest"
+        )
+
+        assert done.status == "succeeded"
+        assert repeated.uuid == deletion.uuid
+        edges = (await memory.graph.edge.list(graph.uuid)).items
+        assert [edge.fact for edge in edges] == ["Lyra lives in Berlin"]
+
+    async def test_delete_reopens_earlier_fact_with_review(
+        self,
+        memory_factory: Callable[..., Any],
+        settings: MemorySettings,
+    ) -> None:
+        """Deleting the current edge reopens the fact it replaced."""
+        memory = await memory_factory(embedder=StubEmbedder())
+        graph = await memory.graph.create(graph_id="edge-delete")
+        await memory.graph.set_ontology(
+            graph.uuid,
+            entity_types=[],
+            edge_types=[EdgeType(name="LIVES_IN", cardinality="single")],
+        )
+        first = await memory.graph.edge.add(
+            graph.uuid,
+            source_node=EdgeNodeRef(name="Lyra"),
+            target_node=EdgeNodeRef(name="Pune"),
+            fact_name="LIVES_IN",
+            fact="Lyra lives in Pune",
+        )
+        assert (
+            await memory.task.wait(first.task.uuid, timeout=10)
+        ).status == "succeeded"
+        updated = await memory.graph.edge.update(
+            graph.uuid, first.edge_uuid, fact="Lyra lives in Berlin"
+        )
+        current = await memory.graph.edge.get(graph.uuid, updated.uuid)
+        deletion = await memory.graph.edge.delete(graph.uuid, current.uuid)
+        done = await memory.task.wait(deletion.uuid, timeout=10)
+
+        assert done.status == "succeeded"
+        reopened = await memory.graph.edge.get(graph.uuid, first.edge_uuid)
+        assert reopened.fact == "Lyra lives in Pune"
+        reviews = await memory.graph.review.list(graph.uuid, status="open")
+        assert any(item.kind == "reopened" for item in reviews.items)
+        claims = await memory.graph.claim.list(graph.uuid)
+        assert not any(claim.fact == "Lyra lives in Berlin" for claim in claims.items)
+        with StateDatabase(settings) as connection:
+            current_rows = connection.execute(
+                "SELECT COUNT(*) FROM facts WHERE uuid=?", (current.uuid,)
+            ).fetchone()[0]
+        assert current_rows == 0
+        assert_artifact(
+            recording_path(
+                "test_edge_writes",
+                "test_delete_reopens_earlier_fact_with_review",
+                kind="artifacts",
+            ),
+            {
+                "status": done.status,
+                "reopened": reopened.fact,
+                "reopened_review": any(
+                    item.kind == "reopened" for item in reviews.items
+                ),
+                "deleted_fact": current_rows == 0,
+            },
+        )

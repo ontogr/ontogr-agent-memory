@@ -10,15 +10,22 @@ from pydantic_ai.models import Model
 
 from ontogr_mem.api.graphs import GraphKeyResolver
 from ontogr_mem.api.validation import ListQueryValidator
-from ontogr_mem.errors import NotFoundError
+from ontogr_mem.errors import ConfigurationError, InvalidRequestError, NotFoundError
 from ontogr_mem.inference.ports import Embedder
+from ontogr_mem.ingestion.delete_writes import DeletionWriteService
 from ontogr_mem.ingestion.pipeline import EpisodeIngestionService
+from ontogr_mem.ingestion.update_writes import GraphUpdateService
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
-from ontogr_mem.models.common import IdentifierValidator, Page
+from ontogr_mem.models.common import (
+    METADATA_KEY_PATTERN,
+    IdentifierValidator,
+    Page,
+)
 from ontogr_mem.models.episodes import AddEpisodeResult, Episode
 from ontogr_mem.models.policy import SourceClass
 from ontogr_mem.models.records import ClaimRecord, EpisodeRecord
 from ontogr_mem.models.search import SearchFilters, SearchFilterValidator
+from ontogr_mem.models.tasks import Task
 from ontogr_mem.search.validation import SearchRequestValidator
 
 
@@ -56,6 +63,47 @@ class EpisodeMetadataAssembler:
         return episode_uuids, self.union(episode_uuids)
 
 
+class EpisodeMetadataValidator:
+    """Merge metadata updates without changing an episode's source fields."""
+
+    MAX_KEYS = 10
+
+    def merge(
+        self, existing: dict[str, Any], supplied: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Apply additions and removals, then enforce the key limit."""
+        merged = dict(existing)
+        additions: dict[str, Any] = {}
+        for key, value in supplied.items():
+            if value is None:
+                merged.pop(key, None)
+                continue
+            self._check(key, value)
+            additions[key] = value
+        merged.update(additions)
+        if len(merged) > self.MAX_KEYS:
+            raise InvalidRequestError(
+                "Episode metadata holds at most ten keys.", "metadata"
+            )
+        return merged
+
+    @staticmethod
+    def _check(key: str, value: Any) -> None:
+        """Reject a metadata key or value outside the supported shape."""
+        if not METADATA_KEY_PATTERN.fullmatch(key):
+            raise InvalidRequestError("Invalid metadata key.", "metadata")
+        scalars = (str, int, float, bool)
+        if isinstance(value, list):
+            if not value or not all(isinstance(item, scalars) for item in value):
+                raise InvalidRequestError(
+                    "Metadata arrays must be non-empty and scalar.", "metadata"
+                )
+        elif not isinstance(value, scalars):
+            raise InvalidRequestError(
+                "Metadata values must be scalar or scalar arrays.", "metadata"
+            )
+
+
 class Episodes:
     """Read source episodes from one tenant's memory store."""
 
@@ -68,6 +116,8 @@ class Episodes:
         queries: ListQueryValidator,
         llm: Model | None = None,
         embedder: Embedder | None = None,
+        updates: GraphUpdateService | None = None,
+        deletions: DeletionWriteService | None = None,
     ) -> None:
         """Bind the namespace to a memory store, its collaborators and ingest models."""
         self._memory_store = memory_store
@@ -76,6 +126,9 @@ class Episodes:
         self._queries = queries
         self._llm = llm
         self._embedder = embedder
+        self._updates = updates
+        self._deletions = deletions
+        self._metadata_validator = EpisodeMetadataValidator()
 
     async def add(
         self,
@@ -138,6 +191,53 @@ class Episodes:
             source_class=source_class,
             strict_ontology=strict_ontology,
             idempotency_key=idempotency_key,
+        )
+
+    async def update(
+        self,
+        graph_uuid: str,
+        episode_uuid: str,
+        *,
+        metadata: dict[str, Any],
+    ) -> Episode:
+        """Merge metadata keys into an episode and return the updated record.
+
+        A null value removes a key; an omitted key keeps its stored value. The
+        content, source and reference time are never changed.
+        """
+        if self._updates is None:
+            raise ConfigurationError("Episode updates are not configured.")
+        identifier = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
+        episode_id = IdentifierValidator.parse_uuid(episode_uuid, "episode_uuid")
+        key = await self._memory_store.read(
+            lambda transaction: self._keys.resolve(transaction, identifier)
+        )
+        existing = await self._memory_store.read(
+            lambda transaction: transaction.get_episode(key.graph_uuid, episode_id)
+        )
+        if existing is None:
+            raise NotFoundError(f"Episode {episode_id} does not exist")
+        merged = self._metadata_validator.merge(existing.metadata, metadata)
+        record = await self._updates.update_episode(key, episode_id, metadata=merged)
+        return await self.get(graph_uuid, record.uuid)
+
+    async def delete(
+        self,
+        graph_uuid: str,
+        episode_uuid: str,
+        *,
+        idempotency_key: str | None = None,
+    ) -> Task:
+        """Queue removal of an episode, its claims and unsupported records."""
+        if self._deletions is None:
+            raise ConfigurationError("Episode deletes are not configured.")
+        identifier = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
+        episode_id = IdentifierValidator.parse_uuid(episode_uuid, "episode_uuid")
+        key = await self._memory_store.read(
+            lambda transaction: self._keys.resolve(transaction, identifier)
+        )
+        return await self._deletions.delete_episode(
+            key.graph_uuid, episode_id, idempotency_key=idempotency_key
         )
 
     async def get(self, graph_uuid: str, episode_uuid: str) -> Episode:

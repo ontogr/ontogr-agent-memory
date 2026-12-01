@@ -13,6 +13,7 @@ from ontogr_mem.context.instructions import InstructionsService
 from ontogr_mem.errors import ConfigurationError, InvalidRequestError, NotFoundError
 from ontogr_mem.inference.embedders import EmbeddingCache
 from ontogr_mem.inference.ports import Embedder
+from ontogr_mem.ingestion.delete_writes import DeletionWriteService
 from ontogr_mem.ingestion.lease import GraphWriterLease
 from ontogr_mem.ingestion.user_node import UserNode
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
@@ -21,6 +22,7 @@ from ontogr_mem.models.common import GraphKey, IdentifierValidator, Page
 from ontogr_mem.models.context import Instruction, InstructionSet
 from ontogr_mem.models.graphs import Graph
 from ontogr_mem.models.nodes import Node
+from ontogr_mem.models.tasks import Task
 from ontogr_mem.models.users import (
     EmailLookup,
     SortOrder,
@@ -51,6 +53,7 @@ class Users:
         instructions: InstructionsService,
         projection: Projection | None = None,
         embedder: Embedder | None = None,
+        deletions: DeletionWriteService | None = None,
     ) -> None:
         """Bind the namespace to a memory store, collaborators and graph adapters."""
         self._memory_store = memory_store
@@ -58,6 +61,7 @@ class Users:
         self._instructions = instructions
         self._projection = projection
         self._embedder = embedder
+        self._deletions = deletions
 
     async def create(
         self,
@@ -333,6 +337,19 @@ class Users:
             )
 
         return await self._memory_store.write(write)
+
+    async def delete(self, uuid: str, *, idempotency_key: str | None = None) -> Task:
+        """Queue removal of a user, the user graph and its projection."""
+        if self._deletions is None:
+            raise ConfigurationError("User deletes are not configured.")
+        identifier = IdentifierValidator.parse_uuid(uuid, "uuid")
+        if await self._memory_store.read(
+            lambda transaction: transaction.get_user(self._tenant, identifier) is None
+        ):
+            raise NotFoundError(f"User {identifier} does not exist")
+        return await self._deletions.delete_user(
+            identifier, idempotency_key=idempotency_key
+        )
 
     async def list(
         self,

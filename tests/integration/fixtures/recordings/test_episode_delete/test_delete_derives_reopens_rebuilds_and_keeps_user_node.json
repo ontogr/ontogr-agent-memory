@@ -1,0 +1,22 @@
+{
+  "61337480677d606ed6dc64b27b53942ff84940339bfa233cffb8eaf2d87a7df8": {
+    "kind": "response",
+    "parts": [
+      {
+        "content": "The text says Ada lives in Pune. That's the only fact about Pune. Summarize.",
+        "id": "reasoning_content",
+        "part_kind": "thinking",
+        "signature": null
+      },
+      {
+        "args": "{\"summaries\": [{\"index\": 0, \"summary\": \"Pune is a city where Ada lives.\"}]}",
+        "id": null,
+        "part_kind": "tool-call",
+        "tool_call_id": "chatcmpl-tool-9ee67811eb5b5ac9",
+        "tool_kind": null,
+        "tool_name": "final_result"
+      }
+    ],
+    "workspace_ref": null
+  }
+}

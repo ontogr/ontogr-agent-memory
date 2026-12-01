@@ -11,8 +11,9 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from ontogr_mem.context.instructions import InstructionsService
-from ontogr_mem.errors import InvalidRequestError, NotFoundError
+from ontogr_mem.errors import ConfigurationError, InvalidRequestError, NotFoundError
 from ontogr_mem.inference.ports import Embedder
+from ontogr_mem.ingestion.delete_writes import DeletionWriteService
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
 from ontogr_mem.models.claims import Claim, Modality
 from ontogr_mem.models.common import GraphKey, IdentifierValidator, Page
@@ -35,6 +36,7 @@ from ontogr_mem.models.graphs import (
 from ontogr_mem.models.nodes import Node
 from ontogr_mem.models.ontology import EdgeType, EntityType, Ontology
 from ontogr_mem.models.search import SearchFilters, Subgraph
+from ontogr_mem.models.tasks import Task
 from ontogr_mem.ontology import OntologyService
 from ontogr_mem.projection.ports import Projection
 
@@ -118,6 +120,7 @@ class Graphs:
         context: ContextBuilderPort,
         projection: Projection | None = None,
         embedder: Embedder | None = None,
+        deletions: DeletionWriteService | None = None,
     ) -> None:
         """Bind the namespace to the memory store, one tenant, and its collaborators."""
         self._memory_store = memory_store
@@ -134,6 +137,7 @@ class Graphs:
         self.search = search
         self._projection = projection
         self._embedder = embedder
+        self._deletions = deletions
 
     async def create(
         self,
@@ -285,6 +289,31 @@ class Graphs:
             )
 
         return await self._memory_store.write(write)
+
+    async def delete(
+        self, graph_uuid: str, *, idempotency_key: str | None = None
+    ) -> Task:
+        """Queue permanent removal of a standard graph and its projection.
+
+        A user graph is rejected. Calling this method marks the graph deleting
+        and fails its unfinished tasks before the removal task runs.
+
+        Raises:
+            ConfigurationError: Deletion is not configured.
+            InvalidIdentifierError: The graph UUID is malformed.
+            InvalidRequestError: The graph is a user graph.
+            NotFoundError: No matching graph exists in the tenant.
+        """
+        if self._deletions is None:
+            raise ConfigurationError("Graph deletes are not configured.")
+        identifier = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
+        key = await self._memory_store.read(
+            lambda transaction: self._keys.resolve(transaction, identifier)
+        )
+        return await self._deletions.delete_graph(
+            key.graph_uuid,
+            idempotency_key=idempotency_key,
+        )
 
     async def list(
         self,

@@ -12,7 +12,9 @@ from ontogr_mem.api.graphs import GraphKeyResolver
 from ontogr_mem.api.validation import ListQueryValidator
 from ontogr_mem.errors import ConfigurationError, InvalidRequestError, NotFoundError
 from ontogr_mem.inference.ports import Embedder
+from ontogr_mem.ingestion.delete_writes import DeletionWriteService
 from ontogr_mem.ingestion.merging import MergeService
+from ontogr_mem.ingestion.update_writes import GraphUpdateService
 from ontogr_mem.ingestion.writes import DirectWriteService
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
 from ontogr_mem.models.common import IdentifierValidator, Page
@@ -50,6 +52,8 @@ class Nodes:
         projection: Projection | None = None,
         embedder: Embedder | None = None,
         merges: MergeService | None = None,
+        updates: GraphUpdateService | None = None,
+        deletions: DeletionWriteService | None = None,
     ) -> None:
         """Bind the namespace to a memory store, one tenant, and its collaborators."""
         self._memory_store = memory_store
@@ -60,6 +64,8 @@ class Nodes:
         self._projection = projection
         self._embedder = embedder
         self._merges = merges
+        self._updates = updates
+        self._deletions = deletions
 
     async def add(
         self,
@@ -98,6 +104,59 @@ class Nodes:
             key.graph_uuid,
             nodes=parsed,
             idempotency_key=idempotency_key,
+        )
+
+    async def update(
+        self,
+        graph_uuid: str,
+        node_uuid: str,
+        *,
+        name: str | None = None,
+        summary: str | None = None,
+        attributes: dict[str, Any] | None = None,
+    ) -> Node:
+        """Change a node's name, summary and attributes, then return it.
+
+        Only supplied fields change. A null attribute value removes that key.
+        Labels, identifiers and the creation time are never changed.
+
+        Raises:
+            ConfigurationError: No projection is configured for direct writes.
+            NotFoundError: The graph or node does not exist in the tenant.
+        """
+        if self._updates is None:
+            raise ConfigurationError("Node updates are not configured.")
+        identifier = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
+        entity_id = IdentifierValidator.parse_uuid(node_uuid, "node_uuid")
+        key = await self._memory_store.read(
+            lambda transaction: self._keys.resolve(transaction, identifier)
+        )
+        record = await self._updates.update_node(
+            key,
+            entity_id,
+            name=name,
+            summary=summary,
+            attributes=attributes,
+        )
+        return await self.get(graph_uuid, record.uuid)
+
+    async def delete(
+        self,
+        graph_uuid: str,
+        node_uuid: str,
+        *,
+        idempotency_key: str | None = None,
+    ) -> Task:
+        """Queue removal of a node, its claims and its derived facts."""
+        if self._deletions is None:
+            raise ConfigurationError("Node deletes are not configured.")
+        identifier = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
+        entity_id = IdentifierValidator.parse_uuid(node_uuid, "node_uuid")
+        key = await self._memory_store.read(
+            lambda transaction: self._keys.resolve(transaction, identifier)
+        )
+        return await self._deletions.delete_node(
+            key.graph_uuid, entity_id, idempotency_key=idempotency_key
         )
 
     async def merge(

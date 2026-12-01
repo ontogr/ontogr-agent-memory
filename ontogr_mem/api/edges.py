@@ -12,6 +12,8 @@ from ontogr_mem.api.review import ExplanationService
 from ontogr_mem.api.validation import ListQueryValidator
 from ontogr_mem.errors import ConfigurationError, InvalidRequestError, NotFoundError
 from ontogr_mem.inference.ports import Embedder
+from ontogr_mem.ingestion.delete_writes import DeletionWriteService
+from ontogr_mem.ingestion.update_writes import GraphUpdateService
 from ontogr_mem.ingestion.writes import DirectWriteService
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
 from ontogr_mem.models.common import IdentifierValidator, Page
@@ -20,6 +22,7 @@ from ontogr_mem.models.policy import SourceClass
 from ontogr_mem.models.records import FactRecord
 from ontogr_mem.models.review import Explanation
 from ontogr_mem.models.search import SearchFilters, SearchFilterValidator
+from ontogr_mem.models.tasks import Task
 from ontogr_mem.projection.ports import Projection
 from ontogr_mem.search.filters import FactFilterMatcher
 from ontogr_mem.search.paging import RecordPageBuilder
@@ -45,6 +48,8 @@ class Edges:
         explanations: ExplanationService,
         projection: Projection | None = None,
         embedder: Embedder | None = None,
+        updates: GraphUpdateService | None = None,
+        deletions: DeletionWriteService | None = None,
     ) -> None:
         """Bind the namespace to a memory store, one tenant, and its collaborators."""
         self._memory_store = memory_store
@@ -55,6 +60,8 @@ class Edges:
         self._explanations = explanations
         self._projection = projection
         self._embedder = embedder
+        self._updates = updates
+        self._deletions = deletions
 
     async def add(
         self,
@@ -126,6 +133,52 @@ class Edges:
             source_id=source_id,
             source_class=source_class,
             idempotency_key=idempotency_key,
+        )
+
+    async def update(
+        self,
+        graph_uuid: str,
+        edge_uuid: str,
+        *,
+        fact: str | None = None,
+        attributes: dict[str, Any] | None = None,
+    ) -> Edge:
+        """Replace a statement, voiding the old one and asserting the new one.
+
+        The earlier fact stays in history with an expiration time. The returned
+        edge is the newly derived fact.
+        """
+        if self._updates is None:
+            raise ConfigurationError("Edge updates are not configured.")
+        if fact is not None and not fact.strip():
+            raise InvalidRequestError("fact must not be empty.", "fact")
+        identifier = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
+        fact_id = IdentifierValidator.parse_uuid(edge_uuid, "edge_uuid")
+        key = await self._memory_store.read(
+            lambda transaction: self._keys.resolve(transaction, identifier)
+        )
+        record = await self._updates.update_edge(
+            key, fact_id, fact=fact, attributes=attributes
+        )
+        return await self.get(graph_uuid, record.uuid)
+
+    async def delete(
+        self,
+        graph_uuid: str,
+        edge_uuid: str,
+        *,
+        idempotency_key: str | None = None,
+    ) -> Task:
+        """Queue permanent removal of an edge's supporting claims."""
+        if self._deletions is None:
+            raise ConfigurationError("Edge deletes are not configured.")
+        identifier = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
+        fact_id = IdentifierValidator.parse_uuid(edge_uuid, "edge_uuid")
+        key = await self._memory_store.read(
+            lambda transaction: self._keys.resolve(transaction, identifier)
+        )
+        return await self._deletions.delete_edge(
+            key.graph_uuid, fact_id, idempotency_key=idempotency_key
         )
 
     async def get(
