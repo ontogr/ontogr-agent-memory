@@ -1,0 +1,9 @@
+{
+  "multi_targets": [
+    "Berlin",
+    "Pune"
+  ],
+  "single_targets": [
+    "Berlin"
+  ]
+}

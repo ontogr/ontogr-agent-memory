@@ -7,11 +7,17 @@ from uuid import uuid4
 
 from pydantic import ValidationError
 
-from ontogr_mem.errors import InvalidRequestError, NotFoundError
+from ontogr_mem.api.episodes import EpisodeMetadataAssembler
+from ontogr_mem.errors import ConfigurationError, InvalidRequestError, NotFoundError
+from ontogr_mem.inference.embedders import EmbeddingCache
+from ontogr_mem.inference.ports import Embedder
+from ontogr_mem.ingestion.lease import GraphWriterLease
+from ontogr_mem.ingestion.user_node import UserNode
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
 from ontogr_mem.models._validation import MetadataValue
-from ontogr_mem.models.common import IdentifierValidator, Page
+from ontogr_mem.models.common import GraphKey, IdentifierValidator, Page
 from ontogr_mem.models.graphs import Graph
+from ontogr_mem.models.nodes import Node
 from ontogr_mem.models.users import (
     EmailLookup,
     SortOrder,
@@ -22,6 +28,9 @@ from ontogr_mem.models.users import (
     UserOrderBy,
     UserUpdate,
 )
+from ontogr_mem.projection.ports import Projection
+from ontogr_mem.projection.projector import OutboxProjector
+from ontogr_mem.projection.records import OutboxBatch
 
 
 class Users:
@@ -31,10 +40,19 @@ class Users:
     All methods are async and every read is scoped to the tenant given at construction.
     """
 
-    def __init__(self, memory_store: MemoryStore, tenant: str) -> None:
-        """Bind the namespace to one tenant and its memory store."""
+    def __init__(
+        self,
+        memory_store: MemoryStore,
+        tenant: str,
+        *,
+        projection: Projection | None = None,
+        embedder: Embedder | None = None,
+    ) -> None:
+        """Bind the namespace to a memory store, collaborators and graph adapters."""
         self._memory_store = memory_store
         self._tenant = tenant
+        self._projection = projection
+        self._embedder = embedder
 
     async def create(
         self,
@@ -132,6 +150,69 @@ class Users:
         if user is None:
             raise NotFoundError(f"User {identifier} does not exist")
         return user
+
+    async def get_node(self, user_uuid: str) -> Node:
+        """Return the user node, creating it once when an embedder is configured.
+
+        Args:
+            user_uuid: UUID of the user whose graph holds the node.
+
+        Returns:
+            The user node with its newest supporting episodes.
+
+        Raises:
+            ConfigurationError: No embedder or projection is configured.
+            InvalidIdentifierError: The UUID is malformed.
+            NotFoundError: No user with this UUID exists in the tenant.
+        """
+        if self._embedder is None or self._projection is None:
+            raise ConfigurationError("An embedder is required to read the user node.")
+        identifier = IdentifierValidator.parse_uuid(user_uuid, "user_uuid")
+
+        def find_user(transaction: MemoryStoreTransaction) -> User | None:
+            return transaction.get_user(self._tenant, identifier)
+
+        user = await self._memory_store.read(find_user)
+        if user is None:
+            raise NotFoundError(f"User {identifier} does not exist")
+        key = GraphKey(self._tenant, user.graph_uuid)
+        lease = GraphWriterLease(self._memory_store, key.graph_uuid)
+        async with lease:
+            node = await self._memory_store.read(
+                lambda transaction: UserNode.load(transaction, key)
+            )
+            entity = node.entity
+            if entity is None:
+                entity = node.new_entity(datetime.now(UTC))
+                await EmbeddingCache(self._memory_store, self._embedder).ensure(
+                    key, [entity.name]
+                )
+
+                def commit(transaction: MemoryStoreTransaction) -> None:
+                    lease.require_current(transaction)
+                    transaction.upsert_entity(self._tenant, entity)
+                    batch = OutboxBatch(transaction, key.graph_uuid)
+                    batch.entity(entity)
+                    batch.append("")
+
+                await self._memory_store.write(commit)
+                await OutboxProjector(self._memory_store, self._projection).project(
+                    key, require_writer=lease.require_current
+                )
+
+        def read_node(transaction: MemoryStoreTransaction) -> Node:
+            episodes = transaction.episodes_of_entity(key.graph_uuid, entity.uuid)
+            metadata = EpisodeMetadataAssembler(transaction, key.graph_uuid).union(
+                episodes[:100]
+            )
+            return Node.from_record(
+                entity,
+                episode_uuids=episodes,
+                metadata=metadata,
+                user_uuid=identifier,
+            )
+
+        return await self._memory_store.read(read_node)
 
     async def lookup(self, *, user_id: str) -> User:
         """Return one user by its external identifier.
