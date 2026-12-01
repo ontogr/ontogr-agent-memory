@@ -12,10 +12,14 @@ stored facts.
 - Python 3.11 or newer and [uv](https://docs.astral.sh/uv/).
 - A FalkorDB graph on loopback. Start it with `docker compose up -d --wait
   falkordb` from a clone of the repository or a copy of `compose.yaml`.
-- A model endpoint with an API key. Set `MEMORY_LLM_MODEL`,
-  `MEMORY_LLM_BASE_URL`, and `MEMORY_LLM_API_KEY` in the environment or in a
-  `.env` file in the working directory. A name without a protocol prefix uses
-  OpenAI-compatible chat.
+- A model endpoint with an API key. Set `LLM_MODEL`, `LLM_BASE_URL`, and
+  `LLM_API_KEY` in the environment or in a `.env` file in the working directory.
+  A name with the `anthropic:` prefix uses the Anthropic API; any other name
+  uses an OpenAI-compatible chat endpoint.
+- Embeddings run locally with the FastEmbed model
+  `ibm-granite/granite-embedding-small-english-r2`, downloaded on first use. Set
+  both `MEMORY_EMBEDDING_MODEL` and `MEMORY_EMBEDDING_BASE_URL` to use an
+  embedding endpoint instead.
 
 ## Start the graph and install the command
 
@@ -43,8 +47,9 @@ state store opens again.
 ## Recall the fact
 
 Start the chat again with the same tenant and ask about the fact. The agent
-calls `search_memory` and reads the stored fact; no earlier messages are sent to
-the model. A search can report `indexing` while a write job is still running.
+calls `search` and reads the stored fact; no earlier messages are sent to the
+model. A fact written in the last session may not be searchable until its
+extraction job has finished.
 
 The `chat --ontology` flag has been removed. To use a custom ontology with a
 chat-like host, set it in the server settings file or connect through

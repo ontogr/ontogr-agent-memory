@@ -13,10 +13,14 @@ from uuid import uuid4
 from pydantic_ai import Agent
 from pydantic_ai.messages import ModelMessage
 
-from ontogr_mem.client import Memory
+from ontogr_mem.client import AsyncMemory
+from ontogr_mem.defaults import DEFAULT_GRAPH_ID
+from ontogr_mem.errors import NotFoundError, TaskTimeoutError
+from ontogr_mem.models.tasks import TaskStatus
 
 
 _DRAIN_TIMEOUT_SECONDS = 30.0
+_TASK_STATUSES: tuple[TaskStatus, ...] = ("pending", "processing")
 
 
 async def _read_line(input_fn: Callable[[str], str]) -> str:
@@ -54,11 +58,36 @@ async def _read_line(input_fn: Callable[[str], str]) -> str:
     return await future
 
 
-async def _drain(memory: Memory, output: TextIO) -> None:
+async def _wait_for_pending_tasks(memory: AsyncMemory) -> None:
+    """Wait for every unfinished task in the tenant, following result pages."""
+    for status in _TASK_STATUSES:
+        cursor: str | None = None
+        while True:
+            page = await memory.task.list(status=status, cursor=cursor)
+            for task in page.items:
+                try:
+                    await memory.task.wait(task.uuid, timeout=_DRAIN_TIMEOUT_SECONDS)
+                except TaskTimeoutError as error:
+                    raise TimeoutError(error.message) from error
+            cursor = page.next_cursor
+            if cursor is None:
+                break
+
+
+async def default_graph_uuid(memory: AsyncMemory) -> str:
+    """Return the UUID of the shared default graph, creating it on first use."""
+    try:
+        graph = await memory.graph.lookup(graph_id=DEFAULT_GRAPH_ID)
+    except NotFoundError:
+        graph = await memory.graph.create(graph_id=DEFAULT_GRAPH_ID, name="default")
+    return graph.uuid
+
+
+async def _drain(memory: AsyncMemory, output: TextIO) -> None:
     """Wait at most 30 seconds; a Ctrl-C during saving cancels the wait."""
     output.write("\nsaving memory... press Ctrl-C to stop waiting\n")
     output.flush()
-    task = asyncio.create_task(memory.drain())
+    task = asyncio.create_task(_wait_for_pending_tasks(memory))
     loop = asyncio.get_running_loop()
     previous_handler = None
     if threading.current_thread() is threading.main_thread():
@@ -80,13 +109,13 @@ async def _drain(memory: Memory, output: TextIO) -> None:
 
 
 async def run_chat(
-    memory: Memory,
+    memory: AsyncMemory,
     agent: Agent[Any, str],
     *,
     input_fn: Callable[[str], str] = input,
     output: TextIO = sys.stdout,
 ) -> None:
-    """Run text Turns with process-local history, then drain queued writes.
+    """Stream text Turns with process-local history, then wait for pending tasks.
 
     Args:
         memory: Open client that remains open until this function returns.
