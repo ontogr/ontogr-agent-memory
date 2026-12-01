@@ -6,7 +6,7 @@ sidebar_label: AsyncMemory
 # `ontogr_mem.client.async_memory.AsyncMemory` \{#ontogr_mem-client-async_memory-AsyncMemory}
 
 ```python
-AsyncMemory(tenant:str, *, llm:Model | None = None, small_llm:Model | None = None, embedder:Embedder | None = None, cross_encoder:CrossEncoder | None = None, settings:MemorySettings | None = None, run_worker:bool = True, worker_concurrency:int = 4) -> None
+AsyncMemory(tenant:str, *, llm:Model | None = None, small_llm:Model | None = None, embedder:Embedder | None = None, cross_encoder:CrossEncoder | None = None, settings:MemorySettings | None = None, run_worker:bool = True, worker_concurrency:int = 4, principal:Principal | None = None) -> None
 ```
 
 Open memory for one tenant.
@@ -22,6 +22,10 @@ Open memory for one tenant.
 - [**policy**](#ontogr_mem-client-async_memory-AsyncMemory-policy) – Read and change authority policies.
 - [**privacy**](#ontogr_mem-client-async_memory-AsyncMemory-privacy) – Plan and execute erasure operations.
 - [**data**](#ontogr_mem-client-async_memory-AsyncMemory-data) – Read statistics and export or clear the tenant's data.
+
+When a principal is given, every public method of every namespace requires
+one grant on this client's tenant, and a refused call raises NotFoundError.
+Without a principal the client has full rights in its tenant.
 
 **Functions:**
 

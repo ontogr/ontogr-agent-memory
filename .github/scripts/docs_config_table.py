@@ -17,6 +17,7 @@ from pydantic_core import PydanticUndefined
 from pydantic_settings import BaseSettings
 
 from ontogr_mem import settings as memory_settings
+from ontogr_mem.access import settings as access_control_settings
 from ontogr_mem.combined_extraction import settings as combined_extraction_settings
 from ontogr_mem.consolidation import config as consolidation_config
 from ontogr_mem.entity_extraction import settings as entity_extraction_settings
@@ -58,6 +59,7 @@ SETTINGS_MODULES: tuple[ModuleType, ...] = (
     retrieval_settings,
     server_settings,
     service_bootstrap,
+    access_control_settings,
     access_settings,
     forget_settings,
     temporal_settings,
