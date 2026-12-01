@@ -19,6 +19,7 @@ from ontogr_mem.api.instructions import Instructions
 from ontogr_mem.api.nodes import Nodes
 from ontogr_mem.api.ontology import Ontologies
 from ontogr_mem.api.policy import Policies, PolicyService
+from ontogr_mem.api.privacy import Privacy
 from ontogr_mem.api.review import ExplanationService, Reviews
 from ontogr_mem.api.search import Search
 from ontogr_mem.api.tasks import Tasks
@@ -35,6 +36,8 @@ from ontogr_mem.ingestion.update_writes import GraphUpdateService
 from ontogr_mem.ingestion.worker import TaskWorker
 from ontogr_mem.models.common import TENANT_PATTERN
 from ontogr_mem.ontology import OntologyService
+from ontogr_mem.privacy.document_erasure import DocumentErasure
+from ontogr_mem.privacy.erasure import ErasureExtension, ErasureService
 from ontogr_mem.projection.ports import Projection
 from ontogr_mem.projection.projector import OutboxProjector
 from ontogr_mem.search.visibility import FactVisibility
@@ -54,6 +57,7 @@ class AsyncMemory:
         instructions: Read and write default instructions.
         ontology: Read and write the tenant's default ontology.
         policy: Read and change authority policies.
+        privacy: Plan and execute erasure operations.
     """
 
     def __init__(
@@ -184,6 +188,15 @@ class AsyncMemory:
         self.instructions = Instructions(tenant, service=instructions)
         self.ontology = Ontologies(tenant, service=ontology)
         self.policy = Policies(service=policies)
+        self.privacy = Privacy(
+            tenant,
+            ErasureService(
+                self._memory_store,
+                tenant,
+                self._projection,
+                extensions=self._erasure_extensions(),
+            ),
+        )
 
         self._worker = self._build_worker(worker_concurrency) if run_worker else None
         self._worker_task: asyncio.Task[None] | None = None
@@ -216,6 +229,10 @@ class AsyncMemory:
             await self._close_projection()
             self._close_projection = None
         await self._memory_store.close()
+
+    def _erasure_extensions(self) -> list[ErasureExtension]:
+        """Return stores that erase their own records alongside the memory store."""
+        return [DocumentErasure()]
 
     def _build_worker(self, concurrency: int) -> TaskWorker | None:
         """Build the worker for the task types the configured models can run."""
