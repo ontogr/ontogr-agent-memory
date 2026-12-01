@@ -1,30 +1,34 @@
 ---
 title: Errors
-description: Stable error codes and the default rate limits.
+description: Stable error codes, their meaning, and the rate limits.
 ---
 
-Errors carry a stable code and a message. Each error class in `ontogr_mem.errors`
-sets its code. MCP tools return the code and message as JSON. Internal error
-details are masked in tool responses.
+Errors raised by the memory API carry a stable `code`, a `message`, an optional
+`param` that names the request field, and optional `details`. The MCP tools
+return the first three as JSON. Internal error details are masked in tool
+responses: an `internal_error` keeps its code and gets a generic message.
 
-| Code | Error class | Meaning |
-| --- | --- | --- |
-| `invalid_request` | `InvalidRequestError` | A request field has an invalid value. |
-| `invalid_identifier` | `InvalidIdentifierError` | A resource identifier is malformed. |
-| `not_found` | `NotFoundError` | The requested resource is absent from the current tenant. |
-| `resource_already_exists` | `AlreadyExistsError` | The tenant already has a resource with this identifier. |
-| `configuration_error` | `ConfigurationError` | A required dependency or setting is missing or invalid. |
-| `task_timeout` | `TaskTimeoutError` | The task did not reach a terminal status within the wait time. |
-| `idempotency_key_conflict` | `IdempotencyConflictError` | The request key already belongs to a different request. |
-| `merge_blocked` | `MergeBlockedError` | The merge would combine conflicting identities or time intervals. |
-| `unsupported_filter` | `UnsupportedFilterError` | The requested scope cannot apply the filter. |
-| `stale_version` | `StaleVersionError` | The supplied version no longer describes the saved state. |
-| `rate_limited` | `RateLimitedError` | The caller spent its tokens for one kind of call. |
-| `internal_error` | `OntogrMemError` | An unexpected failure inside the service. |
+| Code | Raised for |
+| --- | --- |
+| `invalid_request` | A request field has an invalid value. |
+| `invalid_identifier` | A resource identifier is malformed. |
+| `not_found` | The resource is absent from the current tenant, or the caller cannot see it. |
+| `resource_already_exists` | The tenant already has a resource with this identifier. |
+| `configuration_error` | A required model, endpoint, or setting is missing or invalid. A verb that needs a chat model raises this when `LLM_MODEL` is unset. |
+| `task_timeout` | A task did not reach a terminal status within the wait time. The task keeps running. |
+| `idempotency_key_conflict` | The idempotency key belongs to a different request. |
+| `merge_blocked` | A merge would combine conflicting identities or time intervals. |
+| `unsupported_filter` | The requested scope cannot apply the filter. |
+| `stale_version` | The supplied plan or version no longer matches the stored state. Plan again. |
+| `rate_limited` | The caller spent its tokens for one kind of call in the current minute. |
+| `internal_error` | An unexpected failure. |
 
-## Limits
+## Rate limits
 
-The default limits are 60 writes and 600 reads per caller per minute. The limiter
-is per process.
+Each caller has a read budget and a write budget per minute. The defaults are
+600 reads and 60 writes, set by `MEMORY_ACCESS_READS_PER_MINUTE` and
+`MEMORY_ACCESS_WRITES_PER_MINUTE`. The limiter counts in the server process, so
+each process has its own budget.
 
-See [Python API](python-api.mdx) and [MCP tools](mcp-tools.mdx).
+`not_found` is returned for a missing tenant, a missing object, and a missing
+grant alike. See [Python API](python-api.mdx) and [MCP tools](mcp-tools.mdx).

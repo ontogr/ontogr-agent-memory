@@ -34,11 +34,12 @@ class DocumentStore(Protocol):
         tenant: str,
         uuid: str,
         *,
+        document_id: str,
         title: str | None,
         profile: dict[str, Any],
         registry: dict[str, Any],
     ) -> DocumentRecord:
-        """Rewrite a stored document's title, profile and registry."""
+        """Rewrite a stored document's identifier, title, profile and registry."""
 
     def delete_documents(self, graph_uuid: str, uuids: list[str] | None = None) -> None:
         """Remove document rows of a graph, or the listed rows within it."""

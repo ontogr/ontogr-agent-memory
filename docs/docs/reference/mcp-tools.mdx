@@ -4,37 +4,42 @@ description: Tool names, arguments, and results exposed by the memory server.
 ---
 
 The server registers the tools below. The tenant comes from the
-`X-Memory-Tenant` request header, never from a tool argument. `MEMORY_MCP_TOOLS`
-can remove tools but cannot add an administrative operation or `add_memory`.
+`X-Memory-Tenant` request header, never from a tool argument. When the server
+binds beyond loopback, every request must use its fixed tenant. `MEMORY_MCP_TOOLS`
+can remove tools, but it cannot list `add_memory` unless the server has a
+language model.
 
 | Tool | Arguments | Result |
 | --- | --- | --- |
-| `search_memory` | `query`, plus search filters | Facts, entities, and a `rendered` context block with a `state` of `found`, `none`, `indexing`, or `degraded`. |
-| `get_entity` | `name`, `include_history` | One entity with its current or historical facts. |
-| `list_entities` | `entity_type`, `cursor`, `limit` | A page of active entities; the type includes descendants. |
-| `get_ontology` | `include_deprecated` | The tenant's entity and relation type catalog. |
-| `stale_episodes` | `cursor`, `limit` | Episodes extracted under an older ontology version. |
-| `get_job` | `job_id` | Status, attempts, result, error, and trace metadata for one job. |
-| `write_facts` | `source_text`, `facts`, `role`, `idempotency_key`, `wait_seconds` | A receipt with a job id; the job result has `fact_ids`, `unplaced`, and `dropped`. |
-| `add_memory` | `content`, `role`, `speaker`, `session_id`, `thread`, `reference_time`, `idempotency_key`, `wait_seconds` | A receipt for a text or message extraction job. Listed only in model mode. |
-| `forget_memory` | `fact_id`, `reason` | A receipt for closing one fact and keeping its history. |
+| `search_memory` | `query`, `max_characters`, `as_of`, `known_at` | A `context` text block, marked as data, and a `truncated` flag. |
+| `search_facts` | `query`, `edge_types`, `exclude_edge_types`, `as_of`, `known_at`, `limit`, `cursor` | A page of edges. Each edge has the id that `forget_memory` accepts. |
+| `search_claims` | `query`, `modalities`, `limit` | A page of claims with their modality and score. |
+| `get_entity` | `name` | One entity, matched by exact name, with its neighbors and the edges between them. |
+| `list_entities` | `cursor`, `limit`, `entity_type` | A page of entities in name order. |
+| `get_ontology` | none | The entity and relation types that the graph extracts. |
+| `stale_episodes` | `cursor`, `limit` | A page of episodes extracted under an ontology that has since changed. |
+| `get_job` | `task_id` | The task: status, result, and error. |
+| `add_memory` | `content`, `source_description`, `reference_time`, `idempotency_key`, `wait_seconds` | A receipt with the new episode and its task. Listed only when the server has `LLM_MODEL` set. |
+| `write_facts` | `source_text`, `facts`, `idempotency_key`, `wait_seconds` | A receipt with the new episode and its task. |
+| `forget_memory` | `edge_uuid`, `reason`, `invalid_at`, `idempotency_key`, `wait_seconds` | A task that closes the fact's validity and keeps its history. |
 | `get_skill` | `name` | The text of the `memory-write` or `memory-recall` skill. |
 
-## Write results
+## Writes
 
-Writes are queued. Use `get_job` with the receipt's job id until its status is
-terminal. A finished `write_facts` result lists the stored fact ids, the count
-of `unplaced` facts, and each dropped input with an `index`, `reason`, and
-`detail`. The index is the zero-based position in the submitted facts. Drop
-reasons include `missing_field`, `ungrounded`, `ambiguous_entity_ref`,
-`wrong_direction`, `self_relation`, time reasons, and `duplicate_merged`. The
-source episode is kept even when every fact is dropped.
+Writes are queued. Each write returns a receipt with the episode and the task
+that processes it. Pass `wait_seconds` to wait for the task, or call `get_job`
+with the task id until its status is `succeeded`, `partial`, or `failed`.
+A finished task reports its identifiers in `result`, such as `episode_uuid`,
+`node_uuids`, `edge_uuids`, and `claim_uuids`, and named `counts`.
 
-A `write_facts` request carries at most 1000 facts, each text field at most
-4096 characters, and at most 10 identity values per endpoint. Quotes, names,
-and identity values must occur in the source text. The ontology decides where a
-fact is placed: an unknown relation or a pattern violation becomes unplaced,
-and an unknown entity type is kept with the Unknown type.
+`write_facts` takes the unchanged `source_text` and up to 1000 `facts`. Each
+fact has `subject`, `predicate`, `object`, `fact`, and `quote`, plus optional
+`valid_at`, `invalid_at`, and `modality`. The predicate is an upper snake case
+relation name, such as `WORKS_AT`. Each text field holds at most 4096
+characters. Before the write is queued, the names, the quote, and every string
+attribute value must occur in `source_text` after whitespace is collapsed. A
+fact that fails this check rejects the whole call with `invalid_request`, and
+the message names the fact's index. Time values must carry a time zone.
 
 ## Limits and errors
 
@@ -44,8 +49,8 @@ and an unknown entity type is kept with the Unknown type.
 | `MEMORY_MCP_TOOLS` | Comma list of tool names. An unknown name fails settings validation. |
 | `MEMORY_MCP_SKILLS_EXTENSION` | Advertises the skills extension. Default `true`. |
 
-Tool errors are returned as JSON with a stable `code`, a `message`, and an
-optional `hint`. Internal error details are masked. See
-[Errors](errors.mdx) for the codes and
+Tool errors are returned as JSON with a stable `code`, a `message`, and a
+`param`. See [Errors](errors.mdx) for the codes. The server refuses to start
+beyond loopback without `MEMORY_MCP_API_KEY`. See
 [Keyless and model mode](../concepts/keyless-and-model-mode.mdx) for when
 `add_memory` is listed.

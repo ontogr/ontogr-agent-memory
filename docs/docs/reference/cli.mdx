@@ -16,8 +16,9 @@ usage: ontogr-mem [-h] {chat,mcp,doctor,warm,tenants,clear,server} ...
 usage: ontogr-mem chat [-h] [--tenant TENANT]
 ```
 
-Runs a terminal conversation with persistent memory. It needs the `ANSWER`
-model role and a reachable graph. `--tenant` validates the tenant id.
+Runs a terminal conversation with persistent memory. It needs `LLM_MODEL` and a
+reachable graph. `--tenant` validates the tenant id and defaults to `default`.
+A non-loopback graph requires `--tenant`.
 
 ## mcp
 
@@ -27,8 +28,8 @@ usage: ontogr-mem mcp [-h]
 
 Runs the MCP server on stdio. The server finds or starts the per-user server and
 serves the tools in [MCP tools](mcp-tools.mdx). Transport, tenant, and ontology
-come from the environment or the server settings file; the old `--transport`,
-`--host`, `--port`, `--tenant`, and `--ontology` flags are gone.
+come from the environment or the server settings file. The command takes no
+options other than `--help`.
 
 ## doctor
 
@@ -37,7 +38,7 @@ usage: ontogr-mem doctor [-h]
 ```
 
 Prints read-only checks for store URLs, extras, state, tenant rules, the
-embedding cache, model roles, and the settings file. It prints the path of
+embedding cache, the model settings, and the settings file. It prints the path of
 `server.env` and key names only, never values. A failed check sets exit status 1.
 
 ## warm
@@ -55,8 +56,8 @@ start quickly.
 usage: ontogr-mem tenants [-h]
 ```
 
-Lists tenant ids from the graph, one per line, or `No tenants found.`. It takes
-no input.
+Lists tenant ids from the state store, one per line, or `No tenants found.`. It
+takes no input.
 
 ## clear
 
@@ -64,9 +65,10 @@ no input.
 usage: ontogr-mem clear [-h] --tenant TENANT
 ```
 
-Previews and removes one tenant's graph, vectors, and jobs. It needs an
-interactive terminal and a typed confirmation. There is no `--yes` flag. Stop
-every server on the store first. See [Manage tenants](../guides/manage-tenants.mdx).
+Previews and removes one tenant's graphs, vectors, and stored task and state
+rows. The audit log is kept. It needs an interactive terminal and a typed
+confirmation of the tenant name. There is no `--yes` flag. Stop every server on
+the store first. See [Manage tenants](../guides/manage-tenants.mdx).
 
 ## server
 
@@ -76,6 +78,18 @@ usage: ontogr-mem server [-h] {run,status,stop} ...
 
 | Subcommand | Options | Behavior |
 | --- | --- | --- |
-| `run` | `--tenant TENANT`, `--ontology ONTOLOGY` | Runs the foreground server. Exit 0 on shutdown, 75 when the lock is held, 76 when the bind fails. |
-| `status` | none | Prints pid, version, port, store, embedder, roles, and embedding model, or `not running`. |
-| `stop` | none | Posts to `/shutdown`, or prints `not running`. |
+| `run` | `--tenant TENANT`, `--ontology ONTOLOGY` | Runs the foreground server. Exit codes are listed below. |
+| `status` | none | Prints `running` with pid, version, port, store, embedder, embedding model, LLM model, and ontology. Prints `not running` and exits 1 when no server answers. |
+| `stop` | none | Posts to `/shutdown`. Exits 0 when the server accepts the request, and 1 when no server is running or it is unreachable. |
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Success, or a clean server shutdown. |
+| `1` | A command failed or refused, including a failed `doctor` check, a declined `clear`, and a server that is not running. |
+| `2` | Invalid arguments, reported by argparse. |
+| `75` | `server run` found the server lock or the SQLite state lock held by another process. |
+| `76` | `server run` could not bind its port. |
+| `78` | `server run` would bind beyond loopback without `MEMORY_MCP_API_KEY`. |
+| `130` | Interrupted with Ctrl-C. |

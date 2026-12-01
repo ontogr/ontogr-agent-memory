@@ -34,7 +34,8 @@ class McpSettings(BaseSettings):
         port: Port the http transport binds to. None selects a free port. Env:
             MEMORY_MCP_PORT.
         server_url: URL of a running memory server. Env: MEMORY_MCP_SERVER_URL.
-        tenant: Tenant id the server reads and writes. Env: MEMORY_MCP_TENANT.
+        tenant: Tenant id the server reads and writes. A blank value counts as
+            None. Env: MEMORY_MCP_TENANT.
         api_key: Bearer token http clients must send. None disables the check.
             A blank value counts as None. Env: MEMORY_MCP_API_KEY.
         tools: Names of the tools to register. The registration order is fixed. Env:
@@ -57,6 +58,14 @@ class McpSettings(BaseSettings):
     tools: Annotated[tuple[str, ...], NoDecode] = ALL_TOOLS
     skills_extension: bool = True
     ontology: Path | None = None
+
+    @field_validator("tenant", mode="before")
+    @classmethod
+    def _empty_tenant(cls, value: object) -> object:
+        """Map a blank tenant to None so a blank variable selects no tenant."""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @field_validator("tenant")
     @classmethod

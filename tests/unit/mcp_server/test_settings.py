@@ -72,6 +72,15 @@ class TestMcpSettings:
 
         assert settings.ontology is None
 
+    @pytest.mark.parametrize("tenant", ["", "   "])
+    def test_blank_tenant_environment_value_is_none(self, monkeypatch, tenant):
+        """A blank tenant variable, as a plugin passes by default, means no tenant."""
+        monkeypatch.setenv("MEMORY_MCP_TENANT", tenant)
+
+        settings = McpSettings(_env_file=None)
+
+        assert settings.tenant is None
+
     def test_reads_server_url_port_and_optional_tenant(self, monkeypatch):
         """Endpoint and tenant configuration are read from the environment."""
         monkeypatch.setenv("MEMORY_MCP_SERVER_URL", "http://localhost:9000")

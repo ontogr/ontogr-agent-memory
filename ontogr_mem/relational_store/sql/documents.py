@@ -90,15 +90,23 @@ class DocumentRepository(Repository):
         tenant: str,
         uuid: str,
         *,
+        document_id: str,
         title: str | None,
         profile: dict[str, Any],
         registry: dict[str, Any],
     ) -> DocumentRecord:
         """Rewrite the text columns of a stored document row."""
         self._connection.execute(
-            "UPDATE documents SET title = ?, profile = ?, registry = ? "
-            "WHERE tenant = ? AND uuid = ?",
-            (title, JsonCodec.dump(profile), JsonCodec.dump(registry), tenant, uuid),
+            "UPDATE documents SET document_id = ?, title = ?, profile = ?, "
+            "registry = ? WHERE tenant = ? AND uuid = ?",
+            (
+                document_id,
+                title,
+                JsonCodec.dump(profile),
+                JsonCodec.dump(registry),
+                tenant,
+                uuid,
+            ),
         )
         document = self.get_document(tenant, uuid)
         if document is None:
