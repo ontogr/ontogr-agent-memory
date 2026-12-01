@@ -428,7 +428,7 @@ class EpisodeExtractor:
             episode_uuid=episode_uuid,
             user_keys=user_keys,
         )
-        return self._build_payload(
+        return self.build_payload(
             result.output,
             classifier=classifier,
             content=content,
@@ -440,8 +440,8 @@ class EpisodeExtractor:
             strict=strict,
         )
 
-    def _build_payload(
-        self,
+    @staticmethod
+    def build_payload(
         output: ExtractionOutput | ExtractionOutputWithAttributes,
         *,
         classifier: ClaimClassifier,
@@ -454,7 +454,7 @@ class EpisodeExtractor:
         strict: bool,
     ) -> AnalysisPayload:
         """Validate model output and build the analysis payload."""
-        entities, counts = self._merge_exact_names(
+        entities, counts = EpisodeExtractor._merge_exact_names(
             output.entities,
             content=content,
             user_keys=user_keys,
@@ -470,11 +470,11 @@ class EpisodeExtractor:
         claims: list[AnalysisClaim] = []
         for claim in output.claims:
             if strict and edge_names and claim.predicate not in edge_names:
-                self._bump(counts, "claim_edge_type_undeclared")
+                EpisodeExtractor._bump(counts, "claim_edge_type_undeclared")
                 continue
             reason = classifier.classify(claim, content=content, known_keys=known_keys)
             if reason is not None:
-                self._bump(counts, reason)
+                EpisodeExtractor._bump(counts, reason)
                 continue
             valid_at = classifier.parse_iso(claim.valid_at)
             invalid_at = classifier.parse_iso(claim.invalid_at)
@@ -507,8 +507,8 @@ class EpisodeExtractor:
             )
         return AnalysisPayload(entities=entities, claims=claims, counts=counts)
 
+    @staticmethod
     def _merge_exact_names(
-        self,
         entities: Sequence[ExtractedEntity],
         *,
         content: str,
@@ -545,35 +545,35 @@ class EpisodeExtractor:
         for entity in entities:
             key = NameNormalizer.key(entity.name)
             if not key:
-                self._bump(counts, "entity_missing_name")
+                EpisodeExtractor._bump(counts, "entity_missing_name")
                 continue
             if not ClaimClassifier.quote_in(entity.quote, content):
-                self._bump(counts, "entity_quote_not_in_text")
+                EpisodeExtractor._bump(counts, "entity_quote_not_in_text")
                 continue
             if key not in actor_keys and key not in NameNormalizer.key(content):
-                self._bump(counts, "entity_name_not_in_text")
+                EpisodeExtractor._bump(counts, "entity_name_not_in_text")
                 continue
             if key in by_key:
-                self._bump(counts, "entity_duplicate_name")
+                EpisodeExtractor._bump(counts, "entity_duplicate_name")
                 continue
             is_user = key in user_keys
             label = (
                 "User"
                 if is_user
-                else self._canonical_type(
+                else EpisodeExtractor._canonical_type(
                     NameNormalizer.collapse(entity.type) or "other", by_fold, declared
                 )
             )
             if strict and declared and label not in declared and label != "User":
-                self._bump(counts, "entity_type_undeclared")
+                EpisodeExtractor._bump(counts, "entity_type_undeclared")
                 continue
             entity_type = declared.get(label)
             raw_attributes = getattr(entity, "attributes", {})
-            attributes, reasons = self._typed_attributes(
+            attributes, reasons = EpisodeExtractor._typed_attributes(
                 raw_attributes, entity_type, content=content
             )
             for reason in reasons:
-                self._bump(counts, reason)
+                EpisodeExtractor._bump(counts, reason)
             by_key[key] = AnalysisEntity(
                 name=NameNormalizer.collapse(entity.name),
                 type=label,

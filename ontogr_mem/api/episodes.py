@@ -22,7 +22,7 @@ from ontogr_mem.models.common import (
     IdentifierValidator,
     Page,
 )
-from ontogr_mem.models.episodes import AddEpisodeResult, Episode
+from ontogr_mem.models.episodes import AddEpisodeResult, Episode, SourcedFact
 from ontogr_mem.models.policy import SourceClass
 from ontogr_mem.models.records import ClaimRecord, EpisodeRecord
 from ontogr_mem.models.search import SearchFilters, SearchFilterValidator
@@ -145,9 +145,13 @@ class Episodes:
         source_id: str | None = None,
         source_class: SourceClass | None = None,
         strict_ontology: bool = False,
+        facts: Sequence[SourcedFact] | None = None,
         idempotency_key: str | None = None,
     ) -> AddEpisodeResult:
-        """Store an episode and its pending extraction task without a model call.
+        """Store an episode and its pending extraction task.
+
+        Without ``facts`` the language model extracts the memory. With ``facts``,
+        the host's facts are checked against the text and no model is called.
 
         Args:
             graph_uuid: UUID of a graph or of the user who owns it.
@@ -161,13 +165,16 @@ class Episodes:
             source_id: Caller supplied source identity.
             source_class: Caller supplied authority class.
             strict_ontology: Drop entities and edges outside the effective types.
+            facts: Facts the host found in ``data``. Each quote and name must
+                occur in ``data``; a failing fact rejects the whole request.
             idempotency_key: Tenant-scoped key that collapses repeated requests.
 
         Returns:
             The stored episode and the task that will extract it.
 
         Raises:
-            ConfigurationError: A language model or embedder is not configured.
+            ConfigurationError: The embedder is absent, or the language model is
+                absent for an episode without facts.
             InvalidIdentifierError: The graph identifier is malformed.
             InvalidRequestError: A submission argument fails validation.
             NotFoundError: The graph does not exist in the tenant.
@@ -191,6 +198,7 @@ class Episodes:
             source_id=source_id,
             source_class=source_class,
             strict_ontology=strict_ontology,
+            facts=facts,
             idempotency_key=idempotency_key,
         )
 

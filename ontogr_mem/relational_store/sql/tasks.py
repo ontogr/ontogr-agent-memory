@@ -21,7 +21,7 @@ EXISTS (
     SELECT 1 FROM tasks AS earlier
     WHERE earlier.graph_uuid = tasks.graph_uuid
         AND earlier.queue_seq < tasks.queue_seq
-        AND earlier.type IN ('graph.add', 'graph.document.add')
+        AND earlier.type IN ('graph.add', 'graph.document.add', 'graph.fact.add')
         AND (earlier.status = 'pending' OR
             (earlier.status = 'processing' AND
                 (earlier.stage IS NULL OR
@@ -161,7 +161,7 @@ EXISTS (
                         (status = 'processing' AND
                          (lease_until IS NULL OR lease_until <= {clock})))
                     AND NOT (
-                        type IN ('graph.add', 'graph.document.add')
+                        type IN ('graph.add', 'graph.document.add', 'graph.fact.add')
                         AND {self._EARLIER_INGESTION_EXISTS}
                     )
                 ORDER BY queue_seq LIMIT 1

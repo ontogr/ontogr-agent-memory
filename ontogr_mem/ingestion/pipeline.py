@@ -1,6 +1,8 @@
 """Submit episode writes and run their resumable ingestion stages."""
 
 import json
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal, cast
 from uuid import uuid4
@@ -23,6 +25,11 @@ from ontogr_mem.ingestion.judgment import JudgmentService, SlotJudgment
 from ontogr_mem.ingestion.ontology_config import OntologyResolver
 from ontogr_mem.ingestion.resolution import EntityResolver
 from ontogr_mem.ingestion.session import GraphTaskSession
+from ontogr_mem.ingestion.sourced_facts import (
+    MAX_HOST_FACTS,
+    SourcedFactAnalyzer,
+    check_host_facts,
+)
 from ontogr_mem.ingestion.stages import IngestionStages
 from ontogr_mem.ingestion.submission import WriteRequest
 from ontogr_mem.ingestion.summaries import EntitySummarizer
@@ -31,7 +38,7 @@ from ontogr_mem.ingestion.user_summary import UserSummaryError, UserSummaryServi
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
 from ontogr_mem.models._validation import FieldValidator, MetadataValue
 from ontogr_mem.models.common import GraphKey, NameNormalizer, UUIDFactory
-from ontogr_mem.models.episodes import AddEpisodeResult, Episode
+from ontogr_mem.models.episodes import AddEpisodeResult, Episode, SourcedFact
 from ontogr_mem.models.ontology import Ontology
 from ontogr_mem.models.policy import SourceClass
 from ontogr_mem.models.records import (
@@ -62,6 +69,7 @@ class EpisodeSubmission(BaseModel):
     source_id: str | None = Field(default=None, max_length=500)
     source_class: SourceClass | None = None
     strict_ontology: bool = False
+    facts: list[SourcedFact] | None = Field(default=None, max_length=MAX_HOST_FACTS)
 
     @field_validator("document_id")
     @classmethod
@@ -122,12 +130,14 @@ class EpisodeIngestionService:
         source_id: str | None = None,
         source_class: SourceClass | None = None,
         strict_ontology: bool = False,
+        facts: Sequence[SourcedFact] | None = None,
         idempotency_key: str | None = None,
     ) -> AddEpisodeResult:
         """Store an episode and its pending task without calling a model.
 
         The episode and task are written in one transaction. A repeated key returns
-        the first episode and task when the request is unchanged.
+        the first episode and task when the request is unchanged. With ``facts``,
+        the task checks the facts against the text and needs no language model.
 
         Args:
             key: Tenant and graph that receive the episode.
@@ -142,14 +152,19 @@ class EpisodeIngestionService:
             source_id: Caller supplied source identity.
             source_class: Caller supplied authority class.
             strict_ontology: Drop entities and edges outside the effective types.
+            facts: Facts the host found in ``data``. Each quote and name must occur
+                in ``data``; a failing fact rejects the whole request. Without
+                facts, the language model extracts them.
             idempotency_key: Tenant-scoped key that collapses repeated requests.
 
         Returns:
             The stored episode and the task that will process it.
 
         Raises:
-            InvalidRequestError: An argument fails validation.
-            ConfigurationError: The language model or the embedder is absent.
+            InvalidRequestError: An argument fails validation or a fact fails a
+                text check.
+            ConfigurationError: The embedder is absent, or the language model is
+                absent for an episode without facts.
             IdempotencyConflictError: The key belongs to a different request.
         """
         try:
@@ -165,6 +180,7 @@ class EpisodeIngestionService:
                     "source_id": source_id,
                     "source_class": source_class,
                     "strict_ontology": strict_ontology,
+                    "facts": None if facts is None else list(facts),
                 }
             )
         except ValidationError as error:
@@ -176,15 +192,18 @@ class EpisodeIngestionService:
                 raise InvalidRequestError(
                     "data must contain valid JSON.", "data"
                 ) from error
+        if submission.facts is not None:
+            check_host_facts(submission.data, submission.facts)
         request = WriteRequest(
             key.tenant,
             self.METHOD,
             {"graph_uuid": key.graph_uuid, **submission.model_dump(mode="json")},
             idempotency_key=idempotency_key,
         )
-        if self._llm is None or self._embedder is None:
+        if self._embedder is None or (submission.facts is None and self._llm is None):
             raise ConfigurationError(
-                "Adding an episode requires a language model and an embedder."
+                "Adding an episode requires an embedder, and a language model "
+                "unless facts are given."
             )
         episode_uuid = UUIDFactory.deterministic(
             key.tenant, key.graph_uuid, request.unit_id
@@ -193,14 +212,18 @@ class EpisodeIngestionService:
         def work(transaction: MemoryStoreTransaction) -> AddEpisodeResult:
             task = request.find_existing(transaction)
             if task is None:
+                payload: dict[str, Any] = {
+                    "episode_uuid": episode_uuid,
+                    "strict_ontology": submission.strict_ontology,
+                }
+                task_type = EpisodeIngestionProcessor.task_type
+                if submission.facts is not None:
+                    payload["facts"] = [
+                        fact.model_dump(mode="json") for fact in submission.facts
+                    ]
+                    task_type = SourcedFactIngestionProcessor.task_type
                 task = request.insert_task(
-                    transaction,
-                    key.graph_uuid,
-                    {
-                        "episode_uuid": episode_uuid,
-                        "strict_ontology": submission.strict_ontology,
-                    },
-                    task_type=EpisodeIngestionProcessor.task_type,
+                    transaction, key.graph_uuid, payload, task_type=task_type
                 )
                 now = datetime.now(UTC)
                 transaction.insert_episode(
@@ -233,44 +256,54 @@ class EpisodeIngestionService:
         return await self._memory_store.write(work)
 
 
-class EpisodeAnalyzer:
-    """Extract entities and claims from an episode without changing the record."""
+@dataclass(frozen=True, slots=True)
+class EpisodeContext:
+    """Graph state and earlier episodes that one analysis reads.
+
+    Attributes:
+        user_names: Names that resolve to the graph's user node.
+        previous: Earlier episode texts, oldest first.
+        entities: Entities of the graph at read time.
+        ontology: Effective types of the graph.
+        user_entity: The graph's user entity, or None before it exists.
+        roots: Canonical entity UUID for each entity UUID that was read.
+        instructions: Domain instructions for the extraction model.
+    """
+
+    user_names: list[str]
+    previous: list[str]
+    entities: list[EntityRecord]
+    ontology: Ontology
+    user_entity: EntityRecord | None
+    roots: dict[str, str]
+    instructions: list[str]
+
+
+class EpisodeResolver:
+    """Read an episode's graph context and resolve analyzed entities against it."""
 
     CONTEXT_LIMIT = 10
 
     def __init__(
         self,
         memory_store: MemoryStore,
-        extractor: EpisodeExtractor,
         embeddings: EmbeddingCache,
-        small_llm: Model | None = None,
-        instructions: InstructionsService | None = None,
+        small_llm: Model | None,
+        instructions: InstructionsService,
     ) -> None:
-        """Analyze episodes with an extractor and cache the commit's vectors."""
+        """Resolve entities with one embedding cache and an optional small model."""
         self._memory_store = memory_store
-        self._extractor = extractor
         self._embeddings = embeddings
         self._small_llm = small_llm
-        self._instructions = instructions or InstructionsService(memory_store)
+        self._instructions = instructions
         self._ontology = OntologyResolver()
 
-    async def analyze(
-        self, key: GraphKey, episode: EpisodeRecord, *, strict: bool = False
-    ) -> AnalysisPayload:
-        """Extract the episode and cache the vectors its commit will need."""
-        started_at = datetime.now(UTC)
+    async def read_context(
+        self, key: GraphKey, episode: EpisodeRecord
+    ) -> EpisodeContext:
+        """Read the graph state that analysis needs in one store read."""
 
-        def read(
-            transaction: MemoryStoreTransaction,
-        ) -> tuple[
-            list[str],
-            list[str],
-            list[EntityRecord],
-            Ontology,
-            EntityRecord | None,
-            dict[str, str],
-            list[str],
-        ]:
+        def read(transaction: MemoryStoreTransaction) -> EpisodeContext:
             user_node = UserNode.load(transaction, key)
             entities: list[EntityRecord] = []
             cursor: str | None = None
@@ -294,43 +327,44 @@ class EpisodeAnalyzer:
                 entity.uuid: transaction.resolve_entity(key.graph_uuid, entity.uuid)
                 for entity in entities
             }
-            return (
-                user_node.names,
-                self.previous_contents(transaction, episode),
-                entities,
-                ontology,
-                user_node.entity,
-                roots,
-                [item.text for item in instructions],
+            return EpisodeContext(
+                user_names=user_node.names,
+                previous=self.previous_contents(transaction, episode),
+                entities=entities,
+                ontology=ontology,
+                user_entity=user_node.entity,
+                roots=roots,
+                instructions=[item.text for item in instructions],
             )
 
-        (
-            user_names,
-            previous,
-            entities,
-            ontology,
-            user_entity,
-            roots,
-            instructions,
-        ) = await self._memory_store.read(read)
-        analysis = await self._extractor.extract(
-            content=episode.content,
-            source=cast(ExtractionSource, episode.source),
-            reference_time=episode.reference_time,
-            speaker=episode.speaker,
-            document_id=episode.document_id,
-            episode_uuid=episode.uuid,
-            source_id=episode.source_id,
-            source_class=(
-                SourceClass(episode.source_class) if episode.source_class else None
-            ),
-            source_description=episode.source_description,
-            previous_episodes=previous,
-            user_names=user_names,
-            ontology=ontology,
-            instructions=instructions,
-            strict=strict,
-        )
+        return await self._memory_store.read(read)
+
+    async def resolve(
+        self,
+        key: GraphKey,
+        episode: EpisodeRecord,
+        context: EpisodeContext,
+        analysis: AnalysisPayload,
+        *,
+        started_at: datetime,
+    ) -> AnalysisPayload:
+        """Resolve each analyzed entity and judge its claims against the graph.
+
+        Args:
+            key: Tenant and graph of the episode.
+            episode: Episode being analyzed.
+            context: Graph state read for this episode.
+            analysis: Entities and claims found in the episode text.
+            started_at: Time the analysis started.
+
+        Returns:
+            The analysis with resolved entity UUIDs, judgments and the ontology.
+        """
+        entities = context.entities
+        roots = context.roots
+        user_entity = context.user_entity
+        ontology = context.ontology
+        previous = context.previous
         vectors = await self._embeddings.ensure(
             key,
             [
@@ -481,6 +515,56 @@ class EpisodeAnalyzer:
             limit=cls.CONTEXT_LIMIT,
         )
         return [item.content for item in reversed(found) if item.uuid != episode.uuid]
+
+
+class EpisodeAnalyzer:
+    """Extract entities and claims from an episode without changing the record."""
+
+    def __init__(
+        self,
+        memory_store: MemoryStore,
+        extractor: EpisodeExtractor,
+        embeddings: EmbeddingCache,
+        small_llm: Model | None = None,
+        instructions: InstructionsService | None = None,
+    ) -> None:
+        """Analyze episodes with an extractor and cache the commit's vectors."""
+        self._memory_store = memory_store
+        self._extractor = extractor
+        self._resolver = EpisodeResolver(
+            memory_store,
+            embeddings,
+            small_llm,
+            instructions or InstructionsService(memory_store),
+        )
+
+    async def analyze(
+        self, key: GraphKey, episode: EpisodeRecord, *, strict: bool = False
+    ) -> AnalysisPayload:
+        """Extract the episode and cache the vectors its commit will need."""
+        started_at = datetime.now(UTC)
+        context = await self._resolver.read_context(key, episode)
+        analysis = await self._extractor.extract(
+            content=episode.content,
+            source=cast(ExtractionSource, episode.source),
+            reference_time=episode.reference_time,
+            speaker=episode.speaker,
+            document_id=episode.document_id,
+            episode_uuid=episode.uuid,
+            source_id=episode.source_id,
+            source_class=(
+                SourceClass(episode.source_class) if episode.source_class else None
+            ),
+            source_description=episode.source_description,
+            previous_episodes=context.previous,
+            user_names=context.user_names,
+            ontology=context.ontology,
+            instructions=context.instructions,
+            strict=strict,
+        )
+        return await self._resolver.resolve(
+            key, episode, context, analysis, started_at=started_at
+        )
 
 
 class EpisodeCommit:
@@ -723,7 +807,7 @@ class EpisodeEnricher:
         def read(
             transaction: MemoryStoreTransaction,
         ) -> tuple[list[str], list[EntityRecord]]:
-            previous = EpisodeAnalyzer.previous_contents(transaction, episode)
+            previous = EpisodeResolver.previous_contents(transaction, episode)
             # Summaries refer to entities by index, so the order must be stable.
             found = {
                 entity.uuid: entity
@@ -767,6 +851,42 @@ class EpisodeEnricher:
             await self._memory_store.write(save)
 
 
+async def missing_input_code(
+    memory_store: MemoryStore, session: GraphTaskSession
+) -> str | None:
+    """Return the error code when a task's graph was removed."""
+    deleting = await memory_store.read(
+        lambda transaction: transaction.graph_is_deleting(
+            session.key.tenant, session.key.graph_uuid
+        )
+    )
+    return "graph_deleted" if deleting else None
+
+
+async def fail_missing_input(
+    memory_store: MemoryStore,
+    session: GraphTaskSession,
+    episode_uuid: str,
+    code: str,
+) -> None:
+    """Fail a task whose episode or graph no longer exists."""
+    if code == "episode_deleted":
+        await memory_store.write(
+            lambda transaction: transaction.fail_episode_tasks(
+                session.key.tenant,
+                session.key.graph_uuid,
+                [episode_uuid],
+                code,
+            )
+        )
+        return
+    await memory_store.write(
+        lambda transaction: transaction.fail_graph_tasks(
+            session.key.tenant, session.key.graph_uuid, code
+        )
+    )
+
+
 class EpisodeIngestionProcessor:
     """Run the analyze, commit, project and enrich stages of a ``graph.add`` task.
 
@@ -806,11 +926,13 @@ class EpisodeIngestionProcessor:
             )
         )
         if episode is None:
-            await self._fail_missing_input(session, episode_uuid, "episode_deleted")
+            await fail_missing_input(
+                self._memory_store, session, episode_uuid, "episode_deleted"
+            )
             return
-        missing = await self._missing_input_code(session)
+        missing = await missing_input_code(self._memory_store, session)
         if missing is not None:
-            await self._fail_missing_input(session, episode_uuid, missing)
+            await fail_missing_input(self._memory_store, session, episode_uuid, missing)
             return
 
         async def enrich(result: TaskResult) -> None:
@@ -851,31 +973,78 @@ class EpisodeIngestionProcessor:
             enrich=enrich,
         )
 
-    async def _missing_input_code(self, session: GraphTaskSession) -> str | None:
-        """Return the error code when a task's graph was removed."""
-        deleting = await self._memory_store.read(
-            lambda transaction: transaction.graph_is_deleting(
-                session.key.tenant, session.key.graph_uuid
+
+class SourcedFactIngestionProcessor:
+    """Run the analyze, commit, project and enrich stages of a ``graph.fact.add`` task.
+
+    The facts come from the task payload, so the task needs no language model.
+    Stages and retries follow ``EpisodeIngestionProcessor``. The enricher is
+    absent when no summarizing model is configured.
+    """
+
+    task_type = "graph.fact.add"
+
+    def __init__(
+        self,
+        memory_store: MemoryStore,
+        projector: OutboxProjector,
+        analyzer: SourcedFactAnalyzer,
+        enricher: EpisodeEnricher | None,
+        user_summary: UserSummaryService | None = None,
+    ) -> None:
+        """Assemble the stages."""
+        self._memory_store = memory_store
+        self._projector = projector
+        self._stages = IngestionStages()
+        self._analyzer = analyzer
+        self._enricher = enricher
+        self._user_summary = user_summary
+
+    async def process(self, claimed: ClaimedTask) -> None:
+        """Continue a claimed task from its last completed stage."""
+        session = GraphTaskSession(self._memory_store, self._projector, claimed)
+        episode_uuid = session.payload["episode_uuid"]
+        episode = await self._memory_store.read(
+            lambda transaction: transaction.get_episode(
+                session.key.graph_uuid, episode_uuid
             )
         )
-        return "graph_deleted" if deleting else None
-
-    async def _fail_missing_input(
-        self, session: GraphTaskSession, episode_uuid: str, code: str
-    ) -> None:
-        """Fail a task whose episode or graph no longer exists."""
-        if code == "episode_deleted":
-            await self._memory_store.write(
-                lambda transaction: transaction.fail_episode_tasks(
-                    session.key.tenant,
-                    session.key.graph_uuid,
-                    [episode_uuid],
-                    code,
-                )
+        if episode is None:
+            await fail_missing_input(
+                self._memory_store, session, episode_uuid, "episode_deleted"
             )
             return
-        await self._memory_store.write(
-            lambda transaction: transaction.fail_graph_tasks(
-                session.key.tenant, session.key.graph_uuid, code
-            )
+        missing = await missing_input_code(self._memory_store, session)
+        if missing is not None:
+            await fail_missing_input(self._memory_store, session, episode_uuid, missing)
+            return
+        facts = [SourcedFact.model_validate(item) for item in session.payload["facts"]]
+        strict = bool(session.payload.get("strict_ontology", False))
+
+        async def enrich(result: TaskResult) -> None:
+            if self._enricher is not None:
+                await self._enricher.enrich(
+                    session.key,
+                    episode,
+                    result.node_uuids or [],
+                    session.task_uuid,
+                    guard=session,
+                )
+            if self._user_summary is not None:
+                await self._user_summary.refresh(session)
+
+        await self._stages.run(
+            session,
+            analyze=lambda: self._analyzer.analyze(
+                session.key, episode, facts, strict=strict
+            ),
+            prepare_commit=lambda payload: (
+                EpisodeCommit(
+                    session.key,
+                    episode,
+                    AnalysisPayload.model_validate(payload),
+                    session.task_uuid,
+                ).apply
+            ),
+            enrich=enrich,
         )

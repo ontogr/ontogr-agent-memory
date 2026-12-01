@@ -26,7 +26,10 @@ from ontogr_mem.ingestion.pipeline import (
     EpisodeAnalyzer,
     EpisodeEnricher,
     EpisodeIngestionProcessor,
+    EpisodeResolver,
+    SourcedFactIngestionProcessor,
 )
+from ontogr_mem.ingestion.sourced_facts import SourcedFactAnalyzer
 from ontogr_mem.ingestion.summaries import EntitySummarizer, SummaryRebuilder
 from ontogr_mem.ingestion.user_summary import UserSummarizer, UserSummaryService
 from ontogr_mem.ingestion.worker import TaskProcessor
@@ -102,6 +105,20 @@ class TaskProcessorFactory:
         processors.extend(
             PartitionDeleteProcessor(memory_store, self._projection, write)
             for write in (GraphDeleteWrite(), UserDeleteWrite())
+        )
+        resolver = EpisodeResolver(memory_store, embeddings, small_llm, instructions)
+        processors.append(
+            SourcedFactIngestionProcessor(
+                memory_store,
+                projector,
+                SourcedFactAnalyzer(resolver),
+                None
+                if small_llm is None
+                else EpisodeEnricher(
+                    memory_store, EntitySummarizer(small_llm), embeddings
+                ),
+                user_summary=user_summary,
+            )
         )
         if self._llm is None or small_llm is None:
             return processors
