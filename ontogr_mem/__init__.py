@@ -11,16 +11,7 @@ try:
 except PackageNotFoundError:  # pragma: no cover
     __version__ = "0.0.0.dev0"
 
-__all__ = [
-    "AsyncMemory",
-    "EntityPage",
-    "Memory",
-    "MemorySettings",
-    "Modality",
-    "OntologyView",
-    "StaleEpisodePage",
-    "__version__",
-]
+__all__ = ["AsyncMemory", "MemorySettings", "__version__"]
 
 
 def __getattr__(name: str) -> Any:
@@ -28,7 +19,7 @@ def __getattr__(name: str) -> Any:
     if name == "MemorySettings":
         settings = import_module("ontogr_mem.settings")
         return getattr(settings, name)
-    if name in __all__ and name != "__version__":
+    if name == "AsyncMemory":
         client = import_module("ontogr_mem.client")
         return getattr(client, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

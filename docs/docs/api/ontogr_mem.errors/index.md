@@ -22,6 +22,5 @@ Errors raised by the package.
 - [**OntogrMemError**](OntogrMemError.md) – An error with a stable code and an optional request parameter.
 - [**StaleVersionError**](StaleVersionError.md) – The supplied version no longer describes the saved state.
 - [**StoreError**](StoreError.md) – Base class for every error a store raises.
-- [**StoreInUseError**](StoreInUseError.md) – The local store is already owned by another process.
 - [**TaskTimeoutError**](TaskTimeoutError.md) – The task did not reach a terminal status within the wait time.
 - [**UnsupportedFilterError**](UnsupportedFilterError.md) – The requested scope cannot apply the filter.

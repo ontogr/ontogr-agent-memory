@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from ontogr_mem import MemorySettings
-from ontogr_mem.client.async_memory import AsyncMemory
+from ontogr_mem.client import AsyncMemory
 from ontogr_mem.ontology.loader import load_ontology
 from ontogr_mem.server.app import apply_default_ontology, declared_types
 

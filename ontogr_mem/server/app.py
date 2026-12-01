@@ -21,7 +21,7 @@ from pydantic import SecretStr
 
 from ontogr_mem import __version__
 from ontogr_mem._extras import import_extra
-from ontogr_mem.client.async_memory import AsyncMemory
+from ontogr_mem.client import AsyncMemory
 from ontogr_mem.defaults import DEFAULT_GRAPH_ID
 from ontogr_mem.errors import ConfigurationError, InvalidRequestError, NotFoundError
 from ontogr_mem.inference.embedders import select_embedder

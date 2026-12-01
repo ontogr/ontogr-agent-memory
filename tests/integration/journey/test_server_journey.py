@@ -33,13 +33,6 @@ async def main():
 asyncio.run(main())
 """
 
-OPEN_SCRIPT = """
-import asyncio
-from ontogr_mem import Memory
-
-asyncio.run(Memory.open().__aenter__())
-"""
-
 
 def _run_client(
     installed_cli: Path, script: str, environment: dict[str, str]
@@ -383,13 +376,3 @@ class TestServerJourney:
         assert recovered.returncode == 0, recovered.stdout + recovered.stderr
         after = json.loads((directory / "server.json").read_text())["pid"]
         assert after != before
-
-    def test_memory_open_refuses_while_server_runs(
-        self, installed_cli: Path, journey_env: dict[str, str]
-    ) -> None:
-        """Memory.open rejects SQLite state owned by the managed server."""
-        connect = _run_client(installed_cli, CONNECT_SCRIPT, journey_env)
-        assert connect.returncode == 0, connect.stdout + connect.stderr
-        opened = _run_client(installed_cli, OPEN_SCRIPT, journey_env)
-        assert opened.returncode != 0
-        assert "RemoteMemory.connect" in opened.stderr

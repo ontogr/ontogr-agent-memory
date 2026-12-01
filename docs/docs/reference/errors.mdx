@@ -31,7 +31,4 @@ truncate input. A prompt larger than the model's context window is rejected by
 the provider.
 
 `not_found` is returned for a missing tenant, a missing object, and a missing
-grant alike. A store lock error is reported separately when `Memory.open` is
-used while the server owns the state file; stop the server or use
-`Memory.connect`. See [Python API](python-api.mdx) and
-[MCP tools](mcp-tools.mdx).
+grant alike. See [Python API](python-api.mdx) and [MCP tools](mcp-tools.mdx).
