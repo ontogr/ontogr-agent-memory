@@ -1,0 +1,9 @@
+{
+  "explanation_claim_count": 2,
+  "judged_current_edge_count": 1,
+  "judged_current_value": "Cork",
+  "merge_status": "succeeded",
+  "policy_rederived_slots": 2,
+  "policy_status": "succeeded",
+  "unmerge_restored_edge_count": 2
+}

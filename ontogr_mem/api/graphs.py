@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from ontogr_mem.api.edges import Edges
     from ontogr_mem.api.episodes import Episodes
     from ontogr_mem.api.nodes import Nodes
+    from ontogr_mem.api.review import Reviews
     from ontogr_mem.api.search import Search
 
 
@@ -110,6 +111,7 @@ class Graphs:
         edge: Edges,
         episode: Episodes,
         claim: Claims,
+        review: "Reviews",
         instructions: InstructionsService,
         ontology: OntologyService,
         search: Search,
@@ -126,6 +128,7 @@ class Graphs:
         self.edge = edge
         self.episode = episode
         self.claim = claim
+        self.review = review
         self._instructions = instructions
         self._ontology = ontology
         self.search = search

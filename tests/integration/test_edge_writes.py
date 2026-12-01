@@ -83,6 +83,61 @@ class TestGraphEdge:
             {"status": done.status, "predicate": edge.name, "fact": edge.fact},
         )
 
+    async def test_task_result_uses_fact_that_kept_the_new_claim(
+        self, memory_factory: Callable[..., Any]
+    ) -> None:
+        """Return the earlier fact UUID when derivation adds support to it."""
+        memory = await memory_factory(embedder=StubEmbedder())
+        graph = await memory.graph.create(graph_id="edge-retained-fact-id")
+        await memory.graph.set_ontology(
+            graph.uuid,
+            entity_types=[],
+            edge_types=[EdgeType(name="LIVES_IN", cardinality="single")],
+        )
+        first = await memory.graph.edge.add(
+            graph.uuid,
+            source_node=EdgeNodeRef(name="Nora"),
+            target_node=EdgeNodeRef(name="Pune"),
+            fact_name="LIVES_IN",
+            fact="Nora lives in Pune.",
+            valid_at=datetime(2030, 1, 1, tzinfo=UTC),
+            invalid_at=datetime(2031, 1, 1, tzinfo=UTC),
+        )
+        first_done = await memory.task.wait(first.task.uuid, timeout=10)
+        assert first_done.status == "succeeded"
+
+        second = await memory.graph.edge.add(
+            graph.uuid,
+            source_node=EdgeNodeRef(name="Nora"),
+            target_node=EdgeNodeRef(name="Pune"),
+            fact_name="LIVES_IN",
+            fact="Nora resides in Pune.",
+            valid_at=datetime(2030, 1, 1, tzinfo=UTC),
+            invalid_at=datetime(2031, 1, 1, tzinfo=UTC),
+        )
+        second_done = await memory.task.wait(second.task.uuid, timeout=10)
+        assert second_done.status == "succeeded"
+        assert second_done.result is not None
+        assert second_done.result.edge_uuid == first.edge_uuid
+        explanation = await memory.graph.edge.explain(
+            graph.uuid, second_done.result.edge_uuid
+        )
+        assert second.claim_uuids[0] in {item.claim.uuid for item in explanation.claims}
+        assert_artifact(
+            recording_path(
+                "test_edge_writes",
+                "test_task_result_uses_fact_that_kept_the_new_claim",
+                kind="artifacts",
+            ),
+            {
+                "task_result_uses_retained_fact": (
+                    second_done.result.edge_uuid == first.edge_uuid
+                ),
+                "new_claim_is_explained": second.claim_uuids[0]
+                in {item.claim.uuid for item in explanation.claims},
+            },
+        )
+
     async def test_repeat_key_returns_original_task(
         self, memory_factory: Callable[..., Any], embedder: RecordedEmbedder
     ) -> None:

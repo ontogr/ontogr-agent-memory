@@ -18,6 +18,8 @@ from ontogr_mem.api.graphs import GraphKeyResolver, Graphs
 from ontogr_mem.api.instructions import Instructions
 from ontogr_mem.api.nodes import Nodes
 from ontogr_mem.api.ontology import Ontologies
+from ontogr_mem.api.policy import Policies, PolicyService
+from ontogr_mem.api.review import ExplanationService, Reviews
 from ontogr_mem.api.search import Search
 from ontogr_mem.api.tasks import Tasks
 from ontogr_mem.api.users import Users
@@ -46,6 +48,7 @@ class AsyncMemory:
         context: Manage context templates.
         instructions: Read and write default instructions.
         ontology: Read and write the tenant's default ontology.
+        policy: Read and change authority policies.
     """
 
     def __init__(
@@ -103,6 +106,11 @@ class AsyncMemory:
         )
         ontology = OntologyService(self._memory_store, self._projection)
         visibility = FactVisibility()
+        policies = PolicyService(self._memory_store, tenant, keys=keys)
+        explanations = ExplanationService(
+            self._memory_store, tenant, keys=keys, queries=queries
+        )
+        reviews = Reviews(self._memory_store, tenant, keys=keys, queries=queries)
         self.user = Users(
             self._memory_store,
             tenant,
@@ -130,6 +138,7 @@ class AsyncMemory:
                 keys=keys,
                 queries=queries,
                 visibility=visibility,
+                explanations=explanations,
                 projection=self._projection,
                 embedder=self._embedder,
             ),
@@ -142,6 +151,7 @@ class AsyncMemory:
                 embedder=self._embedder,
             ),
             claim=Claims(self._memory_store, tenant, keys=keys, queries=queries),
+            review=reviews,
             instructions=instructions,
             ontology=ontology,
             search=search,
@@ -153,6 +163,7 @@ class AsyncMemory:
         self.context = Context(self._memory_store, tenant)
         self.instructions = Instructions(tenant, service=instructions)
         self.ontology = Ontologies(tenant, service=ontology)
+        self.policy = Policies(service=policies)
 
         self._worker = self._build_worker(worker_concurrency) if run_worker else None
         self._worker_task: asyncio.Task[None] | None = None

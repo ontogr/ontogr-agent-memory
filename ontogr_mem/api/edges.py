@@ -8,6 +8,7 @@ from typing import Any, Literal
 
 from ontogr_mem.api.episodes import EpisodeMetadataAssembler
 from ontogr_mem.api.graphs import GraphKeyResolver
+from ontogr_mem.api.review import ExplanationService
 from ontogr_mem.api.validation import ListQueryValidator
 from ontogr_mem.errors import ConfigurationError, InvalidRequestError, NotFoundError
 from ontogr_mem.inference.ports import Embedder
@@ -17,6 +18,7 @@ from ontogr_mem.models.common import IdentifierValidator, Page
 from ontogr_mem.models.edges import AddEdgeResult, Edge, EdgeNodeRef
 from ontogr_mem.models.policy import SourceClass
 from ontogr_mem.models.records import FactRecord
+from ontogr_mem.models.review import Explanation
 from ontogr_mem.models.search import SearchFilters, SearchFilterValidator
 from ontogr_mem.projection.ports import Projection
 from ontogr_mem.search.filters import FactFilterMatcher
@@ -40,6 +42,7 @@ class Edges:
         keys: GraphKeyResolver,
         queries: ListQueryValidator,
         visibility: FactVisibility,
+        explanations: ExplanationService,
         projection: Projection | None = None,
         embedder: Embedder | None = None,
     ) -> None:
@@ -49,6 +52,7 @@ class Edges:
         self._keys = keys
         self._queries = queries
         self._visibility = visibility
+        self._explanations = explanations
         self._projection = projection
         self._embedder = embedder
 
@@ -195,6 +199,25 @@ class Edges:
             metadata=metadata,
             user_uuid=user_uuid,
         )
+
+    async def explain(self, graph_uuid: str, edge_uuid: str) -> Explanation:
+        """Explain every claim that took part in deriving one edge.
+
+        The explanation reads the memory store and runs derivation once more. It does
+        not call a model or change any record.
+
+        Args:
+            graph_uuid: UUID of a graph or of the user who owns it.
+            edge_uuid: UUID of the derived fact.
+
+        Returns:
+            The edge with each claim's rank and outcome.
+
+        Raises:
+            InvalidIdentifierError: An identifier is malformed.
+            NotFoundError: The graph or fact does not exist.
+        """
+        return await self._explanations.explain(graph_uuid, edge_uuid)
 
     async def list(
         self,

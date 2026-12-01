@@ -19,6 +19,7 @@ Open memory for one tenant.
 - [**context**](#ontogr_mem-client-async_memory-AsyncMemory-context) – Manage context templates.
 - [**instructions**](#ontogr_mem-client-async_memory-AsyncMemory-instructions) – Read and write default instructions.
 - [**ontology**](#ontogr_mem-client-async_memory-AsyncMemory-ontology) – Read and write the tenant's default ontology.
+- [**policy**](#ontogr_mem-client-async_memory-AsyncMemory-policy) – Read and change authority policies.
 
 **Functions:**
 
@@ -41,7 +42,7 @@ context = Context(self._memory_store, tenant)
 ## `graph` \{#ontogr_mem-client-async_memory-AsyncMemory-graph}
 
 ```python
-graph = Graphs(self._memory_store, tenant, keys=keys, node=Nodes(self._memory_store, tenant, keys=keys, queries=queries, search=search, projection=self._projection, embedder=self._embedder, merges=MergeService(self._memory_store, tenant)), edge=Edges(self._memory_store, tenant, keys=keys, queries=queries, visibility=visibility, projection=self._projection, embedder=self._embedder), episode=Episodes(self._memory_store, tenant, keys=keys, queries=queries, llm=self._llm, embedder=self._embedder), claim=Claims(self._memory_store, tenant, keys=keys, queries=queries), instructions=instructions, ontology=ontology, search=search, context=context_builder, projection=self._projection, embedder=self._embedder)
+graph = Graphs(self._memory_store, tenant, keys=keys, node=Nodes(self._memory_store, tenant, keys=keys, queries=queries, search=search, projection=self._projection, embedder=self._embedder, merges=MergeService(self._memory_store, tenant)), edge=Edges(self._memory_store, tenant, keys=keys, queries=queries, visibility=visibility, explanations=explanations, projection=self._projection, embedder=self._embedder), episode=Episodes(self._memory_store, tenant, keys=keys, queries=queries, llm=self._llm, embedder=self._embedder), claim=Claims(self._memory_store, tenant, keys=keys, queries=queries), review=reviews, instructions=instructions, ontology=ontology, search=search, context=context_builder, projection=self._projection, embedder=self._embedder)
 ```
 
 ## `instructions` \{#ontogr_mem-client-async_memory-AsyncMemory-instructions}
@@ -54,6 +55,12 @@ instructions = Instructions(tenant, service=instructions)
 
 ```python
 ontology = Ontologies(tenant, service=ontology)
+```
+
+## `policy` \{#ontogr_mem-client-async_memory-AsyncMemory-policy}
+
+```python
+policy = Policies(service=policies)
 ```
 
 ## `task` \{#ontogr_mem-client-async_memory-AsyncMemory-task}
