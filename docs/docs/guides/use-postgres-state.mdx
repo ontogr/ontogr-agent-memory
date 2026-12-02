@@ -1,33 +1,36 @@
 ---
 title: Use Postgres for state
-description: Store the memory records, jobs, and audit log in PostgreSQL instead of a SQLite file.
+description: Store the memory records, tasks, and audit log in PostgreSQL instead of a SQLite file.
 ---
 
 `MEMORY_STATE_URL` selects the state store. Without it, memory uses the SQLite file
-`ontogr_mem.sqlite3` in the data directory, which `MEMORY_DATA_DIR` overrides. Set `MEMORY_STATE_URL` to a `postgresql://` or `postgres://`
-URL to store the state in PostgreSQL. Other schemes are rejected with a
-`ConfigurationError`.
+`ontogr_mem.sqlite3` in the data directory, which `MEMORY_DATA_DIR` overrides. Set
+`MEMORY_STATE_URL` to a `postgresql://` or `postgres://` URL to store the state in
+PostgreSQL. A URL with any other scheme fails with a `ConfigurationError`.
 
 ```bash
 export MEMORY_STATE_URL=postgresql://user:password@postgres.example.com:5432/memory
 ```
 
 Percent-encode special characters in the user name and the password. The port
-defaults to 5432. The state store holds the memory records as well as the jobs and
-the audit log, so episode text and extracted facts are stored in PostgreSQL.
+defaults to 5432. The state store holds the memory records as well as the tasks and
+the audit log, so episode text, claims, and facts are stored in PostgreSQL.
 
 ## Tables and schema
 
-On its first connection, the store creates its tables. The creation runs under a
-lock, so processes that start together do not create the tables at the same time.
-The tables are `graphs`, `graph_state`, `settings`, `users`, `tasks`,
+On its first connection, the store runs `CREATE SCHEMA IF NOT EXISTS` for its schema
+and creates its tables. The creation runs under a lock, so processes that start
+together do not create the tables at the same time. The tables are `graphs`, `graph_state`, `settings`, `users`, `tasks`,
 `task_sequence`, `idempotency_keys`, `episodes`, `mentions`, `entities`, `claims`,
 `facts`, `fact_history`, `embeddings`, `outbox`, `context_templates`, `policies`,
-`reviews`, `audit_log`, `merges`, `judgments`, `documents`, and `origins`.
+`reviews`, `audit_log`, `merges`, `judgments`, `documents`, `origins`, `feedback`,
+`access_events`, `importance`, `archive`, `lessons`, and `reflection_watermarks`.
 
-The schema is the one that the URL names with `-c search_path=<schema>`. Without
-that option, the tables go in `public`. The option is read from the URL text, so a
-percent-encoded option is not read.
+Pick the schema with the URL's `options` parameter, using `-c search_path=<schema>`.
+For example, `?options=-c%20search_path%3Dmemory` puts the tables in the `memory`
+schema. Without that option, the tables go in `public`. The schema name must be one
+lowercase name of letters, digits, and underscores that does not start with a digit,
+with at most 63 characters. Any other name fails with a `ConfigurationError`.
 
 ## When to use it
 

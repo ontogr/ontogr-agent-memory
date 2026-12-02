@@ -4,9 +4,11 @@ description: Point memory at a local or hosted FalkorDB graph.
 ---
 
 `MEMORY_GRAPH_URL` names the graph that the server, `ontogr-mem chat`, and
-`AsyncMemory` use for graph storage and search. The client opens the FalkorDB
-connection from this URL. FalkorDB uses `redis://` for plaintext and `rediss://`
-for TLS. The default is `redis://localhost:6379`.
+`AsyncMemory` use for graph storage and search. The URL scheme selects the
+backend: `redis`, `rediss`, `falkor`, or `falkors` select FalkorDB, and `bolt` or
+`neo4j` select Neo4j. FalkorDB uses `redis://` for plaintext and `rediss://` for
+TLS. The default is `redis://localhost:6379`. See [Use Neo4j](use-neo4j.mdx) for
+the Neo4j URL forms.
 
 ## Start a local graph
 

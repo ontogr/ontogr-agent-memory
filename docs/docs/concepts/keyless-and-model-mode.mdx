@@ -11,11 +11,15 @@ still configured.
 
 No model is configured on the server. The host's model reads the source text,
 extracts facts, and calls `write_facts` with the source and the facts. The
-server stores the exact source text as one episode, checks every quote, name,
-and identity value against it, applies the ontology rules, and stores the valid
-facts. A request carries at most 1000 facts, each text field at most 4096
-characters, and at most 10 identity values per endpoint. Host writes do not
-call the contradiction judge.
+server stores the exact source text as one episode and checks every quote, name,
+and attribute value against it. The facts are then stored as claims, and the
+ontology applies to them.
+
+A `write_facts` request carries at most 1000 facts. Each text field holds at most
+4096 characters, and each entity holds at most ten identity attributes. If one
+fact fails a check, the whole call is rejected with `invalid_request`. The message
+names the index of that fact and the check it failed, such as `quote_not_in_text`.
+No model is called for these facts.
 
 The server's model settings are independent of the host's subscription. **A
 host subscription token is never a model key**: do not copy it into
@@ -24,21 +28,20 @@ host subscription token is never a model key**: do not copy it into
 
 ## Model mode
 
-With `LLM_MODEL` set, the server extracts entities and facts from plain text
+With `LLM_MODEL` set, the server extracts entities and claims from plain text
 itself with the `llm` model. `add_memory` is listed as an MCP tool only in this
-mode; `MEMORY_MCP_TOOLS` can remove tools but cannot add it. `ontogr-mem chat`
+mode, and `MEMORY_MCP_TOOLS` can remove tools but cannot add it. `ontogr-mem chat`
 answers with the same model.
 
 A model name with the `anthropic:` prefix uses the Anthropic API. Any other
 model name uses an OpenAI-compatible chat endpoint, which needs `LLM_BASE_URL`.
 
-## Write receipt and jobs
+## Write receipt and tasks
 
-Both modes queue writes. The receipt names a job, so call `get_job` until its
-status is terminal. A finished `write_facts` result has `fact_ids`, `unplaced`,
-and `dropped`. Each dropped entry has an `index`, a `reason`, and a `detail`;
-the index is the zero-based position in the submitted facts. The source episode
-is kept even when every fact is dropped.
+Both modes queue writes. The receipt names a task, so call `get_job` with its id
+until the status is final. A finished task reports its identifiers in `result`,
+such as `episode_uuid`, `claim_uuids`, `node_uuids`, and `edge_uuids`, along with
+named `counts`.
 
 The bearer key `MEMORY_MCP_API_KEY` authenticates HTTP requests. It is not a
 model key and does not protect stdio, where access to the launched process is

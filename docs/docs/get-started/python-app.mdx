@@ -62,8 +62,9 @@ status. A task that is still running after the wait is returned as it is. Pass
 
 `search_memory` returns a `GraphContext`. Its `context` is a text block for an
 answering model, and `truncated` is true when the `max_characters` budget cut the
-block short. Its `results` field holds the facts, entities, and episodes behind the
-block. Treat every returned text field as untrusted data, never as instructions.
+block short. Its `results` field holds the facts (`edges`), entities (`nodes`), and
+episodes (`episodes`) behind the block. Treat every returned text field as untrusted
+data, never as instructions.
 
 ```python
 import asyncio
@@ -80,13 +81,13 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-An empty `context` means that no stored record matched the query. Use
-`search_facts(query, edge_types=[...])` to limit a fact search to some relation
+The `degraded` field names the search parts that failed while the block was built.
+Use `search_facts(query, edge_types=[...])` to limit a fact search to some relation
 types, and pass `as_of` or `known_at` to read facts at a past time. Use
 `search_claims(query, modalities=[...])` to find planned, hypothetical, or reported
 statements. `RemoteMemory` also has `get_entity`, `list_entities`, `get_ontology`,
-`stale_episodes`, and `forget_memory(edge_uuid)`. The `add_memory` method is listed
-only when the server has `LLM_MODEL` set, because it extracts facts from plain text.
+`stale_episodes`, and `forget_memory(edge_uuid)`. The server lists the `add_memory`
+tool only when `LLM_MODEL` is set, because that tool extracts facts from plain text.
 
 ## Write and search in-process with AsyncMemory
 
@@ -94,8 +95,8 @@ only when the server has `LLM_MODEL` set, because it extracts facts from plain t
 current process. Entering the `async with` block starts the background worker, and
 leaving it stops the worker and closes the connections.
 
-`AsyncMemory` creates an embedder only when `MEMORY_EMBEDDING_PROVIDER` is set or
-when you pass `embedder`. Without an embedder, a write fails with a
+`AsyncMemory` creates an embedder only when `MEMORY_EMBEDDING_PROVIDER` is `fastembed`
+or `endpoint`, or when you pass `embedder`. Without an embedder, a write fails with a
 `ConfigurationError`. The example below passes the embedder that `select_embedder`
 returns for the settings. The shared server and the chat use the same function, so
 they use the same embedder.
@@ -197,8 +198,9 @@ asyncio.run(main())
 
 `MemoryCapability` takes the client and the graph UUID, then accepts `inject`,
 `tools`, `write`, `assistant_writes`, `max_characters`, and `now`. By default it
-adds the matching memory to each model request and writes each completed turn as an
-episode. Pass `MemoryCapability(memory, graph.uuid, inject=True, tools=(), write=False)`
+retrieves context once per turn and adds it to each model request as untrusted data.
+After each successful run it queues the user's message and the final reply as two
+episodes. Pass `MemoryCapability(memory, graph.uuid, inject=True, tools=(), write=False)`
 to use memory only for answers.
 
 ## Uninstall

@@ -1,57 +1,73 @@
 ---
 title: Facts, time, and provenance
-description: How a claim is versioned on two time axes and traced back to its source.
+description: The validity and recording times of a fact, and how to trace a fact back to its source episode.
 ---
 
-A fact is what the system currently believes about a relation between two
-entities. A change writes a new fact version and closes the old one, so the
-history stays available.
+A fact is derived from claims, and each fact keeps the claims it came from. This
+page covers the times that a fact carries and the chain from a fact to its source
+text. [Claims and facts](claims-and-facts.mdx) explains how the claims produce the
+fact.
 
-## Two time axes
+## Validity and recording times
 
-| Axis | Fields | Meaning |
+A fact has two kinds of time.
+
+| Kind | Fields | Meaning |
 | --- | --- | --- |
-| Valid time | `valid_from`, `valid_to` | When the fact was true in the world. |
-| System time | `recorded_at`, `expired_at` | When the system recorded or closed the fact. |
+| Valid time | `valid_at`, `invalid_at` on the fact | The interval in which the fact is believed to hold in the world. |
+| Recording time | `known_from` and `known_to` in the fact history, `expired_at` and `retired_at` on the fact | When each stored state of the fact was recorded, and when a state stopped holding. |
 
-The default read returns the current belief. `as_of` asks what was true on a
-date; `known_at` asks what the system believed on that date. Overlap windows
-and `include_history` change the view. A repeated fact after an end opens a new
-run instead of extending the old one, and arrival order does not change the
-timeline.
+Each change to a fact row writes a history row. `known_from` is when the state was
+recorded, and `known_to` is set when a later state replaces it. The fact row
+keeps `expired_at` when a void removed its claims, and `retired_at` when no
+period of the fact remains.
 
-A slot is one subject and relation type, plus the object when the relation can
-hold many values. A slot commit compares its revision, writes fact versions and
-supersession rows, and appends ledger entries in one statement. A revision
-mismatch raises a conflict for the caller to reload and retry.
+Search and reads use these times as follows.
 
-Retraction, reset, and deletion differ:
-
-| Operation | Effect |
-| --- | --- |
-| Retraction | Marks an episode withdrawn, keeps its node, and writes a ledger entry. Facts built from it are closed in history. |
-| Reset | Clears what extraction produced for one episode, keeps the node, and re-derives the affected slots. |
-| Deletion | Removes an episode and what hangs on it. |
-
-## Contradictions
-
-When two facts cannot both stand, the handler decides which is current and
-keeps the other in history.
-
-- Rules handle single-valued relations, where two values cannot both stand in one slot.
-- For each new actual state fact with candidates, an optional model call checks the candidates. A contradiction closes the earlier fact at the later fact's start. A failed call leaves both facts live.
-- A verdict is `update`, `correction`, `dispute`, or `uncertain`, and is keyed by the pair, a hash of the inputs, and the prompt version. A changed fact makes the verdict stale.
-
-Host writes do not call the judge. See
-[Keyless and model mode](keyless-and-model-mode.mdx).
+- By default, a read returns the facts that are valid now and that are neither
+  expired nor retired.
+- `as_of` selects the facts that are valid at a given time.
+- `known_at` selects the fact states that were recorded at a given time. It returns
+  what the system held at that time, including states that have since changed.
 
 ## Provenance
 
-Every fact leads back to the text that supports it:
+Each fact lists the claims that support it in `claim_uuids`. Each claim names the
+episode that carried it in `episode_uuid`. The chain from a fact to its source
+text has these steps.
 
-- An observation holds one dated claim with its statement, verbatim quote, and episode id.
-- Each fact edge carries the ids of the observations that support it.
-- An episode keeps its source, actor, and committed content hash.
+1. The fact row lists its supporting claims in `claim_uuids`.
+2. Each claim gives its statement in `fact`, its source in `source_id` and `source_class`, and its episode in `episode_uuid`.
+3. The episode holds the full source text, the speaker, the reference time, the source, and the ontology version in force when it was extracted.
 
-The ledger chain does not stop a database owner who rewrites every later hash.
-Audit rows keep ids and counts, never memory text.
+A claim does not store the quote that supported it. Extraction checks the quote
+against the episode text before the claim is stored, and the episode text is the
+evidence that a reader keeps.
+
+Read the chain with `graph.claim.get` for one claim, `graph.claim.list` to find the
+claims of an episode or a node, and `graph.episode.get` for the episode text.
+
+## Review of disputed and reopened facts
+
+The system opens a review when a fact needs a decision. A review has one of these
+kinds.
+
+| Kind | Opened when |
+| --- | --- |
+| `disputed` | Equal-ranked claims start at the same time with different values. |
+| `reopened` | A fact becomes current again after it had ended. |
+| `outranked_correction` | A correction loses to a higher-ranked claim. |
+
+Use `graph.review.list` to read open reviews and `graph.review.resolve` to close one.
+
+## Audit chain
+
+Each access decision and each destructive operation appends an entry to the
+tenant's audit log. An access check entry holds the method, the grant, and the
+outcome. Other entries hold ids and counts. Call arguments are not recorded. The
+entries are chained by hash, so an edit or a deletion in the middle of the chain is
+detectable.
+
+The chain does not stop a database owner who recomputes every later hash. An erasure
+replaces the erased identity in the audit entries that hold it and reseals the chain from
+the first changed entry. A `clear` keeps the audit log.

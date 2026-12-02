@@ -1,66 +1,63 @@
 ---
-title: Tenants, episodes, and jobs
+title: Tenants, episodes, and tasks
 description: The partition, the unit of source content, and the unit of background work.
 ---
 
 A tenant is the only partition of memory. Nothing is shared between tenants:
-each has its own graph names, vectors, jobs, and ontology. A call from a client
-or an MCP connection always names one tenant.
+each has its own graphs, vectors, tasks, and ontology. A client or an MCP
+connection always works on one tenant.
 
 ## Tenants
 
-On FalkorDB each memory graph is named `<tenant>__<graph_uuid>`. On Neo4j a
-shared database holds all tenants and every node and edge carries `tenant` and
-`graph_uuid` properties. Composed state keeps jobs, operation rows, and audit rows for every
-tenant in one state file or database.
+On FalkorDB each memory graph is named `<tenant>__<graph_uuid>`. On Neo4j one
+shared database holds every tenant, and each node and edge carries `tenant` and
+`graph_uuid` properties. The state store, SQLite or Postgres, holds the memory
+rows, tasks, and audit log of every tenant.
 
-A tenant id has 1 to 60 letters, digits, dashes, or underscores. A remote graph
-requires an explicit tenant, because the default name cannot select a tenant on
-a shared hosted store. The server reads the tenant from the `X-Memory-Tenant`
-header of a connection; no tool argument selects it.
+A tenant id has 1 to 60 letters, digits, dashes, or underscores. The stdio MCP
+server reads its tenant from `MEMORY_MCP_TENANT`. The HTTP MCP server reads it from
+the `X-Memory-Tenant` header of each request. No tool argument selects the tenant.
+A non-loopback graph needs an explicit tenant: `ontogr-mem chat` refuses to start
+without `--tenant`, and `ontogr-mem doctor` fails the tenant rule when
+`MEMORY_MCP_TENANT` is unset or `default`.
 
-The principal is local and fixed. A client uses one caller id with read, write,
-and forget grants on its tenant, and a CLI clear uses a temporary admin grant.
-The service does not store users, keys, or grants; a caller passes its principal
-on each request. See [Python API](../reference/python-api.mdx) for the grant
-model.
+The state store holds user records, but no grants and no API keys. A caller passes
+a principal with its grants on each call. See [Python API](../reference/python-api.mdx) for
+the grant model.
 
 ## Episodes
 
-An episode is one unit of source content. Ingestion accepts five source kinds:
+An episode is one unit of source content. The client's `graph.episode.add` stores
+an episode with the type `text`, `json`, or `message`. The content holds at most
+10,000 characters. An episode also records its source description, its speaker,
+its reference time, and up to ten metadata keys.
 
-| Kind | Input | Output |
-| --- | --- | --- |
-| `message` | One chat message | One episode |
-| `document` | A document split into parts | One episode per non-empty part |
-| `tool_output` | One tool call result | One episode |
-| `event` | One provider event | One episode |
-| `record` | One row from a system of record | One episode per row update |
+`graph.document.add` stores a longer text as a document. A document can hold up
+to 1,000,000 characters, and its task splits the text into chunk episodes.
 
-An episode stores its source as `system|ref`, its actor with a role, its raw
-content, and a content hash. The id is deterministic over the source,
-occurrence time, and content hash, so repeated content is skipped. The hash is
-written last as a commit marker: a crash before it leaves the episode pending,
-and the next run writes it again.
+The source connectors in `ontogr_mem.ingestion.connectors` map chat messages,
+documents, events, records, and tool output to the arguments of these write calls.
 
-Every later object points back to an episode, which is what makes a fact
-explainable. See [Facts and provenance](facts-and-provenance.mdx).
+Every later object points back to an episode, and that link makes a fact
+traceable. See [Facts and provenance](facts-and-provenance.mdx).
 
-## Jobs
+## Tasks
 
-A write queues a job and returns a receipt with its id and status. Jobs run in
-serial lanes per tenant, and lanes for different tenants run in parallel. A
-read does not create a job.
+A write stores a task and returns a receipt with its id and status. Each task
+belongs to one tenant, and a worker runs it in one of a fixed number of slots.
+Writes to the same graph are serialized by the graph's writer lease.
 
 | Status | Meaning |
 | --- | --- |
-| `queued` | Waiting for its tenant lane. |
-| `running` | Being processed. |
-| `done` | Finished with a result. |
+| `pending` | Waiting for a worker slot. |
+| `processing` | Being run by a worker. |
+| `succeeded` | Finished with a result. |
+| `partial` | Finished with a result and an error for part of the work. |
 | `failed` | Finished with an error. |
 
-A receipt can show `queued` or `running` after a bounded wait. Call `get_job`
-for the final status, result, and error. Each write accepts an idempotency key;
-a repeated key returns the original job instead of creating duplicate work. At
-startup, jobs left running are put back in the queue, and a replayed job skips
-an episode that is already committed with the same hash.
+A receipt can show `pending` or `processing` after a bounded wait. Call
+`task.get` for the final status, result, and error, or `task.wait` to poll until
+the status is final. Each write accepts an idempotency key. A repeated key returns
+the original task instead of starting duplicate work.
+
+A read does not create a task.

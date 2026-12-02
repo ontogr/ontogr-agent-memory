@@ -40,26 +40,25 @@ Run the chat for a tenant:
 ontogr-mem chat --tenant default
 ```
 
-Say a fact about an invented person, then exit with `/exit` or Ctrl-D. Each
-completed turn queues your message and the answer as episodes. Extraction runs in
-the background.
+Say a fact about an invented person, then exit with `/exit` or Ctrl-D. Each turn
+that completes queues two message episodes, one for your message and one for the
+answer. A turn that fails queues nothing. Extraction runs in the background.
 
-On exit, the chat waits up to 30 seconds for queued work and prints `saving
-memory... press Ctrl-C to stop waiting`. Press Ctrl-C to stop waiting. The chat
-then prints `Saving interrupted; unfinished jobs resume next start.` When the
+On exit, the chat waits up to 30 seconds for pending and running tasks and prints
+`saving memory... press Ctrl-C to stop waiting`. Press Ctrl-C to stop waiting. The
+chat then prints `Saving interrupted; unfinished jobs resume next start.` When the
 wait times out, it prints `Saving timed out; unfinished jobs resume next start.`
-Unfinished jobs resume the next time a chat for the same tenant opens the same
-state file.
+Unfinished tasks resume when a process next runs the worker for the tenant.
 
 ## Recall the fact
 
 Start the chat again with the same tenant and ask about the fact. Before each
-answer, the chat adds the matching stored records to the model request as untrusted
-data. The agent can also call `search` when it needs more. A new session sends no
-earlier messages to the model.
+answer, the chat retrieves context for the question and adds it to the model request
+as untrusted data. The agent can also call `search` when it needs more. A new
+session sends no earlier messages to the model.
 
 A fact from an earlier turn can be missing from search until its extraction task
-finishes. The chat answer says so when the stored information looks incomplete.
+finishes.
 
 ## Chat options
 
