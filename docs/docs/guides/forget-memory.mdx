@@ -1,60 +1,147 @@
 ---
 title: Forget memory
-description: Close a fact or remove an episode with a preview and confirmation.
+description: Invalidate a fact, delete stored records, or erase one person's recorded data.
 ---
 
-Forget has two paths. A soft forget closes a fact and keeps its history. A hard
-forget removes data, previews what it will remove, and writes a journal row so a
-crash can be resumed.
+Memory has two ways to forget. Invalidating a fact ends its validity at a time and
+keeps the fact in history. Deleting records, erasing a person, and clearing a
+tenant remove stored rows.
 
-## Modes
+## Choose an operation
 
-| Mode | Effect |
-| --- | --- |
-| `invalidate` | Closes the fact now and keeps its history. |
-| `delete` | Removes the observations and the stored episode. |
-| `memory_only` | Removes derived facts and keeps the episode record. |
-| `erase` | Deletes, then scans the graph and indexes for residue. |
+| Operation | Call | Effect |
+| --- | --- | --- |
+| Invalidate a fact | `forget_memory` tool, `RemoteMemory.forget_memory`, or `graph.edge.invalidate` | Ends the fact at `invalid_at`, which defaults to the time of the call. Reads at earlier times still return the fact. |
+| Delete a fact's claims | `graph.edge.delete` | Queues removal of the claims that support the fact. |
+| Delete an episode | `graph.episode.delete` | Queues removal of the episode, its claims, and the records that no other episode supports. |
+| Delete an entity | `graph.node.delete` | Queues removal of the entity, its claims, and its derived facts. |
+| Erase one person | `privacy.plan_erasure`, then `privacy.erase` | Removes the recorded identity forms of one entity. |
+| Clear a tenant | `data.plan_clear`, then `data.clear` | Removes the rows of a tenant. See [Manage tenants](manage-tenants.mdx). |
+
+`forget_memory` is the only forget operation among the MCP tools. The delete,
+erase, and clear operations are available in `AsyncMemory` only.
+
+:::warning[Deletes remove stored rows]
+`graph.edge.delete`, `graph.episode.delete`, `graph.node.delete`,
+`privacy.erase`, and `data.clear` remove stored rows. Use the plan calls where
+they exist, and test on a graph that holds no data you need.
+:::
 
 ## Invalidate a fact from a host
 
-The `forget_memory` MCP tool invalidates one fact. It closes the fact's
-validity and keeps its history; it does not erase the source. A write is queued,
-so call `get_job` with the receipt's job id to confirm it finished.
-
-## Remove an episode from Python
-
-A hard mode needs a preview followed by a confirmation token in the same open
-service lifetime. This example needs a reachable store and a model-free
-configuration; it is labeled `notest` because it performs destructive writes.
+The `forget_memory` MCP tool and `RemoteMemory.forget_memory` close one fact. The
+caller needs the forget grant. Without it, the server returns a `NotFoundError`.
 
 ```python notest
 import asyncio
 
-from ontogr_mem.client import Memory
+from ontogr_mem.remote_client import RemoteMemory
 
 
-async def forget_an_episode(episode_id: str) -> None:
-    async with Memory.open(tenant="docs_forget") as memory:
-        preview = await memory.forget(episode_id=episode_id, dry_run=True)
-        result = await memory.forget(
-            episode_id=episode_id,
-            confirm_token=preview.confirm_token,
+async def forget_one_fact(edge_uuid: str) -> None:
+    async with RemoteMemory.connect(tenant="my-project") as memory:
+        task = await memory.forget_memory(
+            edge_uuid,
+            reason="The employer changed.",
+            wait_seconds=30,
         )
-        print(result)
+        print(task.status)
 
 
-asyncio.run(forget_an_episode("<episode id>"))
+asyncio.run(forget_one_fact("<edge uuid>"))
 ```
 
-A preview reports the affected ids and collateral facts. `erase` fails when it
-finds residue it cannot clean and lists what it could not remove. After a crash,
-startup resumes a journal row that is still running.
+`wait_seconds` waits at most 30 seconds for the task. The status is `pending`,
+`processing`, `succeeded`, `partial`, or `failed`. When the task is still running
+after the wait, pass `task.uuid` to `get_job` to check it later.
 
-## What stays
+## Invalidate or delete in Python
 
-Audit rows, operation rows, and erasure rows stay after a forget. Removing the
-remaining files on a machine is covered in
-[Remove stored data](../reference/data-removal.mdx). See
-[Python API](../reference/python-api.mdx) for the `forget` and `invalidate`
-contracts.
+`AsyncMemory` takes the graph UUID first and the record UUID second. Each delete
+and invalidate call returns a `Task`. A worker runs the task, and a worker starts
+only when the client has an embedder. The example passes the embedder that
+`select_embedder` returns.
+
+`AsyncMemory` does not check the server lock. Stop the server that uses the same
+state before you run this code, or point `MEMORY_STATE_URL` at another store.
+
+```python notest
+import asyncio
+
+from ontogr_mem import AsyncMemory, MemorySettings
+from ontogr_mem.inference.embedders import select_embedder
+
+
+async def invalidate_in_process(graph_uuid: str, edge_uuid: str) -> None:
+    settings = MemorySettings()
+    embedder = select_embedder(settings)
+    async with AsyncMemory(
+        "my-project", settings=settings, embedder=embedder
+    ) as memory:
+        task = await memory.graph.edge.invalidate(
+            graph_uuid, edge_uuid, reason="Replaced by a newer fact."
+        )
+        task = await memory.task.wait(task.uuid)
+        print(task.status)
+
+
+asyncio.run(invalidate_in_process("<graph uuid>", "<edge uuid>"))
+```
+
+`graph.edge.delete`, `graph.episode.delete`, and `graph.node.delete` follow the
+same pattern. Each takes the graph UUID and the UUID of the record to remove.
+
+## Erase one person
+
+Erasure has two calls. `privacy.plan_erasure` changes nothing. It returns the
+counts of deleted and rewritten rows by table, and the data that erasure cannot
+reach. `privacy.erase` runs a plan, and it needs the name of the operator.
+
+```python notest
+import asyncio
+
+from ontogr_mem import AsyncMemory, MemorySettings
+from ontogr_mem.inference.embedders import select_embedder
+
+
+async def erase_person(graph_uuid: str, node_uuid: str) -> None:
+    settings = MemorySettings()
+    embedder = select_embedder(settings)
+    async with AsyncMemory(
+        "my-project", settings=settings, embedder=embedder
+    ) as memory:
+        plan = await memory.privacy.plan_erasure(graph_uuid, node_uuid=node_uuid)
+        print(plan.counts)
+        print(plan.unreachable)
+        task = await memory.privacy.erase(
+            plan_token=plan.plan_token, actor="<operator name>"
+        )
+        task = await memory.task.wait(task.uuid)
+        print(task.status)
+
+
+asyncio.run(erase_person("<graph uuid>", "<node uuid>"))
+```
+
+Erasure matches recorded names and identity forms without regard to case, and it
+matches whole words only. A short common name can therefore match ordinary text.
+A plan becomes invalid when the graph changes after the plan is made, so `erase`
+refuses it, and you must plan again. Erasure rewrites the audit chain where it
+changes entries, which weakens tamper evidence for that part of the chain.
+
+The `unreachable` list of a plan names the data that erasure cannot reach:
+unrecorded names and aliases, backups, exports and replicas, and data held by a
+model provider.
+
+## Failure cases
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `task.wait` raises `TaskTimeoutError` | The client has no embedder, so no worker runs the task. | Pass `embedder=select_embedder(settings)` to `AsyncMemory`. |
+| `NotFoundError` from the forget tool | The caller lacks the forget grant, or the edge UUID does not exist in the graph. | Check the grant and the UUID. |
+| `task.status` is `failed` | The worker could not apply the change. | Read the `error` field of the task. |
+| `erase` refuses the plan | The graph changed after `plan_erasure`. | Run `plan_erasure` again and erase the new plan. |
+
+To remove the files that remain on a machine after a tenant clear, follow
+[Remove stored data](../reference/data-removal.mdx). The method signatures are in
+the [Python API reference](../reference/python-api.mdx).

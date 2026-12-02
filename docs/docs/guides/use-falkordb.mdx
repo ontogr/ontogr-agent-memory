@@ -3,19 +3,21 @@ title: Use FalkorDB
 description: Point memory at a local or hosted FalkorDB graph.
 ---
 
-`MEMORY_GRAPH_URL` selects the graph backend by scheme. FalkorDB uses
-`redis://` for plaintext and `rediss://` for TLS; the default is
-`redis://localhost:6379`.
+`MEMORY_GRAPH_URL` names the graph that the server, `ontogr-mem chat`, and
+`AsyncMemory` use for graph storage and search. The client opens the FalkorDB
+connection from this URL. FalkorDB uses `redis://` for plaintext and `rediss://`
+for TLS. The default is `redis://localhost:6379`.
 
 ## Start a local graph
 
-From a clone of the repository or a copy of `compose.yaml`:
+From a clone of the repository, or from a copy of `compose.yaml`, start the
+`falkordb` service:
 
 ```bash
 docker compose up -d --wait falkordb
 ```
 
-With `uvx` and no Compose file:
+Without a Compose file, run the image directly:
 
 ```bash
 docker run -d -p 127.0.0.1:6379:6379 \
@@ -23,28 +25,37 @@ docker run -d -p 127.0.0.1:6379:6379 \
   falkordb/falkordb:v4.22.2
 ```
 
-The graph listens on loopback. All components of a tenant live in one graph
-named `m_<tenant>`.
+The port binds to loopback. Each memory graph is a FalkorDB graph named
+`<tenant>__<graph uuid>`, so the graphs of one tenant have the tenant name as a
+prefix.
 
 ## Connect to a hosted graph
 
-Set the URL with credentials, then set an explicit tenant. A hosted host is not
-loopback, so a client without a tenant is refused.
+Set the URL with its credentials, and set the tenant that the server uses:
 
 ```bash
 export MEMORY_GRAPH_URL=rediss://user:password@graph.example.com:6379
 export MEMORY_MCP_TENANT=team-graph
 ```
 
-Percent-encode special characters in the user name and password. A user name
-without a password is invalid, and a URL with a path, query, or fragment is
-rejected. Every machine that uses a shared store must use the same embedding
-model; startup fails on a space mismatch.
+The URL needs a host. A user name needs a password, and a URL with a path, a
+query, or a fragment is rejected. Percent-encode special characters in the user
+name and the password. Set `MEMORY_GRAPH_URL` in the environment of the command
+that starts the server, because `server.env` cannot set it.
 
-A hosted graph also needs shared state. SQLite state is local to one machine,
-so use Postgres as described in [Use Postgres for state](use-postgres-state.mdx).
-Stop every server on the store before you run `clear`; a server lock sees only
-the machine it runs on.
+For a host that is not loopback, the tenant must be explicit. `ontogr-mem chat`
+refuses to start unless you pass `--tenant`. `ontogr-mem doctor` reports a failing
+`tenant rule` line when `MEMORY_MCP_TENANT` is unset or is `default`.
+
+Every machine that uses a shared graph must use the same embedding model. A graph
+that records another model rejects the writes of a different one. See
+[Set up a model](set-up-a-model.mdx).
+
+A hosted graph also needs shared state, because SQLite state is local to one
+machine. Use Postgres as described in [Use Postgres for state](use-postgres-state.mdx).
+Stop the server on every machine before you run `ontogr-mem clear`, because the
+clear command does not check for running servers. See
+[Manage tenants](manage-tenants.mdx).
 
 ## Verify the connection
 
@@ -52,7 +63,16 @@ the machine it runs on.
 ontogr-mem doctor
 ```
 
-The output shows the credential-free identity of the graph, whether it is
-reachable, and whether the tenant rule is satisfied. It prints key names, not
-values. See [Configuration](../reference/configuration.mdx) for the pool and
-resilience settings under `MEMORY_FALKORDB_`.
+The `graph URL` line shows the graph identity without credentials. The
+`graph reachable` line shows the same identity with `[pass]`, or the error class
+name with `[fail]`. A failed check on a loopback host suggests the `docker run`
+command above. The `tenant rule` line reports whether a remote graph has an explicit
+tenant.
+
+```text
+[pass] graph URL: redis://127.0.0.1:6379
+[pass] graph reachable: redis://127.0.0.1:6379
+[pass] tenant rule: loopback graph
+```
+
+The lines above are illustrative for a loopback graph.

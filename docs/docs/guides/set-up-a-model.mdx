@@ -1,23 +1,28 @@
 ---
 title: Set up a model
-description: Configure model roles and the embedding provider without exposing a host token.
+description: Configure the chat and extraction model and the embedding provider for the memory server and the Python client.
 ---
 
-Model settings belong to the server, in the per-user `server.env` file or in the
-container environment. A host never sends a model key to the server. **A host
-subscription token is never a model key** and must not be copied into any
-`MEMORY_LLM_*` variable; see [Keyless and model mode](../concepts/keyless-and-model-mode.mdx).
+Model settings belong to the process that runs memory. The per-user server reads
+them from `server.env` in its data directory. `ontogr-mem chat` and
+`AsyncMemory` read them from the environment. A host never sends a model key to
+the server. **A host subscription token is never a model key** and must not be
+copied into any `LLM_*` variable; see
+[Keyless and model mode](../concepts/keyless-and-model-mode.mdx).
 
 ## Prerequisites
 
-- A model endpoint and its API key.
-- An embedding provider: local FastEmbed, or an embedding endpoint with its own key.
-- The `fastembed` extra for local embeddings, installed by the `local` extra.
+- A chat model with its endpoint and API key, or an Anthropic model with its API
+  key.
+- An embedding provider: the local FastEmbed model, or an embedding endpoint with
+  its own key.
+- The `fastembed` extra for the local model. The `local` extra includes it, so
+  `uv add "ontogr-mem[local]"` installs it.
 
-## Set the model roles
+## Set the model
 
-Write the global values to `server.env` in the data directory, or export them
-for a container:
+Write the values to `server.env`, or export them in the environment of the
+process that runs memory:
 
 ```text
 LLM_MODEL=<model name>
@@ -25,40 +30,60 @@ LLM_BASE_URL=https://api.openai.com/v1
 LLM_API_KEY=<model key>
 ```
 
-A name without a prefix uses OpenAI Chat Completions. Use `openai-chat:`,
-`openai-responses:`, or `anthropic:` to select another protocol. A bare
-`openai:` prefix is rejected. Every role with a model needs a base URL; settings
-load fails and names the variable to set when neither the role nor the global
-URL is set.
+A model name with the `anthropic:` prefix, such as `anthropic:<model name>`, calls
+the Anthropic API and does not need `LLM_BASE_URL`. Any other model name is sent
+to an OpenAI-compatible chat completions endpoint at `LLM_BASE_URL`. Without that
+URL, memory raises a `ConfigurationError` with the message
+`llm_base_url is required`.
 
-| Role | Used for |
+The model settings control these operations:
+
+| Variable | Controls |
 | --- | --- |
-| `ENTITY_EXTRACTION` | Finding names in an episode. |
-| `FACT_EXTRACTION` | Finding grounded claims and quotes. |
-| `RESOLUTION` | Verifying ambiguous entity pairs. |
-| `JUDGE` | Checking candidate facts for contradictions. |
-| `CONSOLIDATION` | Entity descriptions and reflection. |
-| `ANSWER` | The default chat agent, not a service pipeline. |
-
-A role-specific field replaces the global value for that field. Use
-`MEMORY_LLM_<ROLE>_MODEL`, `MEMORY_LLM_<ROLE>_BASE_URL`, and so on for the roles
-in the table. A blank role value counts as unset. The default output caps are
-16384 for `FACT_EXTRACTION`, 2048 for the other extraction and consolidation
-roles, and no cap for `ANSWER`.
+| `LLM_MODEL` | The main model. It extracts entities and facts from episodes and documents, and `ontogr-mem chat` answers with it. |
+| `LLM_SMALL_MODEL` | A model for shorter calls, such as entity summaries and entity resolution. When unset, these calls use `LLM_MODEL`. |
+| `LLM_BASE_URL` | The endpoint for names without the `anthropic:` prefix. Optional for `anthropic:` names. |
+| `LLM_API_KEY` | The key sent to the endpoint. |
+| `LLM_OUTPUT_MODE` | How structured output is requested: `tool` (the default), `native`, or `prompted`. |
+| `LLM_MAX_OUTPUT_TOKENS` | The output token cap for each request. Unset uses the provider default. |
+| `LLM_TIMEOUT_S` | The seconds to wait for each request. |
+| `LLM_REASONING_EFFORT` | The reasoning effort for each request: `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`. |
+| `LLM_EXTRA_BODY` | A JSON object merged into each request body. |
+| `LLM_MAX_CONCURRENCY` | The model requests in flight across `LLM_MODEL` and `LLM_SMALL_MODEL`. |
 
 ## Set the embedding provider
 
-`MEMORY_EMBEDDING_PROVIDER` accepts `auto` (the default), `fastembed`, and
-`endpoint`. Setting both `MEMORY_EMBEDDING_MODEL` and
-`MEMORY_EMBEDDING_BASE_URL` selects the endpoint in `auto` mode; setting
-neither selects FastEmbed. Setting only one is an error. The embedding endpoint
-never uses the language-model key; set `MEMORY_EMBEDDING_API_KEY` for it.
+The server and `ontogr-mem chat` choose the embedder by these rules:
 
-Every machine on a store uses the same embedding model. Startup fails on a
-model or dimension mismatch. Neo4j has one embedding space per database. The
-local model downloads on first use; warm it with `ontogr-mem warm` before a host
-starts the server. See [Configuration](../reference/configuration.mdx) for the
-full provider table.
+- Setting `MEMORY_EMBEDDING_MODEL` and `MEMORY_EMBEDDING_BASE_URL` together selects
+  an embedding endpoint.
+- Setting neither selects the default local FastEmbed model.
+- Setting only one of the two fails with a `ConfigurationError`, unless
+  `MEMORY_EMBEDDING_PROVIDER=fastembed` is set.
+
+`MEMORY_EMBEDDING_PROVIDER` accepts `auto` (the default), `fastembed`, and
+`endpoint`. `auto` applies the rules above. `fastembed` always selects the local
+model. `endpoint` requires both the model and the base URL.
+
+An endpoint also needs `MEMORY_EMBEDDING_DIMENSIONS`. It uses
+`MEMORY_EMBEDDING_API_KEY` as its key, and it never receives `LLM_API_KEY`.
+
+`AsyncMemory` builds an embedder from `MEMORY_EMBEDDING_PROVIDER` only when that
+variable is `fastembed` or `endpoint`. It does not apply the `auto` rules. With
+`auto` or no value, it builds no embedder, and a write fails with a
+`ConfigurationError` unless you pass an embedder. The
+[Python app](../get-started/python-app.mdx) example passes the embedder that
+`select_embedder(settings)` returns.
+
+A graph records the embedding model and the vector length of its first write.
+A later write to that graph with another model or length fails with a
+`ConfigurationError`. Every machine that writes to a shared graph must use the
+same embedding model.
+
+The FastEmbed model loads when the embedder is built. When the model is not
+cached, FastEmbed downloads it first. `FASTEMBED_CACHE_PATH` changes the cache
+directory. `ontogr-mem warm` loads the model ahead of time. It prints the model
+name, the cache path, and `Model ready: <dimensions> dimensions.`
 
 ## Verify the setup
 
@@ -66,8 +91,37 @@ full provider table.
 ontogr-mem doctor
 ```
 
-The output reports the mode, which roles are configured, whether `add_memory`
-is listed, and whether the embedding model is cached. A mismatch between the
-server settings and `/health` produces a warning; the server does not restart
-on its own. See [Server settings file](server-settings-file.mdx) for the file's
-path and rules.
+The models line shows whether the main model is configured, and whether
+`add_memory` is listed:
+
+```text
+[pass] models and mode: model; llm configured; add_memory listed
+```
+
+The line reads `keyless` and `llm not configured` when `LLM_MODEL` is unset. The
+main model counts as configured when `LLM_MODEL` is set and either
+`LLM_BASE_URL` is set or the name has the `anthropic:` prefix.
+
+The embedder line reports the endpoint, the cached model, or a missing model:
+
+```text
+[pass] embedder: endpoint configured
+[warn] embedder: model not cached
+       fix: ontogr-mem warm
+```
+
+The `[warn] embedder` line with `model not cached` means the first start downloads
+the model. Run `ontogr-mem warm` before the server starts.
+
+If a setting is wrong, these messages name the setting:
+
+| Message | Cause | Fix |
+| --- | --- | --- |
+| `llm_base_url is required` | `LLM_MODEL` names a model without the `anthropic:` prefix, and `LLM_BASE_URL` is unset. | Set `LLM_BASE_URL`, or use an `anthropic:` model name. |
+| `Set both MEMORY_EMBEDDING_MODEL and MEMORY_EMBEDDING_BASE_URL ...` | Only one of the two endpoint variables is set. | Set both for an endpoint, or set `MEMORY_EMBEDDING_PROVIDER=fastembed`. |
+| `embedding_dimensions is required` | An endpoint has no `MEMORY_EMBEDDING_DIMENSIONS`. | Set the vector length of the endpoint model. |
+| `The graph uses a different embedding model or vector length.` | The graph was written with another embedding model. | Use the model that the graph recorded, or create a new graph. |
+
+The server reads `server.env` when it starts. Restart it with
+`ontogr-mem server stop` followed by a new start after you change the file. See
+[Server settings file](server-settings-file.mdx) for the file's path and rules.

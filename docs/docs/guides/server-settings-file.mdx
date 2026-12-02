@@ -1,55 +1,70 @@
 ---
 title: Server settings file
-description: The per-user server.env file, its allowed keys, and its precedence.
+description: The server.env file in the data directory, the keys it cannot set, and how it compares with the environment.
 ---
 
-`server.env` holds the settings of the memory server for the current user. The
-host that starts a server does not pass model keys or ontology paths in its
-environment: the server reads them from this file instead.
+`server.env` holds settings for the per-user memory server. `ontogr-mem server`
+reads it before it starts, so a host that starts the server does not need to pass
+model keys or ontology paths in its own environment.
 
-## Path and creation
+## Path
 
-The file lives at `server.env` in the data directory. `ontogr-mem doctor`
-prints its path and the names of the keys it currently sets, never their values.
-The data directory depends on the platform:
+The file is `server.env` in the data directory. The data directory depends on the
+platform:
 
 | Platform | Data directory |
 | --- | --- |
-| Linux | `$XDG_DATA_HOME/ontogr-mem` or `~/.local/share/ontogr-mem` |
+| Linux | `$XDG_DATA_HOME/ontogr-mem` when `XDG_DATA_HOME` is an absolute path, otherwise `~/.local/share/ontogr-mem` |
 | macOS | `~/Library/Application Support/ontogr-mem` |
 | Windows | `%LOCALAPPDATA%\ontogr-mem` |
 
-Set `MEMORY_DATA_DIR` to move it. The file is created with owner-only
-permissions on POSIX.
+Set `MEMORY_DATA_DIR` to use another directory. Memory creates the data directory
+with owner-only permissions on POSIX when it creates the directory. It does not
+create `server.env`, so write the file yourself.
 
-## Allowed keys
+## Write the file
 
-The file may set model, embedding, ontology, key, port, tenant, and idle
-settings, for example:
+Each line is a `NAME=value` pair. A file for a server that uses a model and a
+fixed tenant looks like this:
 
 ```text
 LLM_MODEL=<model name>
 LLM_BASE_URL=<endpoint>
 LLM_API_KEY=<model key>
 MEMORY_MCP_TENANT=my-project
-MEMORY_MCP_ONTOLOGY=/path/to/ontology.yaml
 MEMORY_SERVER_IDLE_MINUTES=30
 ```
 
-It refuses `MEMORY_GRAPH_URL`, `MEMORY_STATE_URL`, and `MEMORY_DATA_DIR`. Store
-URLs come from the starter's configuration, not from this file. A command that
-sees one of those keys in the file fails with an error naming the key.
+`MEMORY_MCP_ONTOLOGY` takes the path of an ontology file. The server refuses a file
+that declares an entity type, so set it only with a file that the server accepts.
+See [Declare an ontology](declare-an-ontology.mdx).
+
+The server applies every key in the file to its environment, except the keys in
+the next section. The file takes effect only for `ontogr-mem server` commands.
+`ontogr-mem chat`, `ontogr-mem tenants`, `ontogr-mem clear`, and `ontogr-mem mcp`
+read only the environment and the `.env` file in the working directory.
+
+## Keys the file cannot set
+
+The file cannot set `MEMORY_GRAPH_URL`, `MEMORY_STATE_URL`, or `MEMORY_DATA_DIR`.
+When the file contains one of them, the `server` command stops with an error such
+as `server.env cannot set MEMORY_GRAPH_URL; remove it from server.env`. Set the
+graph and state URLs in the environment of the command that starts the server.
 
 ## Precedence
 
-`ontogr-mem server run` loads the file into its own process environment before
-it builds any settings. The loader applies only keys that are not already set,
-so an environment variable exported in the terminal wins over the same key in
-`server.env`. An auto-started server gets an allowlisted environment. It carries
-`LLM_*`, `MEMORY_EMBEDDING_*`, and `MEMORY_ACCESS_*` from the starting
-environment, and it does not carry ontology keys, so those come from the file.
-An absent file means the defaults. In a container, plain
-environment variables are used instead.
+`ontogr-mem server` sets each key from the file only when the process environment
+does not already set it. A variable exported in the shell, or passed by the host
+process, wins over the same key in `server.env`. A missing file means the server
+uses the defaults.
+
+When a host starts the server automatically, the new process receives a filtered
+copy of the host environment. The copy includes the `LLM_*`,
+`MEMORY_EMBEDDING_*`, and `MEMORY_ACCESS_*` variables, the `XDG_*` and `LC_*`
+variables, the proxy and certificate variables, `MEMORY_MCP_API_KEY`, and
+`MEMORY_GRANTS`. It also receives the graph URL, the state URL, and the data
+directory from the host. No other `MEMORY_MCP_*` variable is copied, so the tenant
+and the ontology path come from `server.env`.
 
 ## Verify the file
 
@@ -57,8 +72,24 @@ environment variables are used instead.
 ontogr-mem doctor
 ```
 
-The settings-file line reports whether the file exists and which keys it sets.
-The `/health` endpoint reports a settings fingerprint; a mismatch with the
-client's view warns and never restarts the server. See
-[Set up a model](set-up-a-model.mdx) and
-[The per-user server](../concepts/per-user-server.mdx).
+The `settings file` line gives the file path, whether it exists, and the names of
+the keys it sets. Values are never printed:
+
+```text
+[pass] settings file: /home/<user>/.local/share/ontogr-mem/server.env exists; keys: LLM_API_KEY, LLM_BASE_URL, LLM_MODEL
+```
+
+When the file is absent, the line reads `absent` and `keys: none`. When the file
+sets `MEMORY_GRAPH_URL`, `MEMORY_STATE_URL`, or `MEMORY_DATA_DIR`, the line is
+`[fail]` and names the key to remove.
+
+To see the server that runs with these settings, use:
+
+```bash
+ontogr-mem server status
+```
+
+It prints `running` with the process id, version, port, store, embedder, embedding
+model, LLM model, and ontology name, or `not running`. See
+[Set up a model](set-up-a-model.mdx) for the model settings and
+[The per-user server](../concepts/per-user-server.mdx) for how the server starts.
