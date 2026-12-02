@@ -10,7 +10,9 @@ from typing import Any
 import pytest
 
 from ontogr_mem.errors import IdempotencyConflictError, NotFoundError
+from ontogr_mem.evaluation.scripted import FixedEmbedder
 from ontogr_mem.models.edges import EdgeNodeRef
+from ontogr_mem.models.nodes import NodeInput
 from ontogr_mem.models.ontology import EdgeType
 from ontogr_mem.models.policy import SourceClass
 from ontogr_mem.settings import MemorySettings
@@ -261,6 +263,39 @@ class TestGraphEdge:
             {"conflict_rejected": True},
         )
 
+    async def test_lists_edges_ordered_by_updated_at(
+        self, memory_factory: Callable[..., Any]
+    ) -> None:
+        """Sort current edges by their last update without a lookup error."""
+        memory = await memory_factory(embedder=FixedEmbedder())
+        graph = await memory.graph.create(graph_id="edge-updated-order")
+        first = await memory.graph.edge.add(
+            graph.uuid,
+            source_node=EdgeNodeRef(name="Lyra"),
+            target_node=EdgeNodeRef(name="Orion"),
+            fact_name="WORKS_WITH",
+            fact="Lyra works with Orion",
+        )
+        second = await memory.graph.edge.add(
+            graph.uuid,
+            source_node=EdgeNodeRef(name="Mira"),
+            target_node=EdgeNodeRef(name="Vega"),
+            fact_name="WORKS_WITH",
+            fact="Mira works with Vega",
+        )
+        for result in (first, second):
+            done = await memory.task.wait(result.task.uuid, timeout=10)
+            assert done.status == "succeeded"
+
+        listed = await memory.graph.edge.list(
+            graph.uuid, order_by="updated_at", order="asc"
+        )
+
+        assert {item.uuid for item in listed.items} == {
+            first.edge_uuid,
+            second.edge_uuid,
+        }
+
     async def test_as_of_excludes_a_fact_valid_later(
         self, memory_factory: Callable[..., Any], embedder: RecordedEmbedder
     ) -> None:
@@ -417,6 +452,145 @@ class TestGraphEdge:
             },
         )
 
+    async def test_update_of_a_superseded_edge_raises_not_found(
+        self, memory_factory: Callable[..., Any], tenant: str
+    ) -> None:
+        """Reject an update of an edge whose statement was already replaced."""
+        memory = await memory_factory(embedder=StubEmbedder())
+        graph = await memory.graph.create(graph_id="edge-update-superseded")
+        await memory.graph.set_ontology(
+            graph.uuid,
+            entity_types=[],
+            edge_types=[EdgeType(name="LIVES_IN", cardinality="single")],
+        )
+        first = await memory.graph.edge.add(
+            graph.uuid,
+            source_node=EdgeNodeRef(name="Lyra"),
+            target_node=EdgeNodeRef(name="Pune"),
+            fact_name="LIVES_IN",
+            fact="Lyra lives in Pune",
+        )
+        unrelated = await memory.graph.edge.add(
+            graph.uuid,
+            source_node=EdgeNodeRef(name="Orion"),
+            target_node=EdgeNodeRef(name="Rome"),
+            fact_name="LIVES_IN",
+            fact="Orion lives in Rome",
+        )
+        assert (await memory.task.wait(first.task.uuid, timeout=10)).status == (
+            "succeeded"
+        )
+        assert (await memory.task.wait(unrelated.task.uuid, timeout=10)).status == (
+            "succeeded"
+        )
+        replaced = await memory.graph.edge.update(
+            graph.uuid, first.edge_uuid, fact="Lyra lives in Berlin"
+        )
+
+        with pytest.raises(NotFoundError):
+            await memory.graph.edge.update(
+                graph.uuid, first.edge_uuid, fact="Lyra lives in Oslo"
+            )
+
+        other_tenant = await memory_factory(
+            tenant=f"{tenant}-other", embedder=StubEmbedder()
+        )
+        other_graph = await other_tenant.graph.create(graph_id="edge-update-superseded")
+        other_edge = await other_tenant.graph.edge.add(
+            other_graph.uuid,
+            source_node=EdgeNodeRef(name="Lyra"),
+            target_node=EdgeNodeRef(name="Pune"),
+            fact_name="LIVES_IN",
+            fact="Lyra lives in Pune",
+        )
+        assert (
+            await other_tenant.task.wait(other_edge.task.uuid, timeout=10)
+        ).status == "succeeded"
+
+        current = await memory.graph.edge.get(graph.uuid, replaced.uuid)
+        other = await memory.graph.edge.get(graph.uuid, unrelated.edge_uuid)
+        kept_elsewhere = await other_tenant.graph.edge.get(
+            other_graph.uuid, other_edge.edge_uuid
+        )
+        assert current.fact == "Lyra lives in Berlin"
+        assert other.fact == "Orion lives in Rome"
+        assert kept_elsewhere.fact == "Lyra lives in Pune"
+
+    async def test_update_after_merge_keeps_the_fact_on_the_surviving_node(
+        self, memory_factory: Callable[..., Any], tenant: str
+    ) -> None:
+        """Correct an edge whose subject was merged into another node."""
+        memory = await memory_factory(embedder=StubEmbedder())
+        graph = await memory.graph.create(graph_id="edge-update-after-merge")
+        nodes_task = await memory.graph.node.add(
+            graph.uuid,
+            nodes=[NodeInput(name="Ari Root"), NodeInput(name="Ari Alias")],
+        )
+        assert (
+            await memory.task.wait(nodes_task.uuid, timeout=10)
+        ).status == "succeeded"
+        nodes = {
+            node.name: node for node in (await memory.graph.node.list(graph.uuid)).items
+        }
+        edge = await memory.graph.edge.add(
+            graph.uuid,
+            source_node=EdgeNodeRef(uuid=nodes["Ari Alias"].uuid),
+            target_node=EdgeNodeRef(name="Sam"),
+            fact_name="WORKS_WITH",
+            fact="Ari Alias works with Sam.",
+        )
+        assert (await memory.task.wait(edge.task.uuid, timeout=10)).status == (
+            "succeeded"
+        )
+        unrelated_edge = await memory.graph.edge.add(
+            graph.uuid,
+            source_node=EdgeNodeRef(name="Mira"),
+            target_node=EdgeNodeRef(name="Sam"),
+            fact_name="WORKS_WITH",
+            fact="Mira works with Sam.",
+        )
+        assert (
+            await memory.task.wait(unrelated_edge.task.uuid, timeout=10)
+        ).status == "succeeded"
+        unrelated_uuid = unrelated_edge.edge_uuid
+        merge = await memory.graph.node.merge(
+            graph.uuid,
+            winner_node_uuid=nodes["Ari Root"].uuid,
+            loser_node_uuid=nodes["Ari Alias"].uuid,
+            actor="test",
+        )
+        assert (await memory.task.wait(merge.uuid, timeout=10)).status == "succeeded"
+
+        updated = await memory.graph.edge.update(
+            graph.uuid, edge.edge_uuid, fact="Ari Root works with Sam."
+        )
+
+        unrelated = await memory.graph.edge.get(graph.uuid, unrelated_uuid)
+        other_tenant = await memory_factory(
+            tenant=f"{tenant}-other", embedder=StubEmbedder()
+        )
+        other_graph = await other_tenant.graph.create(
+            graph_id="edge-update-after-merge"
+        )
+        other_edge = await other_tenant.graph.edge.add(
+            other_graph.uuid,
+            source_node=EdgeNodeRef(name="Ari Alias"),
+            target_node=EdgeNodeRef(name="Sam"),
+            fact_name="WORKS_WITH",
+            fact="Ari Alias works with Sam.",
+        )
+        assert (
+            await other_tenant.task.wait(other_edge.task.uuid, timeout=10)
+        ).status == "succeeded"
+        kept_elsewhere = await other_tenant.graph.edge.get(
+            other_graph.uuid, other_edge.edge_uuid
+        )
+
+        assert updated.fact == "Ari Root works with Sam."
+        assert updated.source_node_uuid == nodes["Ari Root"].uuid
+        assert unrelated.fact == "Mira works with Sam."
+        assert kept_elsewhere.fact == "Ari Alias works with Sam."
+
     async def test_a_repeated_statement_adds_support_to_one_edge(
         self, memory_factory: Callable[..., Any]
     ) -> None:
@@ -561,3 +735,35 @@ class TestGraphEdge:
                 "deleted_fact": current_rows == 0,
             },
         )
+
+    async def test_delete_does_not_flag_a_fact_that_has_not_started(
+        self, memory_factory: Callable[..., Any]
+    ) -> None:
+        """A fact that starts after now is restored without a reopened review."""
+        memory = await memory_factory(embedder=StubEmbedder())
+        graph = await memory.graph.create(graph_id="edge-delete-future")
+        await memory.graph.set_ontology(
+            graph.uuid,
+            entity_types=[],
+            edge_types=[EdgeType(name="LIVES_IN", cardinality="single")],
+        )
+        first = await memory.graph.edge.add(
+            graph.uuid,
+            source_node=EdgeNodeRef(name="Lyra"),
+            target_node=EdgeNodeRef(name="Pune"),
+            fact_name="LIVES_IN",
+            fact="Lyra lives in Pune",
+            valid_at=datetime(2100, 1, 1, tzinfo=UTC),
+        )
+        assert (
+            await memory.task.wait(first.task.uuid, timeout=10)
+        ).status == "succeeded"
+        updated = await memory.graph.edge.update(
+            graph.uuid, first.edge_uuid, fact="Lyra lives in Berlin"
+        )
+        deletion = await memory.graph.edge.delete(graph.uuid, updated.uuid)
+        done = await memory.task.wait(deletion.uuid, timeout=10)
+
+        assert done.status == "succeeded"
+        reviews = await memory.graph.review.list(graph.uuid, status="open")
+        assert not any(item.kind == "reopened" for item in reviews.items)

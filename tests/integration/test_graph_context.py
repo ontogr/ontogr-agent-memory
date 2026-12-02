@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any
 from uuid import uuid4
 
@@ -15,6 +15,7 @@ import pytest
 
 from ontogr_mem import AsyncMemory
 from ontogr_mem.errors import InvalidRequestError, NotFoundError
+from ontogr_mem.evaluation.scripted import FixedEmbedder
 from ontogr_mem.models.context import Instruction
 from ontogr_mem.models.edges import EdgeNodeRef
 from ontogr_mem.models.nodes import NodeInput
@@ -190,6 +191,42 @@ class TestGraphContext:
             },
         )
 
+    async def test_template_edges_past_one_page_keep_the_same_page_size(
+        self, memory_factory: Callable[..., Any]
+    ) -> None:
+        """A limit above one page returns every edge, not a cursor error."""
+        memory = await memory_factory(embedder=FixedEmbedder())
+        graph = await memory.graph.create(graph_id="context-paging")
+        tasks = []
+        for position in range(55):
+            added = await memory.graph.edge.add(
+                graph.uuid,
+                source_node=EdgeNodeRef(name="Ada"),
+                target_node=EdgeNodeRef(name=f"Person {position}"),
+                fact_name="KNOWS",
+                fact=f"Ada knows person {position}",
+                valid_at=_VALID_AT,
+            )
+            tasks.append(added.task)
+        for task in tasks:
+            done = await memory.task.wait(task.uuid, timeout=15)
+            assert done.status == "succeeded"
+        template = await memory.context.create_template(
+            name="Edges",
+            template="%{edges limit=60}",
+        )
+
+        result = await memory.graph.get_context(
+            graph.uuid,
+            query="Ada knows person",
+            max_characters=20000,
+            template_uuid=template.uuid,
+            include_results=True,
+        )
+
+        assert result.results is not None
+        assert len(result.results.edges) == 55
+
     async def test_template_renders_edges_entities_and_episodes(
         self, seeder: GraphSeeder
     ) -> None:
@@ -285,6 +322,31 @@ class TestGraphContext:
             "test_template_renders_user_summary",
             {"context": result.context},
         )
+
+    async def test_rejects_time_filter_whose_zone_has_no_offset(
+        self, memory_factory: Callable[..., Any]
+    ) -> None:
+        """Reject a time filter whose tzinfo reports no UTC offset."""
+
+        class _OffsetlessZone(tzinfo):
+            def utcoffset(self, moment: datetime | None) -> None:
+                return None
+
+            def dst(self, moment: datetime | None) -> None:
+                return None
+
+            def tzname(self, moment: datetime | None) -> str:
+                return "Offsetless"
+
+        memory = await memory_factory(embedder=FixedEmbedder())
+        graph = await memory.graph.create(graph_id="context-offsetless")
+        with pytest.raises(InvalidRequestError) as raised:
+            await memory.graph.get_context(
+                graph.uuid,
+                query="Ada",
+                as_of=datetime(2026, 3, 1, tzinfo=_OffsetlessZone()),
+            )
+        assert raised.value.param == "as_of"
 
     async def test_as_of_and_known_at_pass_through(
         self, seeder: GraphSeeder, settings: MemorySettings

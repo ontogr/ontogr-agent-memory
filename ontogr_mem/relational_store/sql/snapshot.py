@@ -16,6 +16,22 @@ from ontogr_mem.projection.ops import (
 )
 
 
+def _metadata_union(
+    episode_uuids: list[str], episode_metadata: dict[str, dict[str, Any]]
+) -> dict[str, list[Any]]:
+    """Union episode metadata into list values in the order of the episodes."""
+    metadata: dict[str, list[Any]] = {}
+    for episode_uuid in episode_uuids:
+        if episode_uuid not in episode_metadata:
+            continue
+        for key, value in episode_metadata[episode_uuid].items():
+            values = metadata.setdefault(key, [])
+            for item in value if isinstance(value, list) else [value]:
+                if item not in values:
+                    values.append(item)
+    return metadata
+
+
 class ProjectionSnapshotRepository:
     """Read one graph's current rows and cached vectors for a rebuild."""
 
@@ -40,8 +56,27 @@ class ProjectionSnapshotRepository:
                     mention["uuid"], mention["entity_uuid"], mention["name"]
                 )
             )
+        episode_metadata = {
+            row["uuid"]: json.loads(row["metadata"] or "{}") for row in episodes
+        }
+        entity_episodes: dict[str, list[str]] = {}
+        newest_first = sorted(
+            sorted(mentions, key=lambda mention: mention["episode_uuid"]),
+            key=lambda mention: mention["created_at"],
+            reverse=True,
+        )
+        for mention in newest_first:
+            entity_episodes.setdefault(mention["entity_uuid"], []).append(
+                mention["episode_uuid"]
+            )
+        entity_metadata = {
+            row["uuid"]: _metadata_union(
+                entity_episodes.get(row["uuid"], []), episode_metadata
+            )
+            for row in entities
+        }
         operations: list[ProjectionOp] = [
-            *self._entities(entities),
+            *self._entities(entities, entity_metadata),
             *self._episodes(episodes, episode_mentions),
             *self._claims(claims),
             *self._facts(facts),
@@ -71,8 +106,10 @@ class ProjectionSnapshotRepository:
         ).fetchall()
         return [dict(row) for row in rows]
 
-    def _entities(self, rows: list[dict[str, Any]]) -> list[ProjectionOp]:
-        """Build entity operations."""
+    def _entities(
+        self, rows: list[dict[str, Any]], metadata: dict[str, dict[str, list[Any]]]
+    ) -> list[ProjectionOp]:
+        """Build entity operations with the metadata of their mentioning episodes."""
         return [
             UpsertEntity(
                 uuid=row["uuid"],
@@ -80,6 +117,7 @@ class ProjectionSnapshotRepository:
                 labels=json.loads(row["labels"] or "[]"),
                 summary=row["summary"],
                 attributes=json.loads(row["attributes"] or "{}"),
+                metadata=metadata[row["uuid"]],
                 is_user=bool(row["is_user"]),
                 created_at=row["created_at"],
             )

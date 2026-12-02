@@ -1,5 +1,6 @@
 """Verify graph writes roll back when their writer lease is lost."""
 
+import asyncio
 import os
 from collections.abc import Callable
 from sqlite3 import connect
@@ -9,7 +10,11 @@ import pytest
 
 from ontogr_mem.inference.embedders import EmbeddingCache
 from ontogr_mem.ingestion.documents.processor import DocumentIngestionProcessor
-from ontogr_mem.ingestion.lease import TaskLeaseLostError, WriterLeaseLostError
+from ontogr_mem.ingestion.lease import (
+    GraphWriterLease,
+    TaskLeaseLostError,
+    WriterLeaseLostError,
+)
 from ontogr_mem.ingestion.pipeline import EpisodeEnricher
 from ontogr_mem.ingestion.session import GraphTaskSession
 from ontogr_mem.models.edges import EdgeNodeRef
@@ -23,6 +28,23 @@ pytestmark = pytest.mark.skipif(
     os.getenv("INTEGRATION_BACKEND", "sqlite") == "postgres",
     reason="SQLite trigger syntax is not supported by PostgreSQL.",
 )
+
+
+class FlakyWriteStore:
+    """Delegate to a memory store and fail one write with a connection error."""
+
+    def __init__(self, store: Any, failing_write: int) -> None:
+        """Wrap the store and choose which write, counted from one, fails."""
+        self._store = store
+        self._failing_write = failing_write
+        self._writes = 0
+
+    async def write(self, work: Callable[[Any], Any]) -> Any:
+        """Fail the chosen write and delegate every other one."""
+        self._writes += 1
+        if self._writes == self._failing_write:
+            raise ConnectionError("The store dropped the connection.")
+        return await self._store.write(work)
 
 
 class StubEmbedder:
@@ -283,6 +305,21 @@ class TestLeaseWrites:
             lambda transaction: transaction.get_entities(graph.uuid, [node_uuid])[0]
         )
         assert node.summary is None
+
+    async def test_transient_renewal_failure_keeps_the_writer_lease(
+        self, memory_factory: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A renewal that fails once does not end the lease within its TTL."""
+        monkeypatch.setattr(GraphWriterLease, "TTL_SECONDS", 0.3)
+        memory = await memory_factory()
+        graph = await memory.graph.create(graph_id="lease-renewal")
+        store = FlakyWriteStore(memory._memory_store, failing_write=2)
+        lease = GraphWriterLease(store, graph.uuid)
+
+        async with lease as held:
+            assert held
+            await asyncio.sleep(0.5)
+            await store.write(lease.require_current)
 
     async def _claimed_session(self, memory: Any, graph_uuid: str) -> GraphTaskSession:
         """Create a live task lease for an enrichment guard check."""

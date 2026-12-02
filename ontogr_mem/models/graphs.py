@@ -54,7 +54,9 @@ class GraphCreate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    graph_id: str | None = Field(default=None, max_length=_MAX_IDENTIFIER_LENGTH)
+    graph_id: str | None = Field(
+        default=None, min_length=1, max_length=_MAX_IDENTIFIER_LENGTH
+    )
     name: str | None = Field(default=None, max_length=_MAX_IDENTIFIER_LENGTH)
     description: str | None = Field(default=None, max_length=_MAX_IDENTIFIER_LENGTH)
     time_zone: str | None = None

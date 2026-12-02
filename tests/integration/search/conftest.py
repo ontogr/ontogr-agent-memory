@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from ontogr_mem import AsyncMemory
+from ontogr_mem.evaluation.scripted import FixedEmbedder
 from ontogr_mem.models.edges import AddEdgeResult, EdgeNodeRef
 from ontogr_mem.models.nodes import NodeInput
 from ontogr_mem.models.tasks import Task
@@ -80,6 +81,12 @@ async def search_client(
 def seeder(search_client: AsyncMemory) -> GraphSeeder:
     """Return a seeder bound to the recorded client."""
     return GraphSeeder(search_client)
+
+
+@pytest.fixture
+async def stub_seeder(memory_factory: Callable[..., Any]) -> GraphSeeder:
+    """Return a seeder whose client embeds every text with one fixed vector."""
+    return GraphSeeder(await memory_factory(embedder=FixedEmbedder()))
 
 
 def aware(value: str) -> datetime:

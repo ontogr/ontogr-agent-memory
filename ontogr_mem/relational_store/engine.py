@@ -1,10 +1,12 @@
 """Cached connection access for the relational store."""
 
+import os
 import sqlite3
 from asyncio import CancelledError, Lock
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, suppress
 from functools import lru_cache
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ontogr_mem._extras import import_extra
@@ -25,6 +27,23 @@ _PRAGMAS = (
 _shared_sqlite_connections: dict[str, sqlite3.Connection] = {}
 
 
+def create_private_database_file(path: Path) -> None:
+    """Create an empty database file that only its owner can read or write.
+
+    An existing file is left as it is. The file is created before SQLite opens
+    it, because SQLite applies the umask to the files it creates, and the
+    write-ahead log and shared memory files take the mode of the database.
+    When the file cannot be created, for example because the parent directory
+    is missing or not writable, nothing is created here and SQLite raises its
+    own error when it opens the path.
+    """
+    try:
+        descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except (FileExistsError, FileNotFoundError, NotADirectoryError, PermissionError):
+        return
+    os.close(descriptor)
+
+
 def open_sqlite_connection(path: str, *, autocommit: bool) -> sqlite3.Connection:
     """Open one SQLite connection with the store's discipline applied.
 
@@ -43,6 +62,8 @@ def open_sqlite_connection(path: str, *, autocommit: bool) -> sqlite3.Connection
     Returns:
         An open connection with all pragmas applied.
     """
+    if path != ":memory:" and not path.startswith("file:"):
+        create_private_database_file(Path(path))
     connection = sqlite3.connect(
         path,
         check_same_thread=False,

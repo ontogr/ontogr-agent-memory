@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class EntityProperty(BaseModel):
@@ -14,6 +14,8 @@ class EntityProperty(BaseModel):
         type: Value type of the property.
         shared: Whether the same value on two nodes is not a merge signal.
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     name: str
     description: str | None = None
@@ -31,6 +33,8 @@ class EntityType(BaseModel):
         identity_properties: Names that decide whether two nodes are one entity.
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     name: str
     description: str | None = None
     properties: list[EntityProperty] = Field(default_factory=list)
@@ -44,6 +48,8 @@ class EdgeSourceTarget(BaseModel):
         source: Name of the source entity type.
         target: Name of the target entity type.
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     source: str | None = None
     target: str | None = None
@@ -59,6 +65,8 @@ class EdgeType(BaseModel):
         source_targets: Entity type pairs the edge may connect.
         cardinality: Whether a slot of this type holds one or many values.
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     name: str
     description: str | None = None
@@ -78,6 +86,8 @@ class Ontology(BaseModel):
             changes on every write to the tenant default or a graph override,
             and 0 means that no ontology is stored.
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     entity_types: list[EntityType] = Field(default_factory=list)
     edge_types: list[EdgeType] = Field(default_factory=list)

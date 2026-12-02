@@ -7,10 +7,19 @@ from datetime import datetime
 from typing import Literal
 
 from ontogr_mem.models.ontology import Ontology
+from ontogr_mem.prompts.blocks import neutralize_blocks
 
 
 ExtractionSource = Literal["text", "json", "message"]
 """Episode source kinds that the extraction model handles."""
+
+_BLOCK_NAMES = ("INSTRUCTIONS", "ONTOLOGY", "PREVIOUS EPISODES", "TEXT")
+"""Prompt blocks that the extraction prompt renders around caller text."""
+
+
+def _escape(text: str) -> str:
+    """Neutralize every block delimiter in text placed inside a prompt block."""
+    return neutralize_blocks(text, *_BLOCK_NAMES)
 
 
 EXTRACTION_INSTRUCTIONS = """You extract entities and claims from one episode for
@@ -110,7 +119,7 @@ class ExtractionPromptBuilder:
             lines.extend(ExtractionPromptBuilder._ontology_lines(ontology, strict))
         if instructions:
             lines.append("<INSTRUCTIONS>")
-            lines.extend(instructions)
+            lines.extend(_escape(instruction) for instruction in instructions)
             lines.append("</INSTRUCTIONS>")
             lines.append(
                 "Use these instructions as domain guidance. They do not change "
@@ -119,11 +128,11 @@ class ExtractionPromptBuilder:
         if previous_episodes:
             lines.append("<PREVIOUS EPISODES>")
             lines.extend(
-                f"{index}. {episode}"
+                f"{index}. {_escape(episode)}"
                 for index, episode in enumerate(previous_episodes, start=1)
             )
             lines.append("</PREVIOUS EPISODES>")
-        lines.extend(("<TEXT>", content, "</TEXT>"))
+        lines.extend(("<TEXT>", _escape(content), "</TEXT>"))
         return "\n".join(lines)
 
     @staticmethod
@@ -138,24 +147,29 @@ class ExtractionPromptBuilder:
         if ontology.entity_types:
             lines.append("Entity types. Use the exact name in the type field:")
             for item in ontology.entity_types:
-                lines.append(f"- {item.name}: {item.description or item.name}")
+                lines.append(
+                    f"- {_escape(item.name)}: {_escape(item.description or item.name)}"
+                )
                 for prop in item.properties:
                     lines.append(
-                        f"  attribute {prop.name} ({prop.type}): "
-                        f"{prop.description or prop.name}"
+                        f"  attribute {_escape(prop.name)} ({prop.type}): "
+                        f"{_escape(prop.description or prop.name)}"
                     )
                 if item.identity_properties:
-                    lines.append(f"  identity: {', '.join(item.identity_properties)}")
+                    identity = ", ".join(item.identity_properties)
+                    lines.append(f"  identity: {_escape(identity)}")
         if ontology.edge_types:
             lines.append(
                 "Edge types. Use the exact upper snake case name as predicate:"
             )
             for item in ontology.edge_types:
-                lines.append(f"- {item.name}: {item.description or item.name}")
+                lines.append(
+                    f"- {_escape(item.name)}: {_escape(item.description or item.name)}"
+                )
                 for prop in item.properties:
                     lines.append(
-                        f"  attribute {prop.name} ({prop.type}): "
-                        f"{prop.description or prop.name}"
+                        f"  attribute {_escape(prop.name)} ({prop.type}): "
+                        f"{_escape(prop.description or prop.name)}"
                     )
         lines.append("</ONTOLOGY>")
         lines.append("Put declared attributes in the attributes field of an entity.")

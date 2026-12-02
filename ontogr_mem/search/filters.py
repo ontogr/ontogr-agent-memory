@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from ontogr_mem.memory_store.ports import MemoryStoreTransaction
@@ -169,7 +170,13 @@ class FactFilterMatcher:
         if filters.date_filters is not None:
             for group in filters.date_filters.any_of:
                 if all(
-                    cls._compare(getattr(fact, item.field), item.operator, item.value)
+                    cls._compare(
+                        getattr(fact, item.field),
+                        item.operator,
+                        None
+                        if item.value is None
+                        else datetime.fromisoformat(item.value),
+                    )
                     for item in group.all_of
                 ):
                     return True

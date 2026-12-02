@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -170,12 +171,11 @@ class Users:
             The user node with its newest supporting episodes.
 
         Raises:
-            ConfigurationError: No embedder or projection is configured.
+            ConfigurationError: The user node does not exist yet and no embedder
+                or projection is configured.
             InvalidIdentifierError: The UUID is malformed.
             NotFoundError: No user with this UUID exists in the tenant.
         """
-        if self._embedder is None or self._projection is None:
-            raise ConfigurationError("An embedder is required to read the user node.")
         identifier = IdentifierValidator.parse_uuid(user_uuid, "user_uuid")
 
         def find_user(transaction: MemoryStoreTransaction) -> User | None:
@@ -192,6 +192,10 @@ class Users:
             )
             entity = node.entity
             if entity is None:
+                if self._embedder is None or self._projection is None:
+                    raise ConfigurationError(
+                        "An embedder is required to create the user node."
+                    )
                 entity = node.new_entity(datetime.now(UTC))
                 await EmbeddingCache(self._memory_store, self._embedder).ensure(
                     key, [entity.name]
@@ -336,17 +340,53 @@ class Users:
                 self._tenant, existing.model_copy(update=changes)
             )
 
-        return await self._memory_store.write(write)
+        if "first_name" not in changes and "last_name" not in changes:
+            return await self._memory_store.write(write)
+
+        existing = await self._memory_store.read(
+            lambda transaction: transaction.get_user(self._tenant, identifier)
+        )
+        if existing is None:
+            raise NotFoundError(f"User {identifier} does not exist")
+        key = GraphKey(self._tenant, existing.graph_uuid)
+        lease = GraphWriterLease(self._memory_store, key.graph_uuid)
+        async with lease:
+            if self._embedder is not None and self._projection is not None:
+                renamed_name = (
+                    UserNode(key, None, existing.model_copy(update=changes))
+                    .new_entity(datetime.now(UTC))
+                    .name
+                )
+                await EmbeddingCache(self._memory_store, self._embedder).ensure(
+                    key, [renamed_name]
+                )
+
+            def rename(transaction: MemoryStoreTransaction) -> User:
+                lease.require_current(transaction)
+                updated = write(transaction)
+                node = UserNode.load(transaction, key)
+                if node.entity is not None:
+                    name = node.new_entity(node.entity.created_at).name
+                    if name != node.entity.name:
+                        renamed = replace(node.entity, name=name)
+                        transaction.upsert_entity(self._tenant, renamed)
+                        batch = OutboxBatch(transaction, key.graph_uuid)
+                        batch.entity(renamed)
+                        batch.append("")
+                return updated
+
+            user = await self._memory_store.write(rename)
+            if self._projection is not None:
+                await OutboxProjector(self._memory_store, self._projection).project(
+                    key, require_writer=lease.require_current
+                )
+        return user
 
     async def delete(self, uuid: str, *, idempotency_key: str | None = None) -> Task:
         """Queue removal of a user, the user graph and its projection."""
         if self._deletions is None:
             raise ConfigurationError("User deletes are not configured.")
         identifier = IdentifierValidator.parse_uuid(uuid, "uuid")
-        if await self._memory_store.read(
-            lambda transaction: transaction.get_user(self._tenant, identifier) is None
-        ):
-            raise NotFoundError(f"User {identifier} does not exist")
         return await self._deletions.delete_user(
             identifier, idempotency_key=idempotency_key
         )

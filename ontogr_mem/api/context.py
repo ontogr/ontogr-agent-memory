@@ -252,7 +252,7 @@ class ContextBuilder:
                 filters=filters,
                 as_of=as_of,
                 known_at=known_at,
-                page_size=min(self.PAGE_SIZE, limit - len(items)),
+                page_size=self.PAGE_SIZE,
                 cursor=cursor,
             )
             items.extend(page.items)
@@ -279,7 +279,7 @@ class ContextBuilder:
                 key.graph_uuid,
                 query=query,
                 filters=filters,
-                page_size=min(self.PAGE_SIZE, limit - len(items)),
+                page_size=self.PAGE_SIZE,
                 cursor=cursor,
             )
             items.extend(page.items)
@@ -296,7 +296,7 @@ class ContextBuilder:
             page = await self._search.search_episodes(
                 key.graph_uuid,
                 query=query,
-                page_size=min(self.PAGE_SIZE, limit - len(items)),
+                page_size=self.PAGE_SIZE,
                 cursor=cursor,
             )
             items.extend(page.items)

@@ -9,7 +9,7 @@ from ontogr_mem.errors import InvalidRequestError
 
 _MAX_TEMPLATE_CHARACTERS = 1200
 _MAX_LIMIT = 1000
-_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 
 VariableName = Literal["edges", "entities", "episodes", "user_summary"]
 

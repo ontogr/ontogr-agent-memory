@@ -27,7 +27,8 @@ from ontogr_mem.api.tasks import Tasks
 from ontogr_mem.api.users import Users
 from ontogr_mem.api.validation import ListQueryValidator
 from ontogr_mem.context.instructions import InstructionsService
-from ontogr_mem.errors import InvalidIdentifierError
+from ontogr_mem.data_models.tenant import TENANT_ID_PATTERN
+from ontogr_mem.errors import ConfigurationError, InvalidIdentifierError
 from ontogr_mem.governance.calibration import CalibrationService
 from ontogr_mem.inference.ports import CrossEncoder, Embedder
 from ontogr_mem.ingestion.delete_writes import (
@@ -36,7 +37,6 @@ from ontogr_mem.ingestion.delete_writes import (
 from ontogr_mem.ingestion.merging import MergeService
 from ontogr_mem.ingestion.update_writes import GraphUpdateService
 from ontogr_mem.ingestion.worker import TaskWorker
-from ontogr_mem.models.common import TENANT_PATTERN
 from ontogr_mem.ontology import OntologyService
 from ontogr_mem.privacy.document_erasure import DocumentErasure
 from ontogr_mem.privacy.erasure import ErasureExtension, ErasureService
@@ -75,14 +75,23 @@ class AsyncMemory:
         worker_concurrency: int = 4,
     ) -> None:
         """Validate the tenant, then open its memory store and optional projection."""
-        if not isinstance(tenant, str) or not TENANT_PATTERN.fullmatch(tenant):
+        if not isinstance(tenant, str) or not TENANT_ID_PATTERN.fullmatch(tenant):
             raise InvalidIdentifierError(
-                "Use 1 to 64 ASCII letters, digits, hyphens, or underscores.", "tenant"
+                "Use 1 to 60 ASCII letters, digits, hyphens, or underscores.", "tenant"
+            )
+        if worker_concurrency < 1:
+            raise ConfigurationError(
+                "Expected at least one worker.", "worker_concurrency"
             )
         self._tenant = tenant
         configuration = settings or MemorySettings()
         bootstrap = ServiceBootstrap(configuration)
-        models = bootstrap.models(embedder=embedder, llm=llm, small_llm=small_llm)
+        models = bootstrap.models(
+            embedder=embedder,
+            llm=llm,
+            small_llm=small_llm,
+            cross_encoder=cross_encoder,
+        )
         self._embedder = models.embedder
         self._llm = models.llm
         self._small_llm = models.small_llm
@@ -231,18 +240,24 @@ class AsyncMemory:
         await self.close()
 
     async def close(self) -> None:
-        """Stop the worker and release the projection and memory store connections."""
-        if self._worker_task is not None:
-            self._worker_task.cancel()
-            with suppress(asyncio.CancelledError, ExceptionGroup):
-                await self._worker_task
-            self._worker_task = None
-        if self._close_search_index is not None:
-            await self._close_search_index()
-        if self._close_projection is not None:
-            await self._close_projection()
-            self._close_projection = None
-        await self._memory_store.close()
+        """Stop the worker and release the projection and memory store connections.
+
+        A worker that failed before close was called raises its error after the
+        connections are released.
+        """
+        try:
+            if self._worker_task is not None:
+                self._worker_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await self._worker_task
+                self._worker_task = None
+        finally:
+            if self._close_search_index is not None:
+                await self._close_search_index()
+            if self._close_projection is not None:
+                await self._close_projection()
+                self._close_projection = None
+            await self._memory_store.close()
 
     def _erasure_extensions(self) -> list[ErasureExtension]:
         """Return stores that erase their own records alongside the memory store."""

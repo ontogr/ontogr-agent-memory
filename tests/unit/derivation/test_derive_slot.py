@@ -179,11 +179,18 @@ class TestDeriveSlot:
             modality="obligation",
         )
 
+        stated = make_claim(
+            "waive", "waive", start=0, end=365, source_class=SourceClass.SELF
+        )
+
         results = ClaimDeriver(
             policy=AuthorityPolicy(), predicate="WORKS_AT", cardinality="single"
-        ).derive_slot([claim], set())
+        ).derive_slot([claim, stated], set())
 
-        assert timeline(results) == (("pay", at(0), at(365), False),)
+        assert timeline(results) == (
+            ("pay", at(0), at(365), False),
+            ("waive", at(0), at(365), False),
+        )
 
     def test_a_reported_marker_does_not_end_an_obligation(self) -> None:
         """A reported end marker has no effect on an obligation."""

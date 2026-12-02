@@ -13,6 +13,24 @@ if TYPE_CHECKING:
     from ontogr_mem.models.common import GraphKey
 
 
+def sanitize_parameters(value: Any) -> Any:
+    """Remove NUL bytes that FalkorDB rejects in query parameters.
+
+    Args:
+        value: A parameter value, possibly nested in lists or dictionaries.
+
+    Returns:
+        The value with NUL bytes removed from its strings.
+    """
+    if isinstance(value, str):
+        return value.replace("\x00", "")
+    if isinstance(value, dict):
+        return {key: sanitize_parameters(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [sanitize_parameters(item) for item in value]
+    return value
+
+
 class FalkorDriver:
     """Holds one FalkorDB client and resolves graph keys to graph handles."""
 
@@ -72,28 +90,10 @@ class FalkorDriver:
         Returns:
             Rows keyed by the column names of the result header.
         """
-        result = await self.graph(key).query(cypher, self._sanitize(params or {}))
+        result = await self.graph(key).query(cypher, sanitize_parameters(params or {}))
         header = [column[1] for column in result.header]
         return [dict(zip(header, row, strict=False)) for row in result.result_set]
 
     async def close(self) -> None:
         """Close the underlying FalkorDB client."""
         await self._client.aclose()
-
-    @staticmethod
-    def _sanitize(value: Any) -> Any:
-        """Remove NUL bytes that FalkorDB rejects in query parameters.
-
-        Args:
-            value: A parameter value, possibly nested in lists or dictionaries.
-
-        Returns:
-            The value with NUL bytes removed from its strings.
-        """
-        if isinstance(value, str):
-            return value.replace("\x00", "")
-        if isinstance(value, dict):
-            return {key: FalkorDriver._sanitize(item) for key, item in value.items()}
-        if isinstance(value, list):
-            return [FalkorDriver._sanitize(item) for item in value]
-        return value

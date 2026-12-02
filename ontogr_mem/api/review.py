@@ -13,11 +13,11 @@ from ontogr_mem.derivation.claims import DerivationClaim, ReportRanker
 from ontogr_mem.derivation.derive import ClaimDeriver, Derivation
 from ontogr_mem.errors import InvalidRequestError, NotFoundError
 from ontogr_mem.governance.policy_resolver import PolicyResolver
+from ontogr_mem.ingestion.ontology_config import OntologyResolver
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
 from ontogr_mem.models.claims import Claim
 from ontogr_mem.models.common import GraphKey, IdentifierValidator, Page
 from ontogr_mem.models.edges import Edge
-from ontogr_mem.models.ontology import Ontology
 from ontogr_mem.models.records import ClaimRecord, FactRecord
 from ontogr_mem.models.review import (
     ClaimExplanation,
@@ -95,10 +95,7 @@ class ExplanationService:
             )
             for claim in claims
         ]
-        setting = transaction.get_setting(key.tenant, key.graph_uuid, "ontology")
-        ontology = (
-            Ontology.model_validate(setting) if setting is not None else Ontology()
-        )
+        ontology = OntologyResolver().resolve(transaction, key)
         cardinality = next(
             (
                 edge.cardinality

@@ -35,6 +35,6 @@ class AuthorityRanker:
         if claim.inferred:
             delta += self._policy.inferred_delta
 
-        cap = self._policy.class_rank.get(SourceClass.SECONDARY, 0)
+        cap = max(0, self._policy.class_rank.get(SourceClass.SECONDARY, 0))
         hint = min(max(claim.hint_down, 0), cap)
         return max(0, base + delta - hint)

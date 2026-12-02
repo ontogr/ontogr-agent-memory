@@ -27,6 +27,17 @@ _TIME_PATTERN = re.compile(
 )
 
 
+class StubEmbedder:
+    """Supply stable vectors without an external embedding service."""
+
+    model_name = "user-test"
+    dimensions = 2
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        """Return one vector for each supplied text."""
+        return [[0.0, 1.0] for _ in texts]
+
+
 def _client(tenant: str, settings: MemorySettings) -> AsyncMemory:
     """Build a client that shares the settings file with the other tenants."""
     return AsyncMemory(tenant, settings=settings)
@@ -81,6 +92,15 @@ class TestUsers:
                     user_id="duplicate", email="second@example.com"
                 )
 
+    async def test_rejects_empty_user_id_on_create(
+        self, tenant: str, settings: MemorySettings
+    ) -> None:
+        """Reject an empty external id, which lookup cannot resolve."""
+        async with _client(tenant, settings) as client:
+            with pytest.raises(InvalidRequestError) as raised:
+                await client.user.create(user_id="")
+        assert raised.value.param == "user_id"
+
     async def test_get_by_email_normalizes_and_rejects_two_matches(
         self, tenant: str, settings: MemorySettings
     ) -> None:
@@ -133,6 +153,105 @@ class TestUsers:
         assert changed.email == "old@example.com"
         assert changed.metadata == {"tier": "gold"}
         assert changed.user_id == "update-1"
+
+    async def test_profile_change_renames_the_user_node(
+        self, tenant: str, settings: MemorySettings
+    ) -> None:
+        """Rename the user node when a name of the user changes."""
+        async with AsyncMemory(
+            tenant, settings=settings, embedder=StubEmbedder()
+        ) as client:
+            renamed = await client.user.create(
+                user_id="node-rename",
+                first_name="Ada",
+                last_name="Lovelace",
+                disable_default_ontology=True,
+            )
+            other = await client.user.create(
+                user_id="node-other",
+                first_name="Bo",
+                last_name="Lin",
+                disable_default_ontology=True,
+            )
+            before = await client.user.get_node(renamed.uuid)
+            await client.user.get_node(other.uuid)
+            await client.user.update(renamed.uuid, first_name="Grace")
+            after = await client.user.get_node(renamed.uuid)
+            other_after = await client.user.get_node(other.uuid)
+        async with AsyncMemory(
+            uuid4().hex, settings=settings, embedder=StubEmbedder()
+        ) as stranger:
+            stranger_user = await stranger.user.create(
+                user_id="node-stranger",
+                first_name="Ada",
+                last_name="Lovelace",
+                disable_default_ontology=True,
+            )
+            stranger_node = await stranger.user.get_node(stranger_user.uuid)
+
+        assert before.name == "Ada Lovelace"
+        assert after.uuid == before.uuid
+        assert after.name == "Grace Lovelace"
+        assert other_after.name == "Bo Lin"
+        assert stranger_node.name == "Ada Lovelace"
+
+    async def test_email_change_keeps_a_renamed_user_node(
+        self, tenant: str, settings: MemorySettings
+    ) -> None:
+        """Keep a user node name that was changed directly when the email changes."""
+        async with AsyncMemory(
+            tenant, settings=settings, embedder=StubEmbedder()
+        ) as client:
+            user = await client.user.create(
+                user_id="node-manual",
+                first_name="Ada",
+                last_name="Lovelace",
+                disable_default_ontology=True,
+            )
+            node = await client.user.get_node(user.uuid)
+            await client.graph.node.update(
+                user.graph_uuid, node.uuid, name="Manual Name"
+            )
+            await client.user.update(user.uuid, email="ada@example.invalid")
+            kept = await client.user.get_node(user.uuid)
+        async with AsyncMemory(
+            uuid4().hex, settings=settings, embedder=StubEmbedder()
+        ) as stranger:
+            stranger_user = await stranger.user.create(
+                user_id="node-manual",
+                first_name="Ada",
+                last_name="Lovelace",
+                disable_default_ontology=True,
+            )
+            stranger_node = await stranger.user.get_node(stranger_user.uuid)
+
+        assert kept.name == "Manual Name"
+        assert stranger_node.name == "Ada Lovelace"
+
+    async def test_reads_existing_user_node_without_an_embedder(
+        self, tenant: str, settings: MemorySettings
+    ) -> None:
+        """Return an existing user node from a client that has no embedder."""
+        async with AsyncMemory(
+            tenant, settings=settings, embedder=StubEmbedder()
+        ) as writer:
+            created = await writer.user.create(
+                user_id="node-read", first_name="Ada", disable_default_ontology=True
+            )
+            other = await writer.user.create(
+                user_id="node-read-other",
+                first_name="Bo",
+                disable_default_ontology=True,
+            )
+            created_node = await writer.user.get_node(created.uuid)
+            other_node = await writer.user.get_node(other.uuid)
+        async with _client(tenant, settings) as reader:
+            node = await reader.user.get_node(created.uuid)
+            other_again = await reader.user.get_node(other.uuid)
+
+        assert node.uuid == created_node.uuid
+        assert node.name == "Ada"
+        assert other_again.uuid == other_node.uuid
 
     async def test_list_pages_and_searches(
         self, tenant: str, settings: MemorySettings

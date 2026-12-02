@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import replace
+from datetime import UTC, datetime
 
 from pydantic import BaseModel
 from pydantic_ai import Agent
@@ -20,10 +21,15 @@ from ontogr_mem.prompts.user_summary import (
     SUMMARY_CHAR_TARGET,
     UserSummaryPromptBuilder,
 )
+from ontogr_mem.search.visibility import FactVisibility
 
 
 _FACT_TEXT_LIMIT = 500
 _FACT_LIMIT = 50
+
+
+class UserSummaryError(Exception):
+    """The language model did not produce a user summary."""
 
 
 class GeneratedUserSummary(BaseModel):
@@ -109,6 +115,10 @@ class UserSummaryService:
         Args:
             session: The claimed task. The summary is written under its writer
                 lease, which is taken here when the caller does not hold it.
+
+        Raises:
+            UserSummaryError: The language model call failed. Store and
+                projection errors are raised as they are.
         """
         if self._summarizer is None or session.payload.get(self.STORED_KEY):
             return
@@ -118,11 +128,14 @@ class UserSummaryService:
         )
         if inputs is None or not inputs.instructions or not inputs.facts:
             return
-        summary = await self._summarizer.summarize(
-            facts=inputs.facts,
-            instructions=inputs.instructions,
-            previous_summary=inputs.previous_summary,
-        )
+        try:
+            summary = await self._summarizer.summarize(
+                facts=inputs.facts,
+                instructions=inputs.instructions,
+                previous_summary=inputs.previous_summary,
+            )
+        except Exception as error:
+            raise UserSummaryError(str(error)) from error
         if not summary:
             return
         if session.holds_writer:
@@ -178,11 +191,9 @@ class UserSummaryService:
             if user_uuid not in endpoints:
                 continue
             facts.append(fact.fact[:_FACT_TEXT_LIMIT])
-            if len(facts) == _FACT_LIMIT:
-                break
         return UserSummaryInputs(
             entity=entity,
-            facts=facts,
+            facts=facts[-_FACT_LIMIT:],
             previous_summary=entity.summary or "",
             instructions=instructions.instructions,
         )
@@ -190,4 +201,4 @@ class UserSummaryService:
     @staticmethod
     def _is_current(fact: FactRecord) -> bool:
         """Report whether a fact state is still part of the current graph."""
-        return fact.expired_at is None and fact.retired_at is None
+        return FactVisibility.current(fact, datetime.now(UTC), None)

@@ -164,6 +164,21 @@ class SearchCypherBuilder:
             condition = f"item {_CYPHER_OPERATORS[operator]} ${name}"
         return f"ANY(item IN {values} WHERE {condition})"
 
+    @staticmethod
+    def _current_clauses(alias: str, *, bounded_by_as_of: bool) -> list[str]:
+        """Return the clauses that keep one fact state current at a time.
+
+        A fact with no valid start is treated as valid from the beginning of time,
+        matching the memory store visibility rules.
+        """
+        moment = "$as_of" if bounded_by_as_of else "$now"
+        return [
+            f"{alias}.expired_at IS NULL",
+            f"{alias}.retired_at IS NULL",
+            f"({alias}.valid_at IS NULL OR {alias}.valid_at <= {moment})",
+            f"({alias}.invalid_at IS NULL OR {alias}.invalid_at > {moment})",
+        ]
+
     def _episode_predicates(self, filters: SearchFilters | None) -> _Predicates:
         """Build metadata-only predicates for an Episodic node alias."""
         predicates = _Predicates()
@@ -203,19 +218,12 @@ class SearchCypherBuilder:
         """Build parameterized Cypher predicates for one fact."""
         predicates = _Predicates()
         if current:
-            predicates.clauses.extend(["e.expired_at IS NULL", "e.retired_at IS NULL"])
+            predicates.clauses.extend(
+                self._current_clauses("e", bounded_by_as_of=as_of is not None)
+            )
             if as_of is not None:
-                predicates.clauses.extend(
-                    [
-                        "e.valid_at <= $as_of",
-                        "(e.invalid_at IS NULL OR e.invalid_at > $as_of)",
-                    ]
-                )
                 predicates.params["as_of"] = self._format_time(as_of)
             else:
-                predicates.clauses.append(
-                    "(e.invalid_at IS NULL OR e.invalid_at > $now)"
-                )
                 predicates.params["now"] = now
         if filters is None:
             return predicates
@@ -286,6 +294,11 @@ class SearchCypherBuilder:
         self._metadata_filters(predicates, filters, alias)
         return predicates
 
+    @staticmethod
+    def _claim_clauses(modalities: Sequence[str] | None) -> list[str]:
+        """Return the modality clause for claim candidates, if one was requested."""
+        return [] if modalities is None else ["c.modality IN $modalities"]
+
     def fulltext(
         self,
         scope: Scope,
@@ -293,11 +306,14 @@ class SearchCypherBuilder:
         *,
         as_of: datetime | None,
         current: bool,
+        modalities: Sequence[str] | None = None,
     ) -> tuple[str, dict[str, Any]]:
         """Build the full-text leg for one scope."""
         now = self._format_time(datetime.now(UTC))
         predicates = self.edge_predicates(filters, now, as_of, current)
         params: dict[str, Any] = {**predicates.params, "limit": CANDIDATE_LIMIT}
+        if modalities is not None:
+            params["modalities"] = list(modalities)
 
         if scope == "edges":
             clauses = ["n:Entity", "m:Entity", *predicates.clauses]
@@ -307,8 +323,8 @@ class SearchCypherBuilder:
                 "WITH rel AS e, score, startNode(rel) AS n, endNode(rel) AS m "
                 + predicates.matches
                 + self._where(clauses)
-                + " RETURN e.uuid AS uuid, e.fact_embedding AS vector "
-                "ORDER BY score DESC LIMIT $limit"
+                + " WITH DISTINCT e.uuid AS uuid, e.fact_embedding AS vector, score "
+                "ORDER BY score DESC LIMIT $limit RETURN uuid, vector"
             )
         elif scope == "nodes":
             node = self.node_predicates(filters)
@@ -351,7 +367,8 @@ class SearchCypherBuilder:
             cypher = (
                 "CALL db.idx.fulltext.queryNodes('Claim', $query) "
                 "YIELD node AS c, score "
-                "WITH c, score "
+                + self._where(self._claim_clauses(modalities))
+                + " WITH c, score "
                 "RETURN c.uuid AS uuid, c.fact_embedding AS vector "
                 "ORDER BY score DESC LIMIT $limit"
             )
@@ -364,18 +381,21 @@ class SearchCypherBuilder:
         *,
         as_of: datetime | None,
         current: bool,
+        modalities: Sequence[str] | None = None,
     ) -> tuple[str, dict[str, Any]]:
         """Build the vector leg for one scope."""
         now = self._format_time(datetime.now(UTC))
         predicates = self.edge_predicates(filters, now, as_of, current)
         params: dict[str, Any] = {**predicates.params, "limit": CANDIDATE_LIMIT}
+        if modalities is not None:
+            params["modalities"] = list(modalities)
 
         if scope == "edges":
             cypher = (
                 "MATCH (n:Entity)-[e:RELATES_TO]->(m:Entity)"
                 + predicates.matches
                 + self._where(["e.fact_embedding IS NOT NULL", *predicates.clauses])
-                + " WITH e, (2 - vec.cosineDistance(vecf32(e.fact_embedding), "
+                + " WITH DISTINCT e, (2 - vec.cosineDistance(vecf32(e.fact_embedding), "
                 "vecf32($vector)))/2 AS score ORDER BY score DESC LIMIT $limit "
                 "RETURN e.uuid AS uuid, e.fact_embedding AS vector"
             )
@@ -411,7 +431,9 @@ class SearchCypherBuilder:
         else:
             cypher = (
                 "MATCH (c:Claim)"
-                + self._where(["c.fact_embedding IS NOT NULL"])
+                + self._where(
+                    ["c.fact_embedding IS NOT NULL", *self._claim_clauses(modalities)]
+                )
                 + " WITH c, (2 - vec.cosineDistance(vecf32(c.fact_embedding), "
                 "vecf32($vector)))/2 AS score ORDER BY score DESC LIMIT $limit "
                 "RETURN c.uuid AS uuid, c.fact_embedding AS vector"
@@ -422,7 +444,11 @@ class SearchCypherBuilder:
     def reachable(
         depth: int, direction: Direction, as_of: datetime | None
     ) -> tuple[str, dict[str, Any]]:
-        """Build the current-fact query within a number of hops."""
+        """Build the current-fact query within a number of hops.
+
+        Every relationship on a path must be a current fact, so a node is reached
+        only through facts that hold at the requested time.
+        """
         hops = f"*1..{depth}"
         patterns = {
             "out": f"-[:RELATES_TO{hops}]->",
@@ -430,24 +456,23 @@ class SearchCypherBuilder:
             "both": f"-[:RELATES_TO{hops}]-",
         }
         now = SearchCypherBuilder._format_time(datetime.now(UTC))
-        clauses = ["e.expired_at IS NULL", "e.retired_at IS NULL"]
+        bounded = as_of is not None
+        path_clauses = " AND ".join(
+            SearchCypherBuilder._current_clauses("rel", bounded_by_as_of=bounded)
+        )
+        edge_clauses = SearchCypherBuilder._current_clauses(
+            "e", bounded_by_as_of=bounded
+        )
         params: dict[str, Any] = {"origins": [], "now": now}
-        if as_of is None:
-            clauses.append("(e.invalid_at IS NULL OR e.invalid_at > $now)")
-        else:
+        if as_of is not None:
             params["as_of"] = SearchCypherBuilder._format_time(as_of)
-            clauses.extend(
-                [
-                    "e.valid_at <= $as_of",
-                    "(e.invalid_at IS NULL OR e.invalid_at > $as_of)",
-                ]
-            )
         cypher = (
-            f"MATCH (origin:Entity){patterns[direction]}(reachable:Entity) "
-            "WHERE origin.uuid IN $origins "
+            f"MATCH path = (origin:Entity){patterns[direction]}(reachable:Entity) "
+            f"WHERE origin.uuid IN $origins "
+            f"AND ALL(rel IN relationships(path) WHERE {path_clauses}) "
             "WITH DISTINCT reachable "
             "MATCH (reachable)-[e:RELATES_TO]-(other:Entity)"
-            + SearchCypherBuilder._where(clauses)
+            + SearchCypherBuilder._where(edge_clauses)
             + " RETURN DISTINCT e.uuid AS uuid, startNode(e).uuid AS source, "
             "endNode(e).uuid AS target"
         )
@@ -542,6 +567,7 @@ class FalkorSearchIndex:
         *,
         as_of: datetime | None = None,
         known_at: datetime | None = None,
+        modalities: Sequence[str] | None = None,
     ) -> HybridCandidates:
         """Return the full-text and vector candidate legs for one scope."""
         current = known_at is None
@@ -550,14 +576,22 @@ class FalkorSearchIndex:
         vector_candidates: list[Candidate] = []
         if text_query:
             cypher, params = self._builder.fulltext(
-                scope, filters, as_of=as_of, current=current
+                scope,
+                filters,
+                as_of=as_of,
+                current=current,
+                modalities=modalities,
             )
             params["query"] = text_query
             rows = await self._query(key, cypher, **params)
             full_text.extend(self._builder.candidates_from_rows(rows))
         if vector is not None:
             cypher, params = self._builder.vector(
-                scope, filters, as_of=as_of, current=current
+                scope,
+                filters,
+                as_of=as_of,
+                current=current,
+                modalities=modalities,
             )
             params["vector"] = vector
             rows = await self._query(key, cypher, **params)

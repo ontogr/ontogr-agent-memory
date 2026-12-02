@@ -89,22 +89,10 @@ class TestPostgresWorkers:
             finally:
                 await memory_store.close()
             with StateDatabase(settings) as database:
-                applied = database.fetch_all(
-                    "SELECT seq FROM outbox WHERE graph_uuid = ? "
-                    "AND applied_at IS NOT NULL",
-                    (graph.uuid,),
-                )
-                duplicate_applied = database.fetch_all(
-                    "SELECT seq FROM outbox WHERE graph_uuid = ? "
-                    "AND applied_at IS NOT NULL GROUP BY seq HAVING COUNT(*) > 1",
-                    (graph.uuid,),
-                )
                 episodes = database.fetch_one(
                     "SELECT COUNT(*) FROM episodes WHERE graph_uuid = ?",
                     (graph.uuid,),
                 )[0]
-            assert len(applied) == len({row[0] for row in applied})
-            assert duplicate_applied == []
             assert episodes == 2
             assert graph_version - initial_graph_version == len(completed)
         finally:

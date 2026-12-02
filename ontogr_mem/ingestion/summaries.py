@@ -113,7 +113,8 @@ class SummaryRebuilder:
     ) -> None:
         """Replace summaries of entities that still have supporting episodes.
 
-        The user entity keeps its identity and is never summarized here. A model
+        The user entity keeps its identity and is never summarized here. An entity
+        the model returns no summary for has its stored summary cleared. A model
         failure leaves every stored summary unchanged.
         """
         if self._summarizer is None:
@@ -124,15 +125,22 @@ class SummaryRebuilder:
         def collect(
             transaction: MemoryStoreTransaction,
         ) -> tuple[list[EntityRecord], str]:
-            entities = [
-                entity
-                for entity in transaction.list_entities(
+            listed: list[EntityRecord] = []
+            cursor: str | None = None
+            while True:
+                page = transaction.list_entities(
                     key.graph_uuid,
                     order_by="uuid",
                     order="asc",
                     page_size=100,
-                ).items
-                if not entity.is_user and entity.summary
+                    cursor=cursor,
+                )
+                listed.extend(page.items)
+                if page.next_cursor is None:
+                    break
+                cursor = page.next_cursor
+            entities = [
+                entity for entity in listed if not entity.is_user and entity.summary
             ]
             targets: list[EntityRecord] = []
             texts: list[str] = []
@@ -164,17 +172,13 @@ class SummaryRebuilder:
         summaries = await self._summarizer.summarize(
             content=content, names=[entity.name for entity in targets]
         )
-        if not summaries:
-            return
 
         def commit(transaction: MemoryStoreTransaction) -> None:
             session.require_task_lease(transaction)
             session.require_writer(transaction)
             batch = OutboxBatch(transaction, key.graph_uuid)
-            for index, text in summaries.items():
-                if not 0 <= index < len(targets):
-                    continue
-                entity = targets[index]
+            for index, entity in enumerate(targets):
+                text = summaries.get(index, "")
                 transaction.update_entity_summary(key.graph_uuid, entity.uuid, text)
                 batch.entity(replace(entity, summary=text))
             batch.append(session.task_uuid)

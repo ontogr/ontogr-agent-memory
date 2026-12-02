@@ -122,6 +122,7 @@ class Tasks:
             task = await self.get(uuid)
             if task.status in _FINAL_STATUSES:
                 return task
-            if time.monotonic() >= deadline:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
                 raise TaskTimeoutError(f"Task {uuid} did not finish in time")
-            await asyncio.sleep(_POLL_INTERVAL)
+            await asyncio.sleep(min(_POLL_INTERVAL, remaining))

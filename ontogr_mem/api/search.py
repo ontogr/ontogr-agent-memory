@@ -26,6 +26,7 @@ from ontogr_mem.models.search import NeighborEntry, SearchFilters, Subgraph
 from ontogr_mem.search.pipeline import SearchPipeline
 from ontogr_mem.search.ports import SearchIndex
 from ontogr_mem.search.traversal_service import TraversalService
+from ontogr_mem.search.validation import SearchRequestValidator
 from ontogr_mem.search.visibility import FactVisibility
 
 
@@ -178,7 +179,9 @@ class Search:
         self._validate_time(as_of, "as_of")
         self._validate_time(known_at, "known_at")
         if center_node_uuid is not None:
-            IdentifierValidator.parse_uuid(center_node_uuid, "center_node_uuid")
+            center_node_uuid = IdentifierValidator.parse_uuid(
+                center_node_uuid, "center_node_uuid"
+            )
         key = await self._key(graph_uuid)
         return await self._pipeline.search_edges(
             key,
@@ -208,7 +211,9 @@ class Search:
         """Search entities with one reranker."""
         self._validate_page(page_size)
         if center_node_uuid is not None:
-            IdentifierValidator.parse_uuid(center_node_uuid, "center_node_uuid")
+            center_node_uuid = IdentifierValidator.parse_uuid(
+                center_node_uuid, "center_node_uuid"
+            )
         key = await self._key(graph_uuid)
         return await self._pipeline.search_nodes(
             key,
@@ -270,6 +275,7 @@ class Search:
         max_edges: int = 200,
     ) -> Subgraph:
         """Read a bounded neighborhood around the seed entities."""
+        SearchRequestValidator.check_direction(direction)
         seeds = [
             IdentifierValidator.parse_uuid(uuid, "seed_node_uuids")
             for uuid in seed_node_uuids
@@ -295,8 +301,8 @@ class Search:
         cursor: str | None = None,
     ) -> Page[NeighborEntry]:
         """Read one page of neighbors and the edges that connect them."""
+        SearchRequestValidator.check_direction(direction)
         identifier = IdentifierValidator.parse_uuid(node_uuid, "node_uuid")
-        self._validate_page(page_size)
         key = await self._key(graph_uuid)
         return await self._traversal.neighbors(
             key,

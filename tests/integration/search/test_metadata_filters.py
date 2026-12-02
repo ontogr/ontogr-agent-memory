@@ -123,6 +123,49 @@ class TestMetadataFilters:
             },
         )
 
+    async def test_null_operators_match_episodes_without_the_key(
+        self, memory_factory: Callable[..., Any]
+    ) -> None:
+        """A missing metadata key matches is_null and not is_not_null."""
+        memory = await memory_factory(embedder=FixedEmbedder())
+        graph = await memory.graph.create(graph_id="metadata-null")
+        with_team = await memory.graph.edge.add(
+            graph.uuid,
+            source_node=EdgeNodeRef(name="Ada"),
+            target_node=EdgeNodeRef(name="Contoso"),
+            fact_name="WORKS_AT",
+            fact="Ada works at Contoso",
+            metadata={"team": "alpha"},
+        )
+        without_team = await memory.graph.edge.add(
+            graph.uuid,
+            source_node=EdgeNodeRef(name="Grace"),
+            target_node=EdgeNodeRef(name="Globex"),
+            fact_name="WORKS_AT",
+            fact="Grace works at Globex",
+            metadata={"region": "eu"},
+        )
+        for result in (with_team, without_team):
+            assert (await memory.task.wait(result.task.uuid, timeout=15)).status == (
+                "succeeded"
+            )
+
+        is_null = await memory.graph.search_episodes(
+            graph.uuid,
+            query="works",
+            filters=_metadata({"property_name": "team", "operator": "is_null"}),
+        )
+        is_not_null = await memory.graph.search_episodes(
+            graph.uuid,
+            query="works",
+            filters=_metadata({"property_name": "team", "operator": "is_not_null"}),
+        )
+
+        missing = await memory.graph.claim.get(graph.uuid, without_team.claim_uuids[0])
+        present = await memory.graph.claim.get(graph.uuid, with_team.claim_uuids[0])
+        assert [episode.uuid for episode in is_null.items] == [missing.episode_uuid]
+        assert [episode.uuid for episode in is_not_null.items] == [present.episode_uuid]
+
     async def test_contains_and_in_operators(
         self, memory_factory: Callable[..., Any]
     ) -> None:

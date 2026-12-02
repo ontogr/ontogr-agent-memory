@@ -84,11 +84,10 @@ class SearchRecordLoader:
                 states = transaction.facts_known_at(
                     key.graph_uuid, known_at, uuids=list(pool)
                 )
-                reference = as_of or known_at
                 return {
                     state.uuid: state
                     for state in states
-                    if self._visibility.valid_at(state, reference)
+                    if self._visibility.current(state, known_at, as_of)
                 }
             rows = transaction.get_facts(key.graph_uuid, list(pool))
             now = datetime.now(UTC)

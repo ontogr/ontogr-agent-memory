@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 
-from ontogr_mem.errors import InvalidRequestError
+from ontogr_mem.errors import InvalidIdentifierError, InvalidRequestError
 from ontogr_mem.graphstore.falkordb.driver import FalkorDriver
 from ontogr_mem.graphstore.falkordb.projection import FalkorProjection
 from ontogr_mem.memory_store.ports import MemoryStoreTransaction
@@ -173,3 +173,12 @@ class TestSearchClaims:
                 await driver.close()
         finally:
             await memory_store.close()
+
+    async def test_empty_node_identifier_is_rejected_not_ignored(
+        self, stub_seeder: GraphSeeder
+    ) -> None:
+        """An empty node identifier is an invalid argument, not a missing filter."""
+        graph = await stub_seeder.graph()
+
+        with pytest.raises(InvalidIdentifierError):
+            await stub_seeder.memory.graph.claim.list(graph.uuid, node_uuid="")

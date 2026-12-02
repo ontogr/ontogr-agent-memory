@@ -467,7 +467,7 @@ class MergeCandidateScanner:
                 frozenset((merge.winner_uuid, merge.loser_uuid))
                 for merge in transaction.merge_history(key.graph_uuid)
             }
-            by_identity: dict[tuple[str, str], list[EntityRecord]] = {}
+            by_identity: dict[tuple[str, str, str], list[EntityRecord]] = {}
             for entity in roots:
                 for label in entity.labels:
                     entity_type = next(
@@ -485,9 +485,9 @@ class MergeCandidateScanner:
                         value = entity.attributes.get(name)
                         if value is not None and str(value).strip():
                             normalized = str(value).strip().casefold()
-                            by_identity.setdefault((name, normalized), []).append(
-                                entity
-                            )
+                            by_identity.setdefault(
+                                (label, name, normalized), []
+                            ).append(entity)
             proposals: set[tuple[str, str]] = set()
             engine = MergeTransaction()
             for entities in by_identity.values():

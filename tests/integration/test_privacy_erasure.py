@@ -8,6 +8,7 @@ Model replies for episode ingestion are replayed from a recording. Set
 
 import asyncio
 import json
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -684,6 +685,42 @@ class TestPrivacyErasure:
                 "forbidden_strings_absent": True,
                 "audit_verifies": True,
             },
+        )
+
+    async def test_erase_result_counts_rows_rewritten_by_the_text_scrub(
+        self,
+        memory_factory: Callable[..., Any],
+    ) -> None:
+        """The task result counts rows that the text scrub rewrote in place."""
+        memory = await memory_factory(embedder=StubEmbedder())
+        graph = await memory.graph.create(graph_id="privacy-scrub-counts")
+        created = await memory.graph.node.add(
+            graph.uuid,
+            nodes=[
+                NodeInput(name=_PERSON),
+                NodeInput(
+                    name="Eira Northfield",
+                    summary=f"Eira Northfield works with {_PERSON}.",
+                ),
+            ],
+        )
+        done = await memory.task.wait(created.uuid, timeout=10)
+        assert done.status == "succeeded"
+        erased_uuid, kept_uuid = done.result.node_uuids
+
+        plan = await memory.privacy.plan_erasure(graph.uuid, node_uuid=erased_uuid)
+        erasure = await memory.privacy.erase(
+            plan_token=plan.plan_token, actor="privacy operator"
+        )
+        finished = await memory.task.wait(erasure.uuid, timeout=20)
+        kept = await memory.graph.node.get(graph.uuid, kept_uuid)
+
+        assert finished.status == "succeeded"
+        assert finished.result is not None
+        assert finished.result.counts.get("entities", 0) >= 1
+        assert re.search(rf"\b{re.escape(_PERSON)}\b", kept.summary or "") is None
+        assert re.fullmatch(
+            r"Eira Northfield works with erased-[0-9a-f]{16}\.", kept.summary or ""
         )
 
     async def test_erase_keeps_a_person_whose_name_contains_the_erased_name(

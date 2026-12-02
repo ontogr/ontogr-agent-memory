@@ -1,6 +1,7 @@
 """Serialize memory store commits and projection updates for one graph."""
 
 import asyncio
+import time
 from types import TracebackType
 from uuid import uuid4
 
@@ -104,19 +105,32 @@ class GraphWriterLease:
         return self._fence
 
     async def _renew(self) -> None:
-        """Renew the lease until the context exits or its fence is lost."""
+        """Renew the lease until the context exits or its fence is lost.
+
+        A failed renewal is retried on the next interval. The lease counts as lost
+        only when no renewal has succeeded for a full TTL.
+        """
+        last_renewed = time.monotonic()
         while True:
             await asyncio.sleep(self.TTL_SECONDS / 3)
             fence_token = self._fence
             if fence_token is None:
                 return
-            renewed = await self._memory_store.write(
-                lambda transaction, token=fence_token: transaction.renew_writer(
-                    self._graph_uuid,
-                    self._owner,
-                    fence=token,
-                    ttl=self.TTL_SECONDS,
+            try:
+                renewed = await self._memory_store.write(
+                    lambda transaction, token=fence_token: transaction.renew_writer(
+                        self._graph_uuid,
+                        self._owner,
+                        fence=token,
+                        ttl=self.TTL_SECONDS,
+                    )
                 )
-            )
+            except Exception as error:
+                if time.monotonic() - last_renewed >= self.TTL_SECONDS:
+                    raise WriterLeaseLostError(
+                        "The graph writer lease expired."
+                    ) from error
+                continue
             if not renewed:
                 raise WriterLeaseLostError("The graph writer lease expired.")
+            last_renewed = time.monotonic()

@@ -10,7 +10,7 @@ from ontogr_mem.errors import InvalidRequestError, NotFoundError
 from ontogr_mem.inference.embedders import EmbeddingCache
 from ontogr_mem.ingestion.session import GraphTaskSession
 from ontogr_mem.ingestion.submission import WriteRequest
-from ontogr_mem.ingestion.user_summary import UserSummaryService
+from ontogr_mem.ingestion.user_summary import UserSummaryError, UserSummaryService
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
 from ontogr_mem.models.common import GraphKey, NameNormalizer, UUIDFactory
 from ontogr_mem.models.edges import AddEdgeResult, EdgeNodeRef
@@ -24,6 +24,7 @@ from ontogr_mem.models.records import (
     MentionRecord,
 )
 from ontogr_mem.models.tasks import ErrorBody, Task, TaskResult
+from ontogr_mem.observability.redact import redact_text
 from ontogr_mem.projection.projector import OutboxProjector
 from ontogr_mem.projection.records import OutboxBatch
 
@@ -546,10 +547,13 @@ class GraphWriteProcessor:
             if self._user_summary is not None:
                 try:
                     await self._user_summary.refresh(session)
-                except Exception as error:
+                except UserSummaryError as error:
                     await session.finish(
                         result,
-                        error=ErrorBody(code="enrichment_failed", message=str(error)),
+                        error=ErrorBody(
+                            code="enrichment_failed",
+                            message=redact_text(str(error)),
+                        ),
                     )
                     return
             await session.finish(result)

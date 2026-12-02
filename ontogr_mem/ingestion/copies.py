@@ -182,8 +182,6 @@ class CopyMatcher:
             if writers >= self._thresholds.boilerplate_origins
         }
         new = fingerprint.shingles - boilerplate
-        if len(new) < self._thresholds.min_shingles:
-            return None
         best: tuple[tuple[float, int, str], CopyMatch] | None = None
         for text_hash, origin_id, old, seq in candidates:
             decision = self.decide(new, old - boilerplate)

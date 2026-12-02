@@ -149,17 +149,13 @@ class OntologyService:
                 return Ontology.model_validate(local).model_copy(
                     update={"inherited": False}
                 )
-            graph = transaction.get_graph(key.tenant, key.graph_uuid)
-            if graph is not None and graph.user_uuid is not None:
-                user = transaction.get_user(key.tenant, graph.user_uuid)
-                if user is not None and user.disable_default_ontology:
-                    return Ontology()
         default = transaction.get_setting(key.tenant, "", "ontology")
         if default is None:
             return Ontology()
-        return Ontology.model_validate(default).model_copy(
-            update={"inherited": bool(key.graph_uuid)}
-        )
+        stored = Ontology.model_validate(default)
+        if key.graph_uuid and not (stored.entity_types or stored.edge_types):
+            return Ontology()
+        return stored.model_copy(update={"inherited": bool(key.graph_uuid)})
 
     async def get(self, key: GraphKey) -> Ontology:
         """Read the ontology that applies to one key in a single transaction."""
@@ -184,14 +180,16 @@ class OntologyService:
     def _store(
         self, transaction: MemoryStoreTransaction, key: GraphKey, ontology: Ontology
     ) -> Ontology:
-        """Store a complete ontology override, clearing empty overrides.
+        """Store a complete ontology, clearing an empty graph override.
+
+        An empty tenant default is kept so that its version stays readable.
 
         Returns the ontology as stored, carrying its new version.
         """
         stored = ontology.model_copy(
             update={"version": self._next_version(transaction, key.tenant)}
         )
-        if stored.entity_types or stored.edge_types:
+        if stored.entity_types or stored.edge_types or not key.graph_uuid:
             transaction.put_setting(
                 key.tenant, key.graph_uuid, "ontology", stored.model_dump(mode="json")
             )

@@ -213,13 +213,12 @@ class Episodes:
         key = await self._memory_store.read(
             lambda transaction: self._keys.resolve(transaction, identifier)
         )
-        existing = await self._memory_store.read(
-            lambda transaction: transaction.get_episode(key.graph_uuid, episode_id)
+        record = await self._updates.update_episode(
+            key,
+            episode_id,
+            metadata=metadata,
+            merge=self._metadata_validator.merge,
         )
-        if existing is None:
-            raise NotFoundError(f"Episode {episode_id} does not exist")
-        merged = self._metadata_validator.merge(existing.metadata, metadata)
-        record = await self._updates.update_episode(key, episode_id, metadata=merged)
         return await self.get(graph_uuid, record.uuid)
 
     async def delete(

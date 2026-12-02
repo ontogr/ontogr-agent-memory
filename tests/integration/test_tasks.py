@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import re
+import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
@@ -120,6 +121,22 @@ class TestTasks:
         async with _client(tenant, settings) as client:
             with pytest.raises(TaskTimeoutError):
                 await client.task.wait(seeded.uuid, timeout=0.1)
+
+    async def test_wait_gives_up_within_the_requested_timeout(
+        self,
+        tenant: str,
+        settings: MemorySettings,
+        seed_task: Callable[..., Task | Awaitable[Task]],
+    ) -> None:
+        """Return from a wait close to its timeout instead of a full poll later."""
+        seeded = await _seed(seed_task, tenant, status="pending", type="graph.add")
+        async with _client(tenant, settings) as client:
+            started = time.monotonic()
+            with pytest.raises(TaskTimeoutError):
+                await client.task.wait(seeded.uuid, timeout=0.02)
+            elapsed = time.monotonic() - started
+
+        assert elapsed < 0.2
 
     async def test_end_to_end_task_read_flow(
         self,

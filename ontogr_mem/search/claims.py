@@ -54,19 +54,21 @@ class ClaimSearchProcessor:
         if self._embedder is not None:
             vectors = await self._embedder.embed([query])
             query_vector = list(vectors[0]) if vectors else None
-        legs = await index.candidates(key, "claims", query, query_vector, None)
+        allowed = (
+            None
+            if modalities is None
+            else sorted(
+                {
+                    modality.value if isinstance(modality, Modality) else modality
+                    for modality in modalities
+                }
+            )
+        )
+        legs = await index.candidates(
+            key, "claims", query, query_vector, None, modalities=allowed
+        )
         pool = self._ranker.pool(legs)
         claims = await self._loader.claims(key, pool)
-        if modalities is not None:
-            allowed = {
-                modality.value if isinstance(modality, Modality) else modality
-                for modality in modalities
-            }
-            claims = {
-                uuid: claim
-                for uuid, claim in claims.items()
-                if claim.modality in allowed
-            }
         ordered, scores = self._ranker.fuse(legs)
         by_uuid = dict(zip(ordered, scores, strict=True))
         selected = [uuid for uuid in ordered if uuid in claims][:limit]

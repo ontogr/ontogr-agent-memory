@@ -416,6 +416,9 @@ class EpisodeExtractor:
         )
         result = await agent.run(prompt)
         user_keys = {NameNormalizer.key(name) for name in user_names if name.strip()}
+        actor_keys = set(user_keys)
+        if speaker and speaker.strip():
+            actor_keys.add(NameNormalizer.key(speaker))
         classifier = ClaimClassifier(
             source=source,
             caller_source_id=source_id,
@@ -432,6 +435,7 @@ class EpisodeExtractor:
             source=source,
             reference_time=reference_time,
             user_keys=user_keys,
+            actor_keys=actor_keys,
             ontology=ontology,
             strict=strict,
         )
@@ -445,6 +449,7 @@ class EpisodeExtractor:
         source: ExtractionSource,
         reference_time: datetime,
         user_keys: set[str],
+        actor_keys: set[str],
         ontology: Ontology | None,
         strict: bool,
     ) -> AnalysisPayload:
@@ -453,6 +458,7 @@ class EpisodeExtractor:
             output.entities,
             content=content,
             user_keys=user_keys,
+            actor_keys=actor_keys,
             ontology=ontology,
             strict=strict,
         )
@@ -507,19 +513,23 @@ class EpisodeExtractor:
         *,
         content: str,
         user_keys: set[str],
+        actor_keys: set[str],
         ontology: Ontology | None,
         strict: bool,
     ) -> tuple[list[AnalysisEntity], dict[str, int]]:
         """Collapse names and keep only types and attributes the ontology allows.
 
         A name that matches the user node name, user id, first name or full name is
-        marked as the user entity. Declared property values are checked against
-        their type, and undeclared values are dropped.
+        marked as the user entity. An entity must have a supporting quote in the
+        episode and a name that is the speaker or appears in the episode text.
+        Declared property values are checked against their type and must appear in
+        the episode text when they are strings. Undeclared values are dropped.
 
         Args:
             entities: Entities emitted by the model.
-            content: Episode text used to check supporting quotes.
+            content: Episode text used to check supporting quotes and names.
             user_keys: Exact-match keys of the names that resolve to the user node.
+            actor_keys: Keys of the user names and the speaker of the episode.
             ontology: Effective types that classify this episode.
             strict: Whether entities outside the declared types are dropped.
 
@@ -540,6 +550,9 @@ class EpisodeExtractor:
             if not ClaimClassifier.quote_in(entity.quote, content):
                 self._bump(counts, "entity_quote_not_in_text")
                 continue
+            if key not in actor_keys and key not in NameNormalizer.key(content):
+                self._bump(counts, "entity_name_not_in_text")
+                continue
             if key in by_key:
                 self._bump(counts, "entity_duplicate_name")
                 continue
@@ -556,7 +569,9 @@ class EpisodeExtractor:
                 continue
             entity_type = declared.get(label)
             raw_attributes = getattr(entity, "attributes", {})
-            attributes, reasons = self._typed_attributes(raw_attributes, entity_type)
+            attributes, reasons = self._typed_attributes(
+                raw_attributes, entity_type, content=content
+            )
             for reason in reasons:
                 self._bump(counts, reason)
             by_key[key] = AnalysisEntity(
@@ -584,9 +599,12 @@ class EpisodeExtractor:
 
     @classmethod
     def _typed_attributes(
-        cls, values: Mapping[str, Any], entity_type: Any | None
+        cls, values: Mapping[str, Any], entity_type: Any | None, *, content: str
     ) -> tuple[dict[str, AttributeValue], list[str]]:
-        """Keep declared properties whose value matches the declared type."""
+        """Keep declared properties whose value matches the declared type.
+
+        A string value is kept only when it appears in the episode text.
+        """
         if entity_type is None or not values:
             return {}, ["attribute_undeclared"] if values else []
         properties = {item.name: item for item in entity_type.properties}
@@ -600,6 +618,11 @@ class EpisodeExtractor:
             checked = cls._check_attribute(value, prop.type)
             if checked is None or (isinstance(checked, str) and len(checked) > 500):
                 reasons.append("attribute_invalid")
+                continue
+            if isinstance(checked, str) and not ClaimClassifier.quote_in(
+                checked, content
+            ):
+                reasons.append("attribute_not_in_text")
                 continue
             kept[name] = checked
         return kept, reasons

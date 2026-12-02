@@ -92,12 +92,12 @@ class Claims:
         identifier = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
         entity_uuid = (
             IdentifierValidator.parse_uuid(node_uuid, "node_uuid")
-            if node_uuid
+            if node_uuid is not None
             else None
         )
         episode_id = (
             IdentifierValidator.parse_uuid(episode_uuid, "episode_uuid")
-            if episode_uuid
+            if episode_uuid is not None
             else None
         )
 

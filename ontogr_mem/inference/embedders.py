@@ -87,13 +87,7 @@ class EmbeddingCache:
                 key.tenant, key.graph_uuid
             )
         )
-        if stored is None:
-            stored = await self._memory_store.write(
-                lambda transaction: transaction.set_graph_embedding(
-                    key.tenant, key.graph_uuid, configured
-                )
-            )
-        if stored != configured:
+        if stored is not None and stored != configured:
             raise ConfigurationError(
                 "The graph uses a different embedding model or vector length."
             )
@@ -102,18 +96,34 @@ class EmbeddingCache:
         cached = await self._memory_store.read(
             lambda transaction: transaction.get_embeddings(model, list(by_hash))
         )
+        if any(len(vector) != configured.dimensions for vector in cached.values()):
+            raise ConfigurationError(
+                "The cached vectors have a different length than the embedder."
+            )
         missing = [digest for digest in by_hash if digest not in cached]
-        if not missing:
-            return cached
-        vectors = await self._embedder.embed([by_hash[digest] for digest in missing])
-        if len(vectors) != len(missing) or any(
-            len(vector) != configured.dimensions for vector in vectors
-        ):
-            raise ConfigurationError("The embedder returned incompatible vectors.")
-        computed = dict(zip(missing, vectors, strict=True))
-        await self._memory_store.write(
-            lambda transaction: transaction.put_embeddings(model, computed)
-        )
+        computed: dict[str, list[float]] = {}
+        if missing:
+            vectors = await self._embedder.embed(
+                [by_hash[digest] for digest in missing]
+            )
+            if len(vectors) != len(missing) or any(
+                len(vector) != configured.dimensions for vector in vectors
+            ):
+                raise ConfigurationError("The embedder returned incompatible vectors.")
+            computed = dict(zip(missing, vectors, strict=True))
+            await self._memory_store.write(
+                lambda transaction: transaction.put_embeddings(model, computed)
+            )
+        if stored is None:
+            stored = await self._memory_store.write(
+                lambda transaction: transaction.set_graph_embedding(
+                    key.tenant, key.graph_uuid, configured
+                )
+            )
+            if stored != configured:
+                raise ConfigurationError(
+                    "The graph uses a different embedding model or vector length."
+                )
         return cached | computed
 
 

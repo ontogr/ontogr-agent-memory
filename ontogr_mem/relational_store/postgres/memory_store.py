@@ -30,6 +30,7 @@ class PostgresMemoryStore:
         self._pool = self._database.connect()
         self._dialect = PostgresDialect()
         self._closed = False
+        self._pool_closed = False
         self._active = 0
         self._idle = Condition()
         self._initialize_schema()
@@ -117,10 +118,20 @@ class PostgresMemoryStore:
             connection.execute("VACUUM")
 
     def _close(self) -> None:
-        """Reject new operations, wait for running ones and close the pool once."""
+        """Reject new operations, wait for running ones and close the pool once.
+
+        Every call returns only after the pool has been closed, including calls
+        made while another call is still waiting for running operations.
+        """
         with self._idle:
             if self._closed:
+                self._idle.wait_for(lambda: self._pool_closed)
                 return
             self._closed = True
             self._idle.wait_for(lambda: self._active == 0)
-        self._database.close()
+        try:
+            self._database.close()
+        finally:
+            with self._idle:
+                self._pool_closed = True
+                self._idle.notify_all()

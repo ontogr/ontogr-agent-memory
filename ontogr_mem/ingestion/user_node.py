@@ -41,7 +41,8 @@ class UserNode:
         if self.user is None:
             return ""
         parts = (self.user.first_name, self.user.last_name)
-        return " ".join(part for part in parts if part)
+        stripped = (part.strip() for part in parts if part)
+        return " ".join(part for part in stripped if part)
 
     @property
     def names(self) -> list[str]:

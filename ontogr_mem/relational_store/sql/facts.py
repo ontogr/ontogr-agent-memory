@@ -40,7 +40,7 @@ class FactRepository(Repository):
         "updated_at",
     )
     _FACT_ORDER: ClassVar[dict[str, str]] = {
-        field: field for field in ("created_at", "valid_at", "uuid")
+        field: field for field in ("created_at", "valid_at", "updated_at", "uuid")
     }
 
     def upsert_fact(self, fact: FactRecord) -> None:

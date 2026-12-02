@@ -96,12 +96,16 @@ class OutboxProjector:
                 raise
 
             seqs = [row.seq for row in rows]
+            task_uuids = sorted({row.task_uuid for row in rows})
 
             def acknowledge(
                 transaction: MemoryStoreTransaction,
                 seqs: list[int] = seqs,
+                task_uuids: list[str] = task_uuids,
             ) -> None:
                 require_writer(transaction)
                 transaction.mark_outbox_applied(seqs)
+                for task_uuid in task_uuids:
+                    transaction.set_task_error(task_uuid, None)
 
             await self._memory_store.write(acknowledge)

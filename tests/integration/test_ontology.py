@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from ontogr_mem.errors import InvalidRequestError
 from ontogr_mem.models.edges import EdgeNodeRef
@@ -81,6 +82,11 @@ class TestGraphOntology:
             },
         )
 
+    def test_rejects_misspelled_ontology_key(self) -> None:
+        """Reject an unknown key in a type declaration instead of dropping it."""
+        with pytest.raises(ValidationError):
+            EntityType.model_validate({"name": "Person", "summary_text": "A human"})
+
     async def test_get_returns_empty_ontology_before_set(
         self, memory_factory: Callable[..., Any]
     ) -> None:
@@ -130,6 +136,24 @@ class TestGraphOntology:
                 "entity_types": [item.name for item in effective.entity_types],
             },
         )
+
+    async def test_disabled_user_graph_reads_the_tenant_default(
+        self, memory_factory: Callable[..., Any]
+    ) -> None:
+        """Disabling default types for a user keeps the tenant types in the read."""
+        memory = await memory_factory(run_worker=False)
+        user = await memory.user.create(
+            user_id="ontology-read-disabled",
+            first_name="Ada",
+            disable_default_ontology=True,
+        )
+        await memory.ontology.set_default(
+            entity_types=[EntityType(name="Customer")], edge_types=[]
+        )
+
+        effective = await memory.graph.get_ontology(user.graph_uuid)
+
+        assert [item.name for item in effective.entity_types] == ["Customer"]
 
     async def test_graph_override_replaces_inherited_default(
         self, memory_factory: Callable[..., Any]
@@ -297,3 +321,15 @@ class TestGraphOntology:
             ),
             {"inherited": effective.inherited, "entity_types": []},
         )
+
+    async def test_empty_default_keeps_its_version(
+        self, memory_factory: Callable[..., Any]
+    ) -> None:
+        """An empty tenant default reports the version it was stored with."""
+        memory = await memory_factory(run_worker=False)
+
+        cleared = await memory.ontology.set_default(entity_types=[], edge_types=[])
+        stored = await memory.ontology.get_default()
+
+        assert cleared.version > 0
+        assert stored.version == cleared.version

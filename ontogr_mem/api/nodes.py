@@ -17,7 +17,7 @@ from ontogr_mem.ingestion.merging import MergeService
 from ontogr_mem.ingestion.update_writes import GraphUpdateService
 from ontogr_mem.ingestion.writes import DirectWriteService
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
-from ontogr_mem.models.common import IdentifierValidator, Page
+from ontogr_mem.models.common import GraphKey, IdentifierValidator, Page
 from ontogr_mem.models.nodes import Node, NodeInput
 from ontogr_mem.models.records import EntityRecord
 from ontogr_mem.models.search import (
@@ -152,11 +152,14 @@ class Nodes:
             raise ConfigurationError("Node deletes are not configured.")
         identifier = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
         entity_id = IdentifierValidator.parse_uuid(node_uuid, "node_uuid")
-        key = await self._memory_store.read(
-            lambda transaction: self._keys.resolve(transaction, identifier)
-        )
+
+        def resolve(transaction: MemoryStoreTransaction) -> tuple[GraphKey, str]:
+            key = self._keys.resolve(transaction, identifier)
+            return key, transaction.resolve_entity(key.graph_uuid, entity_id)
+
+        key, survivor_id = await self._memory_store.read(resolve)
         return await self._deletions.delete_node(
-            key.graph_uuid, entity_id, idempotency_key=idempotency_key
+            key.graph_uuid, survivor_id, idempotency_key=idempotency_key
         )
 
     async def merge(

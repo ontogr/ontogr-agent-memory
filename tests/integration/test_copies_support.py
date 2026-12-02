@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from ontogr_mem.evaluation.scripted import FixedEmbedder
 from ontogr_mem.models.edges import EdgeNodeRef
 from ontogr_mem.models.ontology import EdgeType
 from ontogr_mem.models.policy import SourceClass
@@ -29,6 +30,10 @@ _PARAPHRASE = (
     "each weekday morning downtown."
 )
 _EXCERPT = " ".join(_ORIGINAL.split()[4:16])
+_PERIODIC = "alpha beta gamma delta epsilon alpha beta gamma delta epsilon alpha beta"
+_PERIODIC_EDIT = (
+    "alpha beta gamma delta epsilon alpha beta gamma delta epsilon alpha zeta"
+)
 
 
 class TestCopiesSupport:
@@ -156,6 +161,44 @@ class TestCopiesSupport:
             ),
             {"support_count": edge.support_count, "confidence": edge.confidence},
         )
+
+    async def test_light_edit_of_a_short_repetitive_text_is_a_copy(
+        self, memory_factory: Callable[..., Any]
+    ) -> None:
+        """A light edit keeps the origin even when few distinct shingles remain."""
+        memory = await memory_factory(embedder=FixedEmbedder())
+        graph = await memory.graph.create(graph_id="copies-short-edit")
+        uuid = await self._add_edge(memory, graph.uuid, _PERIODIC, "writer-alpha")
+        await self._add_edge(memory, graph.uuid, _PERIODIC_EDIT, "writer-beta")
+
+        edge = await memory.graph.edge.get(graph.uuid, uuid)
+
+        assert edge.support_count == 1
+
+    async def test_same_source_id_in_another_class_is_another_source(
+        self, memory_factory: Callable[..., Any]
+    ) -> None:
+        """Source ids repeat across classes, so the same id is not one source."""
+        memory = await memory_factory(embedder=FixedEmbedder())
+        graph = await memory.graph.create(graph_id="copies-source-class")
+        uuid = await self._add_edge(
+            memory,
+            graph.uuid,
+            _ORIGINAL,
+            "shared-id",
+            source_class=SourceClass.RECORD,
+        )
+        await self._add_edge(
+            memory,
+            graph.uuid,
+            _PARAPHRASE,
+            "shared-id",
+            source_class=SourceClass.INFORMAL,
+        )
+
+        edge = await memory.graph.edge.get(graph.uuid, uuid)
+
+        assert edge.support_count == 2
 
     async def test_no_text_stored_in_origins_table(
         self,

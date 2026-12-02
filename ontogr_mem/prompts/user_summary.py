@@ -5,10 +5,19 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from ontogr_mem.models.context import Instruction
+from ontogr_mem.prompts.blocks import neutralize_blocks
 
 
 SUMMARY_CHAR_TARGET = 500
 """Requested length of the generated user summary."""
+
+_BLOCK_NAMES = ("FACTS", "FOCUS", "PREVIOUS SUMMARY")
+"""Prompt blocks that the user summary prompt renders around stored text."""
+
+
+def _escape(text: str) -> str:
+    """Neutralize every block delimiter in stored text placed inside a block."""
+    return neutralize_blocks(text, *_BLOCK_NAMES)
 
 
 USER_SUMMARY_INSTRUCTIONS = """You write one short factual profile of a user.
@@ -49,13 +58,15 @@ class UserSummaryPromptBuilder:
         lines = [f"Write at most {SUMMARY_CHAR_TARGET} characters."]
         lines.append("<FOCUS>")
         for index, instruction in enumerate(instructions, start=1):
-            lines.append(f"{index}. {instruction.name}: {instruction.text}")
+            name = _escape(instruction.name)
+            text = _escape(instruction.text)
+            lines.append(f"{index}. {name}: {text}")
         lines.append("</FOCUS>")
         lines.append("<PREVIOUS SUMMARY>")
-        lines.append(previous_summary)
+        lines.append(_escape(previous_summary))
         lines.append("</PREVIOUS SUMMARY>")
         lines.append("<FACTS>")
         for index, fact in enumerate(facts, start=1):
-            lines.append(f"{index}. {fact}")
+            lines.append(f"{index}. {_escape(fact)}")
         lines.append("</FACTS>")
         return "\n".join(lines)

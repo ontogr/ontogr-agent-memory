@@ -22,7 +22,25 @@ class TestSearchFilters:
         [
             ("search_edges", {"node_labels": ["Person"]}, "node_labels"),
             ("search_nodes", {"edge_types": ["WORKS_AT"]}, "edge_types"),
-            ("search_nodes", {"date_filters": {"any_of": []}}, "date_filters"),
+            (
+                "search_nodes",
+                {
+                    "date_filters": {
+                        "any_of": [
+                            {
+                                "all_of": [
+                                    {
+                                        "field": "created_at",
+                                        "operator": "gt",
+                                        "value": "2026-01-01T00:00:00Z",
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                },
+                "date_filters",
+            ),
             ("search_episodes", {"node_labels": ["Person"]}, "node_labels"),
             ("search_nodes", {"mentioned_node_uuids": []}, "mentioned_node_uuids"),
         ],
@@ -220,6 +238,25 @@ class TestSearchFilters:
                 },
                 "date_filters",
             ),
+            (
+                {
+                    "date_filters": {
+                        "any_of": [
+                            {
+                                "all_of": [
+                                    {
+                                        "field": "created_at",
+                                        "operator": "gt",
+                                        "value": 5,
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                },
+                "date_filters",
+            ),
+            ({"date_filters": {"any_of": []}}, "date_filters"),
         ],
     )
     async def test_invalid_filter_values_are_rejected(
