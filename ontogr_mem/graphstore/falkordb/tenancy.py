@@ -3,13 +3,13 @@
 import asyncio
 from collections.abc import Sequence
 
-from ontogr_mem.data_models import InvalidTenantError, validate_tenant_id
 from ontogr_mem.graphstore.falkordb.client import FalkorClientPool
 from ontogr_mem.graphstore.falkordb.schema import SchemaManager
 from ontogr_mem.graphstore.ident import tenant_id
 from ontogr_mem.graphstore.indices import SchemaPart, merge_parts
 from ontogr_mem.graphstore.schemas import ALL, KERNEL
 from ontogr_mem.graphstore.types import GraphHandle
+from ontogr_mem.tenant import InvalidTenantError, validate_tenant_id
 
 
 GRAPH_PREFIX = "m_"

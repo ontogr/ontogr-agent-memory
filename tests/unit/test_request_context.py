@@ -4,7 +4,6 @@ import asyncio
 
 import pytest
 
-from ontogr_mem.data_models.tenant import InvalidTenantError
 from ontogr_mem.request_context import (
     RequestContext,
     Usage,
@@ -12,6 +11,7 @@ from ontogr_mem.request_context import (
     current_context,
     record_usage,
 )
+from ontogr_mem.tenant import InvalidTenantError
 
 
 class TestRequestContext:

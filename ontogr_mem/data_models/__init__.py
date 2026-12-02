@@ -67,11 +67,6 @@ from ontogr_mem.data_models.observation import (
     ObservationKind,
     ProvenanceStamp,
 )
-from ontogr_mem.data_models.tenant import (
-    TENANT_ID_PATTERN,
-    InvalidTenantError,
-    validate_tenant_id,
-)
 from ontogr_mem.data_models.timestamps import (
     OPEN_MICROS,
     from_micros,
@@ -162,12 +157,9 @@ __all__ = [
     "SystemClock",
     "TemporalStatus",
     "OPEN_MICROS",
-    "TENANT_ID_PATTERN",
-    "InvalidTenantError",
     "from_micros",
     "require_utc",
     "stable_id",
     "to_micros",
     "uuid5_id",
-    "validate_tenant_id",
 ]

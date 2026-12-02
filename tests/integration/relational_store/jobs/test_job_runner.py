@@ -9,7 +9,6 @@ from typing import Any
 import pytest
 
 from ontogr_mem.data_models.jobs import Job, JobState
-from ontogr_mem.data_models.tenant import InvalidTenantError
 from ontogr_mem.errors import AgentMemoryError
 from ontogr_mem.relational_store.jobs.errors import (
     IdempotencyConflictError,
@@ -17,6 +16,7 @@ from ontogr_mem.relational_store.jobs.errors import (
 )
 from ontogr_mem.relational_store.jobs.ports import StateStore
 from ontogr_mem.relational_store.jobs.runner import JobRunner
+from ontogr_mem.tenant import InvalidTenantError
 from tests.support.clock import FixedClock
 
 

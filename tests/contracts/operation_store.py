@@ -3,7 +3,6 @@
 import pytest
 
 from ontogr_mem.data_models.clock import Clock
-from ontogr_mem.data_models.tenant import InvalidTenantError
 from ontogr_mem.data_models.usage import OperationUsage
 from ontogr_mem.relational_store import (
     OperationKind,
@@ -12,6 +11,7 @@ from ontogr_mem.relational_store import (
     OperationStore,
     TenantUsage,
 )
+from ontogr_mem.tenant import InvalidTenantError
 
 
 class OperationStoreContract:

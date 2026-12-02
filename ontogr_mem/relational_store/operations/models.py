@@ -4,9 +4,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-from ontogr_mem.data_models.tenant import validate_tenant_id
 from ontogr_mem.data_models.usage import OperationUsage
 from ontogr_mem.observability.redact import redact_text
+from ontogr_mem.tenant import validate_tenant_id
 
 
 class OperationKind(StrEnum):

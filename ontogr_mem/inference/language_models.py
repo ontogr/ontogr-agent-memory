@@ -155,10 +155,14 @@ class LanguageModelFactory:
 
         Returns:
             The settings from ``configure`` or ``build``, or the defaults for a model
-            that carries none.
+            that carries none. Wrappers added around the model, such as usage
+            recording, are looked through.
         """
-        if isinstance(model, ConfiguredLanguageModel):
-            return model.request_settings
+        current = model
+        while isinstance(current, WrapperModel):
+            if isinstance(current, ConfiguredLanguageModel):
+                return current.request_settings
+            current = current.wrapped
         return ModelRequestSettings()
 
 

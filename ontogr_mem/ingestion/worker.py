@@ -13,6 +13,8 @@ from ontogr_mem.ingestion.session import GraphTaskSession
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
 from ontogr_mem.models.records import ClaimedTask
 from ontogr_mem.models.tasks import ErrorBody
+from ontogr_mem.observability import NoOpTracer, SpanName, Tracer, open_span
+from ontogr_mem.request_context import RequestContext, bind_context
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -44,6 +46,7 @@ class TaskWorker:
         *,
         tenant: str | None,
         concurrency: int,
+        tracer: Tracer | None = None,
     ) -> None:
         """Configure a worker.
 
@@ -52,11 +55,13 @@ class TaskWorker:
             processors: One processor for each task type the worker claims.
             tenant: Tenant whose tasks are claimed, or None for every tenant.
             concurrency: Number of tasks that run at the same time.
+            tracer: Tracer that opens one span per claimed task, or None.
         """
         self._memory_store = memory_store
         self._processors = {processor.task_type: processor for processor in processors}
         self._tenant = tenant
         self._concurrency = concurrency
+        self._tracer = tracer if tracer is not None else NoOpTracer()
 
     async def run(self) -> None:
         """Claim and run tasks until the caller cancels the worker."""
@@ -112,21 +117,26 @@ class TaskWorker:
     async def _run_claim(self, claimed: ClaimedTask) -> None:
         """Run the task and stop it if its lease is lost."""
         processor = self._processors[claimed.task.type]
-        work = asyncio.create_task(processor.process(claimed))
-        heartbeat = asyncio.create_task(self._renew_lease(claimed))
-        try:
-            done, _ = await asyncio.wait(
-                (work, heartbeat), return_when=asyncio.FIRST_COMPLETED
-            )
-            if work in done:
-                await work
-            else:
-                await heartbeat
-        finally:
-            for pending in (work, heartbeat):
-                if not pending.done():
-                    pending.cancel()
-            await asyncio.gather(work, heartbeat, return_exceptions=True)
+        context = RequestContext(principal_id=claimed.owner, tenant=claimed.tenant)
+        with (
+            open_span(self._tracer, SpanName.TASK, type=claimed.task.type),
+            bind_context(context),
+        ):
+            work = asyncio.create_task(processor.process(claimed))
+            heartbeat = asyncio.create_task(self._renew_lease(claimed))
+            try:
+                done, _ = await asyncio.wait(
+                    (work, heartbeat), return_when=asyncio.FIRST_COMPLETED
+                )
+                if work in done:
+                    await work
+                else:
+                    await heartbeat
+            finally:
+                for pending in (work, heartbeat):
+                    if not pending.done():
+                        pending.cancel()
+                await asyncio.gather(work, heartbeat, return_exceptions=True)
 
     async def _renew_lease(self, claimed: ClaimedTask) -> None:
         """Keep the task claim current while its processor runs."""

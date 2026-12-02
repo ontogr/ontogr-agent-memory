@@ -15,7 +15,9 @@ from ontogr_mem.graphstore.protocol import GraphStore
 from ontogr_mem.inference.embedders import EmbedderFactory
 from ontogr_mem.inference.language_models import LanguageModelFactory
 from ontogr_mem.inference.ports import CrossEncoder, Embedder
+from ontogr_mem.inference.usage import RecordingEmbedder, RecordingModel
 from ontogr_mem.memory_store.ports import MemoryStore
+from ontogr_mem.observability import NoOpTracer, Tracer
 from ontogr_mem.projection.ports import Projection
 from ontogr_mem.search.ports import SearchIndex
 from ontogr_mem.settings import MemorySettings
@@ -83,8 +85,13 @@ class ServiceBootstrap:
         llm: Model | None = None,
         small_llm: Model | None = None,
         cross_encoder: CrossEncoder | None = None,
+        tracer: Tracer | None = None,
     ) -> ModelSet:
-        """Use caller-supplied models first and build configured defaults."""
+        """Use caller-supplied models first and build configured defaults.
+
+        Every language model and the embedder are wrapped so their calls record
+        usage and open spans on ``tracer``.
+        """
         settings = self._settings
         if embedder is None and settings.embedding_provider is not None:
             try:
@@ -115,10 +122,18 @@ class ServiceBootstrap:
                 cross_encoder = FastEmbedCrossEncoder(settings.reranker_model)
             except ImportError as error:
                 raise ConfigurationError("Install the fastembed extra.") from error
+        recorder = tracer if tracer is not None else NoOpTracer()
+        recorded_llm = None if llm is None else RecordingModel(llm, recorder)
+        if small_llm is None:
+            recorded_small_llm = recorded_llm
+        else:
+            recorded_small_llm = RecordingModel(small_llm, recorder)
         return ModelSet(
-            embedder=embedder,
-            llm=llm,
-            small_llm=small_llm or llm,
+            embedder=None
+            if embedder is None
+            else RecordingEmbedder(embedder, recorder),
+            llm=recorded_llm,
+            small_llm=recorded_small_llm,
             cross_encoder=cross_encoder,
         )
 

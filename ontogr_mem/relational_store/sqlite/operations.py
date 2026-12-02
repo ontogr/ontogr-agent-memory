@@ -5,7 +5,6 @@ from datetime import datetime
 from uuid import uuid4
 
 from ontogr_mem.data_models.clock import Clock
-from ontogr_mem.data_models.tenant import validate_tenant_id
 from ontogr_mem.data_models.timestamps import OPEN_MICROS, to_micros
 from ontogr_mem.data_models.usage import OperationUsage
 from ontogr_mem.errors import StoreError
@@ -20,6 +19,7 @@ from ontogr_mem.relational_store.operations.models import (
 )
 from ontogr_mem.relational_store.operations.rows import record_from_row
 from ontogr_mem.relational_store.schema.runner import ensure_sqlite_schema
+from ontogr_mem.tenant import validate_tenant_id
 
 
 _COLUMNS = (

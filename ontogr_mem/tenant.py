@@ -6,7 +6,7 @@ from typing import Final
 from ontogr_mem.errors import AgentMemoryError
 
 
-TENANT_ID_PATTERN: Final = re.compile(r"[A-Za-z0-9_-]{1,60}")
+_TENANT_ID_PATTERN: Final = re.compile(r"[A-Za-z0-9_-]{1,60}")
 
 
 class InvalidTenantError(AgentMemoryError, ValueError):
@@ -27,7 +27,7 @@ def validate_tenant_id(value: str) -> str:
     Raises:
         InvalidTenantError: If the id does not match the format.
     """
-    if not TENANT_ID_PATTERN.fullmatch(value):
+    if not _TENANT_ID_PATTERN.fullmatch(value):
         msg = (
             f"invalid tenant id {value!r}: use 1 to 60 letters, digits, "
             "dashes or underscores"

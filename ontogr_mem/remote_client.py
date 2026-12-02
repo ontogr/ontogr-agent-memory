@@ -21,7 +21,6 @@ from ontogr_mem.errors import (
     TaskTimeoutError,
     UnsupportedFilterError,
 )
-from ontogr_mem.mcp_server.settings import TENANT_ID_PATTERN
 from ontogr_mem.models.claims import Claim, Modality
 from ontogr_mem.models.common import Page
 from ontogr_mem.models.context import GraphContext
@@ -33,6 +32,7 @@ from ontogr_mem.models.search import EntityDetail
 from ontogr_mem.models.tasks import Task
 from ontogr_mem.server.entry import ensure_server
 from ontogr_mem.settings import MemorySettings
+from ontogr_mem.tenant import InvalidTenantError, validate_tenant_id
 
 
 _ERROR_TYPES: dict[str, type[OntogrMemError]] = {
@@ -79,10 +79,12 @@ async def _connected(
     from fastmcp import Client  # noqa: PLC0415
     from fastmcp.client.transports import StreamableHttpTransport  # noqa: PLC0415
 
-    if not TENANT_ID_PATTERN.fullmatch(tenant):
+    try:
+        validate_tenant_id(tenant)
+    except InvalidTenantError as error:
         raise InvalidIdentifierError(
             "Use 1 to 60 ASCII letters, digits, hyphens, or underscores.", "tenant"
-        )
+        ) from error
     settings = MemorySettings()
     endpoint = await ensure_server(
         graph_url=settings.graph_url, state_url=settings.state_url

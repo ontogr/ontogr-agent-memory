@@ -4,7 +4,6 @@ import asyncio
 
 import pytest
 
-from ontogr_mem.data_models.tenant import InvalidTenantError
 from ontogr_mem.relational_store.audit import (
     GENESIS_HASH,
     AuditAction,
@@ -12,6 +11,7 @@ from ontogr_mem.relational_store.audit import (
     AuditLog,
     AuditOutcome,
 )
+from ontogr_mem.tenant import InvalidTenantError
 
 
 def make_entry(

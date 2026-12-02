@@ -14,12 +14,12 @@ from uuid import uuid4
 
 from ontogr_mem.data_models.clock import Clock
 from ontogr_mem.data_models.jobs import Job, JobState
-from ontogr_mem.data_models.tenant import validate_tenant_id
 from ontogr_mem.errors import AgentMemoryError
 from ontogr_mem.observability.ids import accept_trace_id
 from ontogr_mem.observability.redact import redact_text
 from ontogr_mem.relational_store.jobs.errors import LeaseLostError, UnknownJobOpError
 from ontogr_mem.relational_store.jobs.ports import JobStore, LeaseHolder
+from ontogr_mem.tenant import validate_tenant_id
 
 
 log = logging.getLogger(__name__)

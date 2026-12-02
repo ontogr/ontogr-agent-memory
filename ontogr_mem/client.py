@@ -32,7 +32,6 @@ from ontogr_mem.api.tasks import Tasks
 from ontogr_mem.api.users import Users
 from ontogr_mem.api.validation import ListQueryValidator
 from ontogr_mem.context.instructions import InstructionsService
-from ontogr_mem.data_models.tenant import TENANT_ID_PATTERN
 from ontogr_mem.errors import ConfigurationError, InvalidIdentifierError
 from ontogr_mem.governance.calibration import CalibrationService
 from ontogr_mem.governance.consolidation import ConsolidationService
@@ -46,6 +45,7 @@ from ontogr_mem.ingestion.delete_writes import (
 from ontogr_mem.ingestion.merging import MergeService
 from ontogr_mem.ingestion.update_writes import GraphUpdateService
 from ontogr_mem.ingestion.worker import TaskWorker
+from ontogr_mem.observability import Tracer
 from ontogr_mem.ontology import OntologyService
 from ontogr_mem.privacy.document_erasure import DocumentErasure
 from ontogr_mem.privacy.erasure import ErasureExtension, ErasureService
@@ -55,6 +55,7 @@ from ontogr_mem.search.visibility import FactVisibility
 from ontogr_mem.service.bootstrap import ServiceBootstrap
 from ontogr_mem.service.task_processors import TaskProcessorFactory
 from ontogr_mem.settings import MemorySettings
+from ontogr_mem.tenant import InvalidTenantError, validate_tenant_id
 
 
 class AsyncMemory:
@@ -88,12 +89,15 @@ class AsyncMemory:
         run_worker: bool = True,
         worker_concurrency: int = 4,
         principal: Principal | None = None,
+        tracer: Tracer | None = None,
     ) -> None:
         """Validate the tenant, then open its memory store and optional projection."""
-        if not isinstance(tenant, str) or not TENANT_ID_PATTERN.fullmatch(tenant):
+        try:
+            validate_tenant_id(tenant)
+        except (InvalidTenantError, TypeError) as error:
             raise InvalidIdentifierError(
                 "Use 1 to 60 ASCII letters, digits, hyphens, or underscores.", "tenant"
-            )
+            ) from error
         if worker_concurrency < 1:
             raise ConfigurationError(
                 "Expected at least one worker.", "worker_concurrency"
@@ -106,6 +110,7 @@ class AsyncMemory:
             llm=llm,
             small_llm=small_llm,
             cross_encoder=cross_encoder,
+            tracer=tracer,
         )
         self._embedder = models.embedder
         self._llm = models.llm
@@ -246,7 +251,9 @@ class AsyncMemory:
             ),
         )
 
-        self._worker = self._build_worker(worker_concurrency) if run_worker else None
+        self._worker = (
+            self._build_worker(worker_concurrency, tracer) if run_worker else None
+        )
         self._worker_task: asyncio.Task[None] | None = None
         if principal is not None:
             self._guard_namespaces(principal)
@@ -310,7 +317,9 @@ class AsyncMemory:
         """Return stores that erase their own records alongside the memory store."""
         return [DocumentErasure()]
 
-    def _build_worker(self, concurrency: int) -> TaskWorker | None:
+    def _build_worker(
+        self, concurrency: int, tracer: Tracer | None
+    ) -> TaskWorker | None:
         """Build the worker for the task types the configured models can run."""
         if self._projection is None or self._embedder is None:
             return None
@@ -322,5 +331,9 @@ class AsyncMemory:
             small_llm=self._small_llm,
         ).build()
         return TaskWorker(
-            self._memory_store, processors, tenant=self._tenant, concurrency=concurrency
+            self._memory_store,
+            processors,
+            tenant=self._tenant,
+            concurrency=concurrency,
+            tracer=tracer,
         )
