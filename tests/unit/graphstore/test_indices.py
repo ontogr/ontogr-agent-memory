@@ -9,7 +9,7 @@ from ontogr_mem.graphstore.indices import (
     merge_parts,
     plan,
 )
-from ontogr_mem.graphstore.schemas import ALL, ONTOLOGY, TEMPORAL
+from ontogr_mem.graphstore.schemas import ALL, ONTOLOGY
 
 
 class TestSchemaPart:
@@ -70,12 +70,3 @@ class TestSchemaPart:
             "OntologySnapshot",
             "OntologyChangeSet",
         )
-
-    def test_temporal_schema_includes_its_entity_dependencies(self):
-        """Opening temporal storage alone provisions its referenced node types."""
-        registry = {part.name: part for part in ALL}
-
-        merged = merge_parts([TEMPORAL], registry)
-
-        assert merged.name == "resolution+temporal"
-        assert {"Entity", "Slot"} <= set(merged.labels)

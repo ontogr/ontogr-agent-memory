@@ -53,11 +53,6 @@ jobs:
             services: falkordb neo4j
             workers: "0"
             timeout: 15
-          - name: temporal
-            paths: tests/integration/temporal
-            services: falkordb neo4j
-            workers: "0"
-            timeout: 15
           - name: relational-store
             paths: tests/integration/relational_store
             services: falkordb neo4j relational
@@ -111,7 +106,6 @@ jobs:
               --ignore=tests/integration/resolution
               --ignore=tests/integration/server
               --ignore=tests/integration/service
-              --ignore=tests/integration/temporal
               --ignore=tests/integration/vectorstore
               --ignore=tests/integration/test_neo4j_projection.py
               --ignore=tests/integration/test_neo4j_search_index.py
@@ -136,7 +130,6 @@ jobs:
               --ignore=tests/integration/resolution
               --ignore=tests/integration/server
               --ignore=tests/integration/service
-              --ignore=tests/integration/temporal
               --ignore=tests/integration/vectorstore
               --ignore=tests/integration/test_neo4j_projection.py
               --ignore=tests/integration/test_neo4j_search_index.py

@@ -6,10 +6,8 @@ from ontogr_mem.graphstore.resolver_store import GraphResolverStore
 from ontogr_mem.graphstore.schemas import (
     ONTOLOGY,
     RESOLUTION,
-    TEMPORAL,
     VECTOR,
 )
-from ontogr_mem.graphstore.temporal.store import GraphTemporalStore
 from ontogr_mem.observability import Tracer
 from ontogr_mem.tenant_stores import TenantStores
 from ontogr_mem.vectorstore import VectorStore
@@ -29,7 +27,7 @@ async def graph_stores(
     """Open the tenant schema and bind all graph adapters to its runner."""
     handle = await store.open(
         tenant_id,
-        [ONTOLOGY, RESOLUTION, TEMPORAL, VECTOR],
+        [ONTOLOGY, RESOLUTION, VECTOR],
     )
     runner = store.runner(handle)
 
@@ -40,11 +38,9 @@ async def graph_stores(
     )
     vectors = VectorStore(vector_backend, embedder, tracer=tracer)
     resolver = GraphResolverStore(runner, tenant_keyed=tenant_keyed)
-    temporal = GraphTemporalStore(store, handle, tenant_keyed=tenant_keyed)
     return TenantStores(
         tenant_id=tenant_id,
         resolver_store=resolver,
-        temporal_store=temporal,
         ontology_store=GraphOntologyStore(store, handle, tenant_keyed=tenant_keyed),
         vectors=vectors,
     )

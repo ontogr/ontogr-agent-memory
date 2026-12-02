@@ -28,7 +28,6 @@ from ontogr_mem.relational_store import config as relational_store_config
 from ontogr_mem.resolution import config as resolution_config
 from ontogr_mem.server import settings as server_settings
 from ontogr_mem.service import bootstrap as service_bootstrap
-from ontogr_mem.temporal import settings as temporal_settings
 from ontogr_mem.vectorstore import settings as vectorstore_settings
 from ontogr_mem.vectorstore.builtin import settings as builtin_settings
 
@@ -52,7 +51,6 @@ SETTINGS_MODULES: tuple[ModuleType, ...] = (
     server_settings,
     service_bootstrap,
     access_control_settings,
-    temporal_settings,
     vectorstore_settings,
     builtin_settings,
 )

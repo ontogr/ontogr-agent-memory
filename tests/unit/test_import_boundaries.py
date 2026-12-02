@@ -93,7 +93,6 @@ class TestImportBoundaries:
                 "llm",
                 "ontology",
                 "resolution",
-                "temporal",
                 "vectorstore",
             }}
 

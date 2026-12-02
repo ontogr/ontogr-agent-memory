@@ -22,7 +22,7 @@
 
 OntoGr Agent Memory is an open source Python library that stores what an agent learned, where it learned it, and when it was true. It ingests source material as episodes, extracts entities and facts, resolves duplicate entities, reconciles facts on two time axes, and returns a budgeted context block that is ready for an answering model.
 
-- **Facts with sources:** Every fact keeps the verbatim quote and the episode it came from. A hash-chained ledger records each temporal write, so an edited, inserted, or deleted entry can be found.
+- **Facts with sources:** Every fact keeps the verbatim quote and the episode it came from.
 - **Facts that change over time:** Each fact has a validity window and a record of when the system learned it. A new value closes the old version, so a read can ask what was true on a date or what the system believed on that date.
 - **Contradictions get a ruling:** Rules, one optional model call per new fact with candidates, and a person's decision settle which facts conflict. A failed call leaves both facts live.
 - **Fits your stack:** The graph runs on FalkorDB or Neo4j, vectors live on the graph, and jobs and audit rows live in SQLite or Postgres. Each tenant is a separate partition.
@@ -186,71 +186,6 @@ they call `resolve`, `deduplicate`, or `merge`. Use `resolver.linked(links)` to
 bind one ontology snapshot for consolidation operations. Entity records must
 include `ontology_type_id`; use `0` for the `Unknown` type.
 
-### Temporal and consistency engine
-
-*Facts keep two time axes, and conflicts are settled by rules, a closure judge, or a person.*
-
-#### Bi-temporal model
-
-*Each fact records when it was true and when the system learned it.*
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ontogr/ontogr-agent-memory/main/img/time-axes.svg" alt="Two rows show one slot over time. Valid time shows when each fact was true in the world. System time shows when the system recorded each version. A change writes a closed copy of the old fact and a new fact, and stamps expired_at on the old version, so a read can ask what was true or what was known on a date." width="860">
-</p>
-
-Facts change, and corrections often arrive after the event. Two time axes let a read answer both what is true now and what the system believed at an earlier date. A change writes a new version and replaces nothing, so the history stays available.
-
-Facts use two time axes:
-
-| Axis | Fields | Meaning |
-| --- | --- | --- |
-| Valid time | `valid_from`, `valid_to` | When the fact was true in the world. |
-| System time | `recorded_at`, `expired_at` | When the system recorded or closed the fact. |
-
-The default read returns the current belief. `valid_at`, `known_at`, overlap windows, and `include_history` change the view. A repeated fact after an end opens a new run instead of extending the old one.
-
-- **Arrival order does not matter:** The timeline is a pure function of the whole observation set.
-- **Slot commits are atomic:** A commit compares the slot revision, writes new fact versions, writes supersession rows, and appends ledger entries in one statement. A revision mismatch raises a conflict for the caller to reload and retry. Pending temporal writes are recovered on service start.
-
-Three operations look similar but differ:
-
-| Operation | Effect |
-| --- | --- |
-| Retraction | Marks an episode withdrawn, keeps its node, and writes a ledger entry. Facts built from it are closed in history. |
-| Reset | Clears what extraction and reconciliation produced for one episode, keeps the node, and re-derives the affected slots. |
-| Deletion | Removes an episode and what hangs on it. |
-
-#### Contradiction handler
-
-*Rules, one optional model call per new fact with candidates, and a person's decision settle which facts conflict.*
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ontogr/ontogr-agent-memory/main/img/contradiction-handling.svg" alt="New facts with candidates go to one optional model call. The call returns contradiction verdicts for candidate pairs. The handler applies rules and stored verdicts, and a person's decision overrides both. The engine commits the result as fact versions." width="860">
-</p>
-
-When two facts cannot both stand, the handler decides which one is current and keeps the other in the history. A person's decision overrides every rule and every verdict.
-
-- **Rules:** Rules handle single-valued relations, where two values cannot both stand in the same slot.
-- **Closure judge:** For each new actual state fact with candidates, an optional model call checks the candidates for contradictions. A contradiction closes the earlier fact at the later fact's start. A failed call leaves both facts live.
-- **Person's decision:** A decision recorded through `TemporalEngine.record_decision` overrides the rules and the judge.
-- **Conflict classes:** A verdict is one of `update`, `correction`, `dispute`, or `uncertain`.
-- **Verdicts go stale:** A verdict is keyed by the pair, a hash of the inputs, and the prompt version, so a changed fact makes it stale. Failed calls do not create verdicts.
-
-#### Provenance tracking
-
-*Every fact leads back to a quote and an episode, and the ledger makes edits detectable.*
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ontogr/ontogr-agent-memory/main/img/provenance.svg" alt="A read result traces to a fact version, which carries the ids of its observations. Each observation holds a statement and a verbatim quote, and points to its episode. Separately, every temporal write appends a ledger entry that holds the hash of the entry before it, and verify checks the chain." width="860">
-</p>
-
-Every fact can be traced back to the text that supports it, and every temporal write can be checked afterward.
-
-- **Observation:** An observation holds one dated claim with its statement, the verbatim quote, and the episode id.
-- **Fact edge:** Each fact edge carries the ids of the observations that support it.
-- **Episode:** An episode keeps its source, its actor, and the content hash that marks it committed.
-- **Ledger:** Every temporal write appends to a hash-chained ledger, and `verify` finds an edited, inserted, or deleted entry in the middle of a chain.
-
 ### Storage layer
 
 *The graph holds the memory, vectors have their own store, and a separate relation store holds jobs and audit rows.*
@@ -263,7 +198,7 @@ Every component talks to storage through its own async port. A port has domain v
 
 | Store | Holds | Backends |
 | --- | --- | --- |
-| Graph store | Episodes with their sources and actors, entities, aliases, mentions, observations, fact versions, the temporal ledger, and the ontology. | FalkorDB (default) or Neo4j |
+| Graph store | Episodes with their sources and actors, entities, aliases, mentions, observations, and the ontology. | FalkorDB (default) or Neo4j |
 | Vector store | Embeddings of entity names, fact statements, and episode text, each with a hash of the embedded text. | Graph-native |
 | Relation store | Jobs with their request payloads, operation rows, audit rows, the erase journal, and consolidation feedback, importance scores and archive records. | SQLite (default) or Postgres |
 
@@ -293,7 +228,6 @@ A deployment that shares state between processes can use FalkorDB for the graph 
 *Raw source text lives on episode nodes in the graph store.*
 
 - **Raw source text:** An episode node in the graph store holds the content, its format and metadata, the source system and reference, the actor, and the content hash.
-- **Commit state:** The episode also records its temporal status and the hash that was committed, which lets startup settle writes that a crash left pending.
 - **Vector copy:** The embedding of the episode text goes to the vector store.
 
 #### Relation store
@@ -914,8 +848,6 @@ Settings classes use `pydantic-settings`. They read the `.env` file in the curre
 | `MEMORY_NEO4J_` | Neo4j pool and resilience settings. |
 | `MEMORY_VECTORSTORE_` | Embedding batches, retries, timeouts, and vector indexes. |
 | `MEMORY_RESOLUTION_` | Entity resolution thresholds and verification budgets. |
-| `MEMORY_TEMPORAL_` | Temporal retries, batch size, and episode pending time. |
-| `MEMORY_CLOSURE_` | Closure judge settings: `ENABLED`, `MAX_CANDIDATES` and `PROMPT_VERSION`. |
 | `MEMORY_CONSOLIDATION_` | Consolidation feedback weights, importance scores, and archiving. |
 | `MEMORY_ENTITY_EXTRACTION_` | Entity extractor concurrency, context, and thresholds. |
 | `MEMORY_FACT_EXTRACTION_` | Fact extractor concurrency, context, and version. |
