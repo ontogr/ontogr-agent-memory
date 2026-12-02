@@ -8,8 +8,6 @@ from ontogr_mem.observability import Tracer
 from ontogr_mem.relational_store import OperationStore
 from ontogr_mem.relational_store.audit import AuditLog
 from ontogr_mem.relational_store.jobs.ports import StateStore
-from ontogr_mem.service.forget.confirm import ConfirmTokens
-from ontogr_mem.service.forget.workflow import EraseWorkflow
 from ontogr_mem.service.limits import CallerRateLimiter
 from ontogr_mem.service.tenants import TenantRuntimeCache
 
@@ -27,7 +25,5 @@ class ServiceDeps:
     limiter: CallerRateLimiter
     tracer: Tracer
     audit_log: AuditLog
-    confirm_tokens: ConfirmTokens
-    workflow: EraseWorkflow
     max_attempts: int = 3
     heartbeat_seconds: float | None = None

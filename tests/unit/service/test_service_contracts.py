@@ -9,7 +9,6 @@ from ontogr_mem.service import contracts
 from ontogr_mem.service.contracts import (
     MAX_CONTENT_BYTES,
     AddMemory,
-    ClearTenant,
     ConsolidateMemory,
     ContractModel,
     EntityOut,
@@ -22,9 +21,6 @@ from ontogr_mem.service.contracts import (
     ErrorCode,
     ErrorInfo,
     FactOut,
-    ForgetMemory,
-    ForgetMode,
-    ForgetResult,
     GetEntity,
     GetOntology,
     HostFact,
@@ -166,23 +162,8 @@ EXAMPLES = (
         effective_at=NOW,
         idempotency_key="key-2",
     ),
-    ForgetMemory(
-        tenant="t1",
-        wait_seconds=1.0,
-        fact_id="f1",
-        mode=ForgetMode.ERASE,
-        dry_run=True,
-        confirm_token="tok",
-        reason="privacy request",
-    ),
     InvalidateMemory(tenant="t1", fact_id="f1", reason="stale", wait_seconds=1.0),
     ConsolidateMemory(tenant="t1", wait_seconds=2.0),
-    ClearTenant(
-        tenant="t1",
-        wait_seconds=2.0,
-        dry_run=True,
-        confirm_token="tok",
-    ),
     MemoryFeedback(tenant="t1", entity_id="e1", score=0.5, note="useful"),
     SearchMemory(
         tenant="t1",
@@ -235,16 +216,6 @@ EXAMPLES = (
         trace_id="tr1",
         created_at=NOW,
         updated_at=NOW,
-    ),
-    ForgetResult(
-        mode=ForgetMode.DELETE,
-        dry_run=False,
-        fact_ids=["f1"],
-        episode_ids=["e1"],
-        collateral_fact_ids=["f2"],
-        confirm_token="tok",
-        receipt=WRITE_EXAMPLE,
-        not_cleaned=["residue-node"],
     ),
     EntityRef(entity_id="e1", name="Alice"),
     FACT_EXAMPLE,
@@ -417,23 +388,6 @@ class TestAddMemory:
 
 class TestExactlyOneTarget:
     """Three requests must name exactly one of their two possible targets."""
-
-    @pytest.mark.parametrize(
-        ("kwargs", "ok"),
-        [
-            ({}, False),
-            ({"fact_id": "f1", "episode_id": "e1"}, False),
-            ({"fact_id": "f1"}, True),
-            ({"episode_id": "e1"}, True),
-        ],
-    )
-    def test_forget_names_exactly_one_target(self, kwargs, ok):
-        """A forget either fails for zero or two targets or passes."""
-        if ok:
-            assert ForgetMemory(**kwargs).mode is ForgetMode.INVALIDATE
-        else:
-            with pytest.raises(ValidationError):
-                ForgetMemory(**kwargs)
 
     @pytest.mark.parametrize(
         ("kwargs", "ok"),

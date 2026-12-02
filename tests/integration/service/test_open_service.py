@@ -9,15 +9,12 @@ from pydantic_ai.models.concurrency import ConcurrencyLimitedModel
 
 from ontogr_mem.data_models.clock import Clock
 from ontogr_mem.llm import LLMConfig, ModelRole, RoleModels, build_models
-from ontogr_mem.observability import Tracer
 from ontogr_mem.ontology import EntityDeclaration, OntologyDeclaration, OntologyManager
 from ontogr_mem.relational_store.config import StateSettings
 from ontogr_mem.service.bootstrap import ServiceSettings, open_service
-from ontogr_mem.service.contracts import ClearTenant
 from ontogr_mem.service.limits import CallerRateLimiter
 from ontogr_mem.service.principal import Grant, Principal
 from ontogr_mem.store_urls import sqlite_url
-from ontogr_mem.tenant_stores import TenantStores
 from ontogr_mem.vectorstore import Embedder
 from tests.support.clock import FixedClock
 from tests.support.embedder import MockEmbedder, embedder_source
@@ -83,79 +80,6 @@ class TestOpenService:
             )
             assert status.backend == backend
             assert status.tenants == ["default"]
-
-    async def test_tenant_clear_calls_the_injected_graph_cleanup(
-        self, graph_backend: GraphBackend, tmp_path: Path
-    ):
-        """Clearing a tenant drops its graph through the injected drop_graph."""
-        dropped: list[str] = []
-
-        async def drop_graph(tenant_id: str) -> None:
-            dropped.append(tenant_id)
-
-        async def stores_factory(
-            tenant_id: str,
-            selected_embedder: Embedder,
-            *,
-            tracer: Tracer | None = None,
-        ) -> TenantStores:
-            return await graph_backend.stores_for(
-                tenant_id, selected_embedder, tracer=tracer
-            )
-
-        state_settings = StateSettings(
-            url=sqlite_url(tmp_path / "state.sqlite3"), _env_file=None
-        )
-        async with open_service(
-            ServiceSettings(graph_url=_backend_url(graph_backend), _env_file=None),
-            state_settings=state_settings,
-            stores_factory=stores_factory,
-            drop_graph=drop_graph,
-            clock=FixedClock(),
-            embedder=embedder_source(MockEmbedder()),
-            limiter=CallerRateLimiter(clock=lambda: 0.0),
-        ) as runtime:
-            admin = Principal(
-                id="admin",
-                grants={"t1": frozenset({Grant.ADMIN})},
-            )
-            preview = await runtime.service.preview_clear_tenant(admin, "t1")
-
-            await runtime.service.clear_tenant(
-                admin,
-                ClearTenant(tenant="t1", confirm_token=preview.confirm_token),
-            )
-
-        assert dropped == ["t1"]
-
-    async def test_custom_stores_factory_without_graph_cleanup_is_refused(
-        self, graph_backend: GraphBackend, tmp_path: Path
-    ):
-        """A custom stores factory needs a graph cleanup callback."""
-
-        async def stores_factory(
-            tenant_id: str,
-            selected_embedder: Embedder,
-            *,
-            tracer: Tracer | None = None,
-        ) -> TenantStores:
-            return await graph_backend.stores_for(
-                tenant_id, selected_embedder, tracer=tracer
-            )
-
-        state_settings = StateSettings(
-            url=sqlite_url(tmp_path / "state.sqlite3"), _env_file=None
-        )
-        with pytest.raises(ValueError, match="graph cleanup callback"):
-            async with open_service(
-                ServiceSettings(graph_url=_backend_url(graph_backend), _env_file=None),
-                state_settings=state_settings,
-                stores_factory=stores_factory,
-                clock=FixedClock(),
-                embedder=embedder_source(MockEmbedder()),
-                limiter=CallerRateLimiter(clock=lambda: 0.0),
-            ):
-                pytest.fail("the service must not open")
 
     async def test_caller_owned_model_pool_enables_llm_status_and_stays_open(
         self, tmp_path: Path
@@ -230,23 +154,20 @@ class TestOpenService:
         built: list[RoleModels] = []
         _record_built_pools(monkeypatch, built)
 
-        async def stores_factory(
-            tenant_id: str,
-            selected_embedder: Embedder,
-            *,
-            tracer: Tracer | None = None,
-        ) -> TenantStores:
-            return await graph_backend.stores_for(
-                tenant_id, selected_embedder, tracer=tracer
-            )
+        async def failing_build_service(*args: object, **kwargs: object) -> None:
+            raise ValueError("service build failed")
 
-        with pytest.raises(ValueError, match="graph cleanup callback"):
+        monkeypatch.setattr(
+            "ontogr_mem.service.bootstrap.build_service", failing_build_service
+        )
+
+        with pytest.raises(ValueError, match="service build failed"):
             async with open_service(
                 ServiceSettings(graph_url=_backend_url(graph_backend), _env_file=None),
                 state_settings=StateSettings(
                     url=sqlite_url(tmp_path / "state.sqlite3"), _env_file=None
                 ),
-                stores_factory=stores_factory,
+                stores_factory=graph_backend.stores_for,
                 clock=FixedClock(),
                 embedder=embedder_source(MockEmbedder()),
                 limiter=CallerRateLimiter(clock=lambda: 0.0),
@@ -296,7 +217,6 @@ class TestOpenService:
                 url=sqlite_url(tmp_path / "state.sqlite3"), _env_file=None
             ),
             stores_factory=graph_backend.stores_for,
-            drop_graph=graph_backend.store.erase_tenant,
             clock=clock,
             embedder=embedder_source(MockEmbedder()),
             ontology=OntologyDeclaration(entities=[EntityDeclaration(label="Gadget")]),

@@ -2,11 +2,6 @@
 
 from ontogr_mem.relational_store.config import StateSettings
 from ontogr_mem.relational_store.factory import open_state_store
-from ontogr_mem.relational_store.jobs.erase_journal import (
-    EraseJournal,
-    ErasureRecord,
-    ErasureStatus,
-)
 from ontogr_mem.relational_store.jobs.errors import (
     IdempotencyConflictError,
     LeaseLostError,
@@ -28,9 +23,6 @@ from ontogr_mem.relational_store.sqlite import SqliteJobStore, SqliteOperationSt
 
 
 __all__ = [
-    "EraseJournal",
-    "ErasureRecord",
-    "ErasureStatus",
     "Handler",
     "IdempotencyConflictError",
     "JobRunner",

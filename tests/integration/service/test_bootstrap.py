@@ -155,7 +155,6 @@ async def _build_service(
         models=build_models(LLMConfig.model_construct()),
         embedder=embedder,
         stores_factory=stores_factory or graph_stores_factory,
-        drop_graph=graph_backend.store.erase_tenant,
         policy=ResolutionPolicy(),
         resolver_settings=ResolverSettings(),
         retrieval_settings=RetrievalSettings(),

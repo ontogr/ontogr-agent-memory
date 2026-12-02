@@ -77,7 +77,6 @@ def _error_info(error: Mapping[str, str] | None) -> ErrorInfo | None:
         "LLMUnavailableError": ErrorCode.LLM_UNAVAILABLE,
         "RateLimitedError": ErrorCode.RATE_LIMITED,
         "PayloadTooLargeError": ErrorCode.PAYLOAD_TOO_LARGE,
-        "ConfirmationRequiredError": ErrorCode.CONFIRMATION_REQUIRED,
     }
     hints = {
         "LLMUnavailableError": (
@@ -130,7 +129,7 @@ class ServiceJobs:
     def set_recovery_callback(
         self, callback: Callable[[str], Awaitable[object]]
     ) -> None:
-        """Connect tenant recovery after the forget service is constructed."""
+        """Connect tenant recovery after the service is constructed."""
         self._runner.set_recovery_callback(callback)
 
     async def start(self) -> int:

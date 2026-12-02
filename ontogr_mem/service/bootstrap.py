@@ -15,7 +15,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ontogr_mem.combined_extraction.settings import ExtractionSettings
 from ontogr_mem.data_models.clock import Clock, SystemClock
-from ontogr_mem.errors import ConfigurationError, StoreInUseError
+from ontogr_mem.errors import ConfigurationError
 from ontogr_mem.graphstore.errors import DatabaseUnavailableError
 from ontogr_mem.graphstore.protocol import GraphStore
 from ontogr_mem.inference.embedders import EmbedderFactory
@@ -45,12 +45,9 @@ from ontogr_mem.resolution.config import ResolverSettings
 from ontogr_mem.resolution.policy import ResolutionPolicy
 from ontogr_mem.retrieval.settings import RetrievalSettings
 from ontogr_mem.search.ports import SearchIndex
-from ontogr_mem.server.lock import ServerLock
 from ontogr_mem.service.access.audit_sink import AuditSink, ChainedAuditSink
 from ontogr_mem.service.access.authz import Authorizer
 from ontogr_mem.service.dependencies import ServiceDeps
-from ontogr_mem.service.forget.confirm import ConfirmTokens
-from ontogr_mem.service.forget.workflow import EraseWorkflow
 from ontogr_mem.service.limits import CallerRateLimiter
 from ontogr_mem.service.memory_service import MemoryService
 from ontogr_mem.service.runtime import TenantRuntime, build_tenant_runtime
@@ -67,7 +64,6 @@ from ontogr_mem.store_urls import (
 )
 from ontogr_mem.temporal.settings import ClosureSettings
 from ontogr_mem.tenant_stores import TenantStores
-from ontogr_mem.vectorstore.errors import EmbedderUnavailableError
 from ontogr_mem.vectorstore.source import EmbedderSource
 
 
@@ -125,8 +121,6 @@ async def build_service(
     ontology: OntologyDeclaration | None = None,
     ontology_tenant: str | None = None,
     audit_log: AuditLog | None = None,
-    confirm_tokens: ConfirmTokens | None = None,
-    drop_graph: Callable[[str], Awaitable[None]] | None = None,
 ) -> MemoryService:
     """Build the service from settings and caller-owned dependencies.
 
@@ -136,7 +130,7 @@ async def build_service(
 
     Args:
         settings: Tenant graph backend.
-        state: Shared job and erase state store.
+        state: Shared job state store.
         stores_factory: Opens the configured backend's stores for each Tenant.
         authorizer: Checks grants and records access decisions.
         operations: Persists service operation rows.
@@ -156,18 +150,10 @@ async def build_service(
         tracer: Optional tracer for service and embedding spans. PydanticAI model
             spans use caller-owned instrumentation.
         audit_log: Optional audit chain for service operations.
-        confirm_tokens: Optional signer for forget confirmation tokens.
-        drop_graph: Graph cleanup callback that erases one Tenant's graph.
 
     Returns:
         The configured memory service.
-
-    Raises:
-        ValueError: If no graph cleanup callback is given.
     """
-    if drop_graph is None:
-        raise ValueError("a graph cleanup callback is required")
-
     selected_tracer = tracer or NoOpTracer()
 
     async def runtime_factory(tenant_id: str) -> TenantRuntime:
@@ -190,13 +176,6 @@ async def build_service(
         ontology=ontology,
         ontology_tenant=ontology_tenant,
     )
-    workflow = EraseWorkflow(
-        state,
-        tenants.get_or_create,
-        clock,
-        drop_graph=drop_graph,
-        delete_tenant_jobs=state.delete_tenant,
-    )
     return MemoryService(
         ServiceDeps(
             tenants=tenants,
@@ -210,8 +189,6 @@ async def build_service(
             heartbeat_seconds=heartbeat_seconds,
             tracer=selected_tracer,
             audit_log=audit_log or MemoryAuditLog(clock),
-            confirm_tokens=confirm_tokens or ConfirmTokens(None, clock),
-            workflow=workflow,
         )
     )
 
@@ -222,7 +199,6 @@ async def open_service(
     *,
     state_settings: StateSettings | None = None,
     stores_factory: StoresFactory | None = None,
-    drop_graph: Callable[[str], Awaitable[None]] | None = None,
     clock: Clock | None = None,
     models: RoleModels | None = None,
     embedder: EmbedderSource,
@@ -242,11 +218,9 @@ async def open_service(
 
     Args:
         settings: Tenant graph backend.
-        state_settings: Durable job and erase-journal configuration.
-        stores_factory: Optional tenant-store factory override. When set, the
-            caller must also pass ``drop_graph``.
-        drop_graph: Graph cleanup callback for ``stores_factory``. Ignored
-            when the configured backend opens the stores.
+        state_settings: Durable job state configuration.
+        stores_factory: Optional tenant-store factory override. Defaults to the
+            configured graph backend.
         clock: Shared time source; defaults to the system clock.
         models: Process-wide model pool. When omitted, the pool is built from
             the environment and its HTTP clients are closed when the context
@@ -268,9 +242,6 @@ async def open_service(
     Yields:
         A service runtime. The runtime and its stores are closed
         when the context exits.
-
-    Raises:
-        ValueError: If ``stores_factory`` is given without ``drop_graph``.
     """
     service_settings = settings or ServiceSettings()
     selected_state = state_settings or StateSettings()
@@ -293,7 +264,6 @@ async def open_service(
                 parse_graph_url(service_settings.graph_url.get_secret_value())
             )
             resources.push_async_callback(graph_store.close)
-            drop_graph = graph_store.erase_tenant
 
         state_target = parse_state_url(selected_state.url.get_secret_value())
         if isinstance(state_target, SqliteTarget):
@@ -334,46 +304,12 @@ async def open_service(
             ontology=ontology,
             ontology_tenant=ontology_tenant,
             audit_log=audit_log,
-            confirm_tokens=ConfirmTokens(None, selected_clock),
-            drop_graph=drop_graph,
         )
         # Registered after the model clients so jobs stop before they close.
         resources.push_async_callback(service.stop)
         if start_jobs:
             await service.start()
         yield ServiceRuntime(service=service)
-
-
-@asynccontextmanager
-async def clear_session(tenant: str) -> AsyncGenerator[MemoryService, None]:
-    """Open state for a tenant clear while excluding the local server."""
-    state_settings = StateSettings()
-    state_target = parse_state_url(state_settings.url.get_secret_value())
-    lock: ServerLock | None = None
-    if isinstance(state_target, SqliteTarget):
-        lock = ServerLock(Path(f"{state_target.path}.lock"))
-        try:
-            lock.acquire()
-        except OSError as error:
-            message = "Stop the server first: ontogr-mem server stop."
-            raise StoreInUseError(message) from error
-
-    async def unavailable_embedder():
-        raise EmbedderUnavailableError(
-            "Embedding is unavailable during tenant clear",
-            hint="Tenant clear does not require embeddings.",
-        )
-
-    try:
-        async with open_service(
-            state_settings=state_settings,
-            embedder=EmbedderSource(unavailable_embedder),
-            start_jobs=False,
-        ) as runtime:
-            yield runtime.service
-    finally:
-        if lock is not None:
-            lock.release()
 
 
 @asynccontextmanager

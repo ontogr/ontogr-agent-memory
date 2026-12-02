@@ -18,7 +18,7 @@ from ontogr_mem.store_urls import (
 
 
 def _sqlite_store(target: SqliteTarget) -> StateStore:
-    """Open durable job and erasure state at the configured path."""
+    """Open durable job state at the configured path."""
     path = Path(target.path).expanduser()
     ensure_directory(path.parent)
     return SqliteJobStore(str(path))
@@ -27,7 +27,7 @@ def _sqlite_store(target: SqliteTarget) -> StateStore:
 async def _postgres_store(
     target: PostgresTarget, clock: Clock, *, owner_id: str, lease_seconds: float
 ) -> StateStore:
-    """Open pooled job and erasure state with its schema ensured."""
+    """Open pooled job state with its schema ensured."""
     pool = await pg_pool(target.dsn.get_secret_value())
     await ensure_postgres_schema(pool)
     return PostgresJobStore(pool, clock, owner_id=owner_id, lease_seconds=lease_seconds)

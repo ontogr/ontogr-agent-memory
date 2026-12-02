@@ -11,7 +11,6 @@ The request and result models every verb shares.
 **Classes:**
 
 - [**AddMemory**](AddMemory.md) – Store a fact or extract facts from text.
-- [**ClearTenant**](ClearTenant.md) – Remove everything in a tenant. Needs a dry run, then its token.
 - [**ConsolidateMemory**](ConsolidateMemory.md) – Run the consolidation stages for a tenant as a background job.
 - [**ContractModel**](ContractModel.md) – Base for every contract model: unknown fields are errors.
 - [**EntityOut**](EntityOut.md) – A canonical entity.
@@ -23,9 +22,6 @@ The request and result models every verb shares.
 - [**EpisodePage**](EpisodePage.md) – A page of episodes and the cursor for the next one.
 - [**ErrorInfo**](ErrorInfo.md) – The wire form of a service error.
 - [**FactOut**](FactOut.md) – One fact with its validity window and provenance.
-- [**ForgetMemory**](ForgetMemory.md) – Close or remove memory. Hard modes need a dry run, then the token.
-- [**ForgetMode**](ForgetMode.md) – How much forget_memory removes.
-- [**ForgetResult**](ForgetResult.md) – The outcome of a forget, or of its dry run.
 - [**GetEntity**](GetEntity.md) – Look up one entity by id or name, with its facts.
 - [**GetOntology**](GetOntology.md) – Read the tenant's ontology labels and descriptions.
 - [**HostFact**](HostFact.md) – A host-extracted link supported by the accompanying source text.

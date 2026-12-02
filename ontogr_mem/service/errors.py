@@ -15,7 +15,6 @@ class ErrorCode(StrEnum):
     LLM_UNAVAILABLE = "llm_unavailable"
     RATE_LIMITED = "rate_limited"
     PAYLOAD_TOO_LARGE = "payload_too_large"
-    CONFIRMATION_REQUIRED = "confirmation_required"
     INTERNAL = "internal"
 
 
@@ -76,12 +75,6 @@ class PayloadTooLargeError(ServiceError, ValueError):
     """A request field is over its byte limit."""
 
     code: ClassVar[ErrorCode] = ErrorCode.PAYLOAD_TOO_LARGE
-
-
-class ConfirmationRequiredError(ServiceError):
-    """A destructive verb was called without the token of its dry run."""
-
-    code: ClassVar[ErrorCode] = ErrorCode.CONFIRMATION_REQUIRED
 
 
 class InternalError(ServiceError):

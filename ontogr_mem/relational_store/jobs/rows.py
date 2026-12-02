@@ -6,10 +6,6 @@ from typing import Any
 
 from ontogr_mem.data_models.jobs import Job, JobProgress, JobState
 from ontogr_mem.data_models.timestamps import from_micros, to_micros
-from ontogr_mem.relational_store.jobs.erase_journal import (
-    ErasureRecord,
-    ErasureStatus,
-)
 
 
 JOB_COLUMNS = (
@@ -57,32 +53,6 @@ def job_from_row(row: Any) -> Job:
                 total=row["progress_total"],
             )
         ),
-    )
-
-
-def erasure_from_row(row: Any) -> ErasureRecord:
-    """Decode one detached erase journal row."""
-    return ErasureRecord(
-        erasure_id=row["erasure_id"],
-        tenant=row["tenant"],
-        mode=row["mode"],
-        principal_id=row["principal_id"],
-        selector_kind=row["selector_kind"],
-        target=row["target"],
-        episode_ids=tuple(json.loads(row["episode_ids"])),
-        fact_ids=tuple(json.loads(row["fact_ids"])),
-        observation_ids=tuple(json.loads(row["observation_ids"])),
-        entity_ids=tuple(json.loads(row["entity_ids"])),
-        created_at=datetime_from_micros(row["created_at"]),
-        status=ErasureStatus(row["status"]),
-        last_step=row["last_step"],
-        finished_at=(
-            None
-            if row["finished_at"] is None
-            else datetime_from_micros(row["finished_at"])
-        ),
-        residue=tuple(json.loads(row["residue"])),
-        counts=tuple(tuple(item) for item in json.loads(row["counts"])),
     )
 
 

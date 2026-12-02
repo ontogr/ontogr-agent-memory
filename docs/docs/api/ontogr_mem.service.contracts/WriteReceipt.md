@@ -47,7 +47,7 @@ model_config = ConfigDict(extra='forbid')
 ## `result` \{#ontogr_mem-service-contracts-WriteReceipt-result}
 
 ```python
-result: dict[str, Any] | None = Field(default=None, description='Payload of the write that ran; add_memory, update_memory, forget_memory, consolidate_memory and clear_tenant fill their own keys.')
+result: dict[str, Any] | None = Field(default=None, description='Payload of the write that ran; add_memory, update_memory and consolidate_memory fill their own keys.')
 ```
 
 ## `status` \{#ontogr_mem-service-contracts-WriteReceipt-status}

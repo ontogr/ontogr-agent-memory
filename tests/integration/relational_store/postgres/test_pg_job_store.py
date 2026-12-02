@@ -1,4 +1,4 @@
-"""The Postgres job store passes the shared job and erase contracts."""
+"""The Postgres job store passes the shared job contract."""
 
 from collections.abc import Awaitable, Callable
 from datetime import datetime
@@ -14,12 +14,11 @@ from ontogr_mem.relational_store.schema.runner import (
     pending_revisions,
     revision_checksum,
 )
-from tests.contracts.erase_journal import EraseJournalContract
 from tests.contracts.job_store import T0, JobStoreContract
 from tests.support.clock import MovingClock
 
 
-class TestPostgresJobStore(JobStoreContract, EraseJournalContract):
+class TestPostgresJobStore(JobStoreContract):
     """Contract behavior plus the Postgres-only claim queries."""
 
     @pytest.fixture

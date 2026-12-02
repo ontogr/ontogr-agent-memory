@@ -82,21 +82,6 @@ class MemoryKind(StrEnum):
     SOURCED_FACTS = "sourced_facts"
 
 
-class ForgetMode(StrEnum):
-    """How much forget_memory removes.
-
-    INVALIDATE closes the fact now and keeps its history. DELETE removes the
-    observations and the stored episode. MEMORY_ONLY removes the derived facts
-    and keeps the episode record. ERASE deletes and then scans the graph and
-    indexes for residue, failing when it finds any.
-    """
-
-    INVALIDATE = "invalidate"
-    DELETE = "delete"
-    MEMORY_ONLY = "memory_only"
-    ERASE = "erase"
-
-
 class ScopedRequest(ContractModel):
     """A request within one tenant; ``None`` means the principal's tenant."""
 
@@ -292,39 +277,8 @@ class InvalidateMemory(WriteRequest):
     idempotency_key: str | None = Field(default=None, max_length=128)
 
 
-class ForgetMemory(WriteRequest):
-    """Close or remove memory. Hard modes need a dry run, then the token."""
-
-    fact_id: str | None = None
-    episode_id: str | None = None
-    mode: ForgetMode = ForgetMode.INVALIDATE
-    dry_run: bool = False
-    confirm_token: str | None = None
-    reason: str = ""
-
-    @model_validator(mode="after")
-    def _one_target(self) -> ForgetMemory:
-        """Check that exactly one target is named.
-
-        Returns:
-            The same request.
-
-        Raises:
-            ValueError: If the target count is not one.
-        """
-        _exactly_one(fact_id=self.fact_id, episode_id=self.episode_id)
-        return self
-
-
 class ConsolidateMemory(WriteRequest):
     """Run the consolidation stages for a tenant as a background job."""
-
-
-class ClearTenant(WriteRequest):
-    """Remove everything in a tenant. Needs a dry run, then its token."""
-
-    dry_run: bool = False
-    confirm_token: str | None = None
 
 
 class MemoryFeedback(ScopedRequest):
@@ -557,9 +511,8 @@ class WriteReceipt(ContractModel):
     result: dict[str, Any] | None = Field(
         default=None,
         description=(
-            "Payload of the write that ran; add_memory, update_memory, "
-            "forget_memory, consolidate_memory and clear_tenant fill their "
-            "own keys."
+            "Payload of the write that ran; add_memory, update_memory and "
+            "consolidate_memory fill their own keys."
         ),
     )
     error: ErrorInfo | None = None
@@ -599,22 +552,6 @@ class JobView(ContractModel):
     progress: JobProgress | None = None
     created_at: UtcDatetime
     updated_at: UtcDatetime
-
-
-class ForgetResult(ContractModel):
-    """The outcome of a forget, or of its dry run."""
-
-    mode: ForgetMode | Literal["clear"]
-    dry_run: bool
-    fact_ids: list[str] = Field(default_factory=list)
-    episode_ids: list[str] = Field(default_factory=list)
-    collateral_fact_ids: list[str] = Field(default_factory=list)
-    confirm_token: str | None = None
-    receipt: WriteReceipt | None = None
-    not_cleaned: list[str] = Field(
-        default_factory=list,
-        description="Residue erase found and could not clean; empty in other modes.",
-    )
 
 
 class EntityRef(ContractModel):

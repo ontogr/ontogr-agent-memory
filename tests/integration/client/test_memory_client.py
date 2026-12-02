@@ -38,7 +38,7 @@ from ontogr_mem.graphstore.falkordb import FalkorDBGraphStore
 from ontogr_mem.llm import LLMConfig, ModelRole, RoleModels, build_models
 from ontogr_mem.relational_store.config import StateSettings
 from ontogr_mem.service.bootstrap import ServiceSettings
-from ontogr_mem.service.contracts import ForgetMode, HostFact
+from ontogr_mem.service.contracts import HostFact
 from ontogr_mem.service.errors import (
     ConflictError,
     InvalidArgumentError,
@@ -648,79 +648,6 @@ class TestMemoryClient:
                 assert unrelated.state == "none"
                 assert unrelated.facts == []
                 assert unrelated.entities == []
-        finally:
-            await falkordb_store.erase_tenant(tenant)
-
-    async def test_hard_forget_needs_a_preview_token_and_removes_the_episode(
-        self, falkordb_store: FalkorDBGraphStore
-    ):
-        """A hard forget removes the episode only after its dry-run token is used."""
-        tenant = new_tenant()
-        try:
-            async with open_memory(tenant, models=_own_hydra_models()) as memory:
-                receipt = await memory.write_text("I own Hydra.", wait_seconds=10)
-                await memory.drain()
-                job = await memory.get_job(receipt.job_id)
-                assert job.status is JobState.DONE
-                assert job.result is not None
-                episode_id = job.result["episode_id"]
-
-                preview = await memory.forget(
-                    episode_id=episode_id, mode=ForgetMode.DELETE, dry_run=True
-                )
-                assert preview.dry_run is True
-                assert preview.confirm_token
-                assert preview.episode_ids == [episode_id]
-
-                result = await memory.forget(
-                    episode_id=episode_id,
-                    mode=ForgetMode.DELETE,
-                    confirm_token=preview.confirm_token,
-                )
-                assert result.dry_run is False
-                assert result.not_cleaned == []
-
-                stores = await GraphBackend(
-                    store=falkordb_store, name="falkordb"
-                ).stores_for(tenant)
-                assert await stores.episodes.get_episode(episode_id) is None
-        finally:
-            await falkordb_store.erase_tenant(tenant)
-
-    async def test_soft_forget_queues_an_invalidation(
-        self, falkordb_store: FalkorDBGraphStore
-    ):
-        """A default forget queues an invalidation that leaves current search."""
-        tenant = new_tenant()
-        try:
-            async with open_memory(tenant) as memory:
-                await memory.write_fact(
-                    "Ana",
-                    "works_at",
-                    "Acme",
-                    statement="Ana works at Acme.",
-                    valid_from=datetime(2024, 1, 1, tzinfo=UTC),
-                    wait_seconds=10,
-                )
-                await memory.drain()
-                found = await memory.search("Where does Ana work?")
-                fact_id = next(
-                    fact.fact_id
-                    for fact in found.facts
-                    if fact.statement == "Ana works at Acme."
-                )
-
-                result = await memory.forget(fact_id=fact_id, reason="Left Acme.")
-                assert result.dry_run is False
-                assert result.receipt is not None
-
-                await memory.drain()
-                job = await memory.get_job(result.receipt.job_id)
-                assert job.status is JobState.DONE
-                assert job.error is None
-
-                current = await memory.search("Where does Ana work?")
-                assert fact_id not in [fact.fact_id for fact in current.facts]
         finally:
             await falkordb_store.erase_tenant(tenant)
 

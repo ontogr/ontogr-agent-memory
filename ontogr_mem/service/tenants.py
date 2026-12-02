@@ -51,19 +51,9 @@ class TenantRuntimeCache:
         """Return a runtime only for an authorized or durable tenant."""
         return await self.get(tenant_id, create=False)
 
-    def discard(self, tenant_id: str) -> None:
-        """Forget cached state after clearing a tenant."""
-        self._runtimes.pop(tenant_id, None)
-        self._known_tenants.discard(tenant_id)
-
     async def tenant_ids(self) -> list[str]:
         """Return known and durable tenant ids for startup recovery."""
-        erasures = await self._state.running()
-        return sorted(
-            self._known_tenants
-            | set(await self._state.tenant_ids())
-            | {record.tenant for record in erasures}
-        )
+        return sorted(self._known_tenants | set(await self._state.tenant_ids()))
 
     async def get(self, tenant_id: str, *, create: bool) -> TenantRuntime:
         """Return a cached runtime or assemble it from the tenant factory."""

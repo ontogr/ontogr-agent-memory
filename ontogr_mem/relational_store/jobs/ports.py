@@ -6,7 +6,6 @@ from datetime import datetime
 from typing import Protocol
 
 from ontogr_mem.data_models.jobs import Job, JobProgress, JobState
-from ontogr_mem.relational_store.jobs.erase_journal import EraseJournal, ErasureRecord
 
 
 class JobStore(Protocol):
@@ -57,10 +56,6 @@ class JobStore(Protocol):
         """Claim the oldest runnable job for one Tenant."""
         ...
 
-    async def tenant_has_live_lease(self, tenant_id: str, now: datetime) -> bool:
-        """Return whether a running job or erase row has a live lease."""
-        ...
-
     async def live_lease_expires_at(
         self, tenant_id: str, now: datetime
     ) -> datetime | None:
@@ -83,12 +78,6 @@ class JobStore(Protocol):
         """Release one job lease."""
         ...
 
-    async def claim_recoverable(
-        self, tenant: str | None, now: datetime
-    ) -> list[ErasureRecord]:
-        """Return expired running erase rows for recovery."""
-        ...
-
     async def count_jobs(
         self, tenant_ids: Sequence[str], statuses: Sequence[JobState]
     ) -> int:
@@ -97,10 +86,6 @@ class JobStore(Protocol):
 
     async def tenant_ids(self) -> list[str]:
         """Return sorted, distinct Tenants that own at least one job."""
-        ...
-
-    async def delete_tenant(self, tenant_id: str) -> int:
-        """Delete a Tenant's jobs and idempotency keys; return removed jobs."""
         ...
 
 
@@ -116,8 +101,8 @@ class LeaseHolder(Protocol):
         ...
 
 
-class StateStore(JobStore, EraseJournal, Protocol):
-    """Combine job and erase journal persistence with resource release."""
+class StateStore(JobStore, Protocol):
+    """Combine job persistence with resource release."""
 
     async def close(self) -> None:
         """Release store resources; repeated closure is safe."""

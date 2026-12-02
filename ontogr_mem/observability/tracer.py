@@ -20,7 +20,6 @@ class SpanName(StrEnum):
 
     WRITE = "memory.write"
     RETRIEVE = "memory.retrieve"
-    ERASE = "memory.erase"
     EXPORT = "memory.export"
     FORGET = "memory.forget"
     HISTORY = "memory.history"

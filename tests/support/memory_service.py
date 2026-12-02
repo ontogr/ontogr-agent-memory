@@ -105,7 +105,6 @@ async def memory_service_harness(
         retrieval_settings=RetrievalSettings(),
         limiter=CallerRateLimiter(clock=lambda: 0.0),
         tracer=tracer,
-        drop_graph=backend.store.erase_tenant,
     )
     principal = Principal(
         id="service-test-caller",
