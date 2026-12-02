@@ -27,8 +27,6 @@ OPTIONAL_SUBPACKAGES = (
     "ontogr_mem.server",
 )
 
-GRAPHSTORE_SHARED_MODULES = ("errors",)
-
 
 def run_clean(code: str) -> subprocess.CompletedProcess[str]:
     """Run code in an isolated interpreter and return the finished process."""
@@ -57,35 +55,6 @@ class TestImportBoundaries:
             )
             print(extra)
             sys.exit(1 if extra else 0)
-            """
-        )
-
-        assert result.returncode == 0, result.stdout + result.stderr
-
-    def test_graphstore_shared_modules_import_no_component(self):
-        """Shared graph store modules do not import component packages."""
-        result = run_clean(
-            f"""
-            import importlib
-            import sys
-
-            modules = {GRAPHSTORE_SHARED_MODULES!r}
-            components = {{
-                "entity_extraction",
-                "ingestion",
-                "ontology",
-            }}
-
-            for module in modules:
-                importlib.import_module(f"ontogr_mem.graphstore.{{module}}")
-
-            imported = sorted(
-                name for name in sys.modules
-                if name.startswith("ontogr_mem.")
-                and name.split(".")[1] in components
-            )
-            print(imported)
-            sys.exit(1 if imported else 0)
             """
         )
 

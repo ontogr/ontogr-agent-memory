@@ -51,6 +51,24 @@ class MissingExtraError(AgentMemoryError):
         super().__init__("\n".join(lines))
 
 
+class InvalidChange(AgentMemoryError):  # noqa: N818
+    """A change set would produce an invalid catalog.
+
+    ``item`` names the conflicting thing; ``hint`` says what to do instead.
+    """
+
+    def __init__(self, message: str, item: str = "", hint: str = "") -> None:
+        """Build a message that names the item and the way out."""
+        full = message
+        if item:
+            full += f" [{item}]"
+        if hint:
+            full += f"; {hint}"
+        super().__init__(full)
+        self.item = item
+        self.hint = hint
+
+
 class OntogrMemError(Exception):
     """An error with a stable code and an optional request parameter."""
 

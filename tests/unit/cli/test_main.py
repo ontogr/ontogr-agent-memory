@@ -6,8 +6,12 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from ontogr_mem.cli import main
-from ontogr_mem.errors import AgentMemoryError, ConfigurationError, MissingExtraError
-from ontogr_mem.ontology.errors import InvalidChange
+from ontogr_mem.errors import (
+    AgentMemoryError,
+    ConfigurationError,
+    InvalidChange,
+    MissingExtraError,
+)
 
 
 class ChatLimits(BaseModel):

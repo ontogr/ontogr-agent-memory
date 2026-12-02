@@ -22,12 +22,12 @@ from ontogr_mem.client import AsyncMemory
 from ontogr_mem.errors import (
     AgentMemoryError,
     ConfigurationError,
+    InvalidChange,
     MissingExtraError,
 )
 from ontogr_mem.inference.embedders import select_embedder
 from ontogr_mem.inference.language_models import LanguageModelFactory
 from ontogr_mem.mcp_server.settings import McpSettings
-from ontogr_mem.ontology.errors import InvalidChange
 from ontogr_mem.paths import data_directory
 from ontogr_mem.requirements import check_requirements
 from ontogr_mem.server.entry import ServerUnavailableError

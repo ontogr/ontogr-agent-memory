@@ -14,6 +14,7 @@ Errors raised by the package.
 - [**AlreadyExistsError**](AlreadyExistsError.md) – The tenant already has a resource with this identifier.
 - [**ConfigurationError**](ConfigurationError.md) – A required dependency or setting is missing or invalid.
 - [**IdempotencyConflictError**](IdempotencyConflictError.md) – The request key already belongs to a different request.
+- [**InvalidChange**](InvalidChange.md) – A change set would produce an invalid catalog.
 - [**InvalidIdentifierError**](InvalidIdentifierError.md) – A resource identifier is malformed.
 - [**InvalidRequestError**](InvalidRequestError.md) – A request field has an invalid value.
 - [**MergeBlockedError**](MergeBlockedError.md) – The merge would combine conflicting identities or time intervals.
