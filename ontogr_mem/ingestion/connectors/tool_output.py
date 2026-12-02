@@ -1,18 +1,9 @@
 """Tool-output connector."""
 
-from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
 
-from ontogr_mem.data_models import (
-    Actor,
-    Content,
-    EpisodeDraft,
-    Kind,
-    Role,
-    Source,
-)
+from ontogr_mem.ingestion.connectors.base import EpisodeSubmission, Scalar
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,25 +12,27 @@ class ToolOutputInput:
 
     call_id: str
     tool_name: str
-    output: Content
+    output: str
     run_at: datetime
-    args: dict[str, Any] = field(default_factory=dict)
+    args: dict[str, Scalar] = field(default_factory=dict)
 
 
 class ToolOutputConnector:
-    """Maps a tool call result to a tool_output episode.
+    """Maps a tool call result to a text episode.
 
-    The tool name is the actor and the call id is the source ref. Arguments go
-    in metadata, not in the content.
+    The tool name goes in `source_description` and the call id in `source_id`.
+    Arguments go in metadata, not in the content, so each argument must be a
+    scalar.
     """
 
-    def collect(self, item: ToolOutputInput) -> Iterable[EpisodeDraft]:
-        """Yield exactly one draft."""
-        yield EpisodeDraft(
-            kind=Kind.TOOL_OUTPUT,
-            occurred_at=item.run_at,
-            source=Source(system="agent_tools", ref=item.call_id, connector="tool"),
-            actor=Actor(id=item.tool_name, role=Role.TOOL),
-            content=item.output,
-            metadata={"args": item.args},
-        )
+    def build(self, item: ToolOutputInput) -> EpisodeSubmission:
+        """Return the arguments for one tool output episode."""
+        return {
+            "data": item.output,
+            "type": "text",
+            "reference_time": item.run_at,
+            "source_id": f"tool:{item.call_id}",
+            "source_description": f"tool {item.tool_name}",
+            "metadata": dict(item.args),
+            "idempotency_key": f"tool:{item.call_id}",
+        }

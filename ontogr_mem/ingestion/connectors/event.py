@@ -1,11 +1,11 @@
 """Event connector."""
 
-from collections.abc import Iterable
+import json
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from ontogr_mem.data_models import Actor, EpisodeDraft, Kind, Role, Source
+from ontogr_mem.ingestion.connectors.base import EpisodeSubmission
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,19 +19,19 @@ class EventInput:
 
 
 class EventConnector:
-    """Maps a provider event to an event episode.
+    """Maps a provider event to a json episode.
 
-    `occurred_at` is the event time, never the ingest time. The raw payload is
-    the content, including any `type` field, so the event type is part of the
-    content hash.
+    `reference_time` is the event time, never the ingest time. The raw payload is
+    the content, including any `type` field. Keys are sorted so one payload
+    always produces the same content.
     """
 
-    def collect(self, item: EventInput) -> Iterable[EpisodeDraft]:
-        """Yield exactly one draft."""
-        yield EpisodeDraft(
-            kind=Kind.EVENT,
-            occurred_at=item.event_time,
-            source=Source(system=item.provider, ref=item.event_id, connector="event"),
-            actor=Actor(id=item.provider, role=Role.SERVICE),
-            content=item.payload,
-        )
+    def build(self, item: EventInput) -> EpisodeSubmission:
+        """Return the arguments for one event episode."""
+        return {
+            "data": json.dumps(item.payload, sort_keys=True),
+            "type": "json",
+            "reference_time": item.event_time,
+            "source_id": f"{item.provider}:{item.event_id}",
+            "idempotency_key": f"event:{item.provider}:{item.event_id}",
+        }

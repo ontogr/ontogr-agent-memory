@@ -3,7 +3,7 @@
 import pytest
 
 from ontogr_mem.graphstore.neo4j import Neo4jGraphStore
-from ontogr_mem.graphstore.schemas import EPISODES, RESOLUTION, TEMPORAL
+from ontogr_mem.graphstore.schemas import RESOLUTION, TEMPORAL
 from ontogr_mem.graphstore.temporal.store import GraphTemporalStore
 from tests.contracts.temporal_store import TemporalStoreContract
 from tests.support.temporal import TemporalHarness, graph_temporal_harness
@@ -19,9 +19,7 @@ class TestNeo4jTemporalStore(TemporalStoreContract):
         tenants: list[str] = []
 
         async def make() -> TemporalHarness:
-            handle = await neo4j_store.open(
-                new_tenant(), [EPISODES, RESOLUTION, TEMPORAL]
-            )
+            handle = await neo4j_store.open(new_tenant(), [RESOLUTION, TEMPORAL])
             tenants.append(handle.tenant)
             return graph_temporal_harness(
                 GraphTemporalStore(neo4j_store, handle),

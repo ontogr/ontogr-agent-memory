@@ -2,7 +2,7 @@
 
 import pytest
 
-from ontogr_mem.graphstore.schemas import EPISODES, ONTOLOGY
+from ontogr_mem.graphstore.schemas import ONTOLOGY
 from tests.contracts.ontology_store import OntologyStoreContract
 from tests.support.ontology import graph_ontology_harness
 from tests.support.tenants import new_tenant
@@ -17,7 +17,7 @@ class TestFalkorDBOntologyStore(OntologyStoreContract):
         tenants: list[str] = []
 
         async def make():
-            handle = await falkordb_store.open(new_tenant(), [EPISODES, ONTOLOGY])
+            handle = await falkordb_store.open(new_tenant(), [ONTOLOGY])
             tenants.append(handle.tenant)
             return graph_ontology_harness(falkordb_store, handle, tenant_keyed=False)
 

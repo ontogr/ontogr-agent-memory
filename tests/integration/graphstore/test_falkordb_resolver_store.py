@@ -2,7 +2,7 @@
 
 import pytest
 
-from ontogr_mem.graphstore.schemas import EPISODES, RESOLUTION
+from ontogr_mem.graphstore.schemas import RESOLUTION
 from tests.contracts.resolver_store import ResolverStoreContract
 from tests.support.resolver import graph_resolver_harness
 from tests.support.tenants import new_tenant
@@ -21,7 +21,7 @@ class TestFalkorDBResolverStore(ResolverStoreContract):
         tenants: list[str] = []
 
         async def make():
-            handle = await falkordb_store.open(new_tenant(), [EPISODES, RESOLUTION])
+            handle = await falkordb_store.open(new_tenant(), [RESOLUTION])
             tenants.append(handle.tenant)
             return graph_resolver_harness(
                 falkordb_store.runner(handle), tenant_keyed=False

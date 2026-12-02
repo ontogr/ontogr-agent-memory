@@ -59,27 +59,23 @@ class TestSchemaPart:
         assert merged.edge_keys == {"R": ("k",), "S": ()}
 
     def test_component_schema_registry_resolves_declared_dependencies(self):
-        """The ontology declaration includes the episode schema it needs."""
+        """The ontology declaration needs no other schema part."""
         registry = {part.name: part for part in ALL}
 
         merged = merge_parts([ONTOLOGY], registry)
 
-        assert merged.name == "episodes+ontology"
+        assert merged.name == "ontology"
         assert merged.labels == (
-            "Episode",
-            "Source",
-            "Actor",
-            "EpisodeMeta",
             "OntologyHead",
             "OntologySnapshot",
             "OntologyChangeSet",
         )
 
-    def test_temporal_schema_includes_its_episode_and_entity_dependencies(self):
+    def test_temporal_schema_includes_its_entity_dependencies(self):
         """Opening temporal storage alone provisions its referenced node types."""
         registry = {part.name: part for part in ALL}
 
         merged = merge_parts([TEMPORAL], registry)
 
-        assert merged.name == "episodes+resolution+temporal"
-        assert {"Episode", "Entity", "Slot"} <= set(merged.labels)
+        assert merged.name == "resolution+temporal"
+        assert {"Entity", "Slot"} <= set(merged.labels)

@@ -31,7 +31,7 @@ from ontogr_mem.data_models.observation import Observation
 from ontogr_mem.graphstore.falkordb import FalkorDBGraphStore
 from ontogr_mem.graphstore.neo4j import Neo4jGraphStore
 from ontogr_mem.graphstore.resolver_store import GraphResolverStore
-from ontogr_mem.graphstore.schemas import EPISODES, RESOLUTION, TEMPORAL
+from ontogr_mem.graphstore.schemas import RESOLUTION, TEMPORAL
 from ontogr_mem.graphstore.temporal.store import GraphTemporalStore
 from ontogr_mem.llm import LLMConfig, build_models
 from ontogr_mem.resolution import EntityResolver, ResolutionPolicy
@@ -187,9 +187,7 @@ class TestFalkorDBResetEpisode(ResetScenario):
         tenants: list[str] = []
 
         async def make() -> TemporalHarness:
-            handle = await falkordb_store.open(
-                new_tenant(), [EPISODES, RESOLUTION, TEMPORAL]
-            )
+            handle = await falkordb_store.open(new_tenant(), [RESOLUTION, TEMPORAL])
             tenants.append(handle.tenant)
             return graph_temporal_harness(
                 GraphTemporalStore(falkordb_store, handle),
@@ -212,9 +210,7 @@ class TestNeo4jResetEpisode(ResetScenario):
         tenants: list[str] = []
 
         async def make() -> TemporalHarness:
-            handle = await neo4j_store.open(
-                new_tenant(), [EPISODES, RESOLUTION, TEMPORAL]
-            )
+            handle = await neo4j_store.open(new_tenant(), [RESOLUTION, TEMPORAL])
             tenants.append(handle.tenant)
             return graph_temporal_harness(
                 GraphTemporalStore(neo4j_store, handle),
@@ -466,9 +462,7 @@ class TestFalkorDBResolverReset(ResolverResetScenario):
         tenants: list[str] = []
 
         async def make() -> ResolverStack:
-            handle = await falkordb_store.open(
-                new_tenant(), [EPISODES, RESOLUTION, TEMPORAL]
-            )
+            handle = await falkordb_store.open(new_tenant(), [RESOLUTION, TEMPORAL])
             tenants.append(handle.tenant)
             resolver = await build_resolver(
                 GraphResolverStore(falkordb_store.runner(handle), tenant_keyed=False)
@@ -495,9 +489,7 @@ class TestNeo4jResolverReset(ResolverResetScenario):
         tenants: list[str] = []
 
         async def make() -> ResolverStack:
-            handle = await neo4j_store.open(
-                new_tenant(), [EPISODES, RESOLUTION, TEMPORAL]
-            )
+            handle = await neo4j_store.open(new_tenant(), [RESOLUTION, TEMPORAL])
             tenants.append(handle.tenant)
             resolver = await build_resolver(
                 GraphResolverStore(neo4j_store.runner(handle), tenant_keyed=True)

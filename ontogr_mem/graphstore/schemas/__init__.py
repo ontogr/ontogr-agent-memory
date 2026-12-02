@@ -2,7 +2,6 @@
 
 from ontogr_mem.graphstore.indices import RangeIndex, SchemaPart
 from ontogr_mem.graphstore.schemas.kernel import KERNEL
-from ontogr_mem.ingestion import schema as ingestion_schema
 from ontogr_mem.ontology import schema as ontology_schema
 from ontogr_mem.resolution import schema as resolution_schema
 from ontogr_mem.temporal import schema as temporal_schema
@@ -24,12 +23,6 @@ def _part(
     )
 
 
-EPISODES = _part(
-    ingestion_schema.SCHEMA_NAME,
-    ingestion_schema.LABELS,
-    ingestion_schema.RANGES,
-    ingestion_schema.REQUIRES,
-)
 ONTOLOGY = _part(
     ontology_schema.SCHEMA_NAME,
     ontology_schema.LABELS,
@@ -51,7 +44,6 @@ TEMPORAL = _part(
 
 ALL: tuple[SchemaPart, ...] = (
     KERNEL,
-    EPISODES,
     ONTOLOGY,
     RESOLUTION,
     TEMPORAL,
@@ -60,7 +52,6 @@ ALL: tuple[SchemaPart, ...] = (
 
 __all__ = [
     "ALL",
-    "EPISODES",
     "KERNEL",
     "ONTOLOGY",
     "RESOLUTION",

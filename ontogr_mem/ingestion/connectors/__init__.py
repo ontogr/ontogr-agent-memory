@@ -1,6 +1,10 @@
-"""Connectors: pure mappings from typed input to episode drafts."""
+"""Connectors: pure mappings from typed input to memory write arguments."""
 
-from ontogr_mem.ingestion.connectors.base import Connector
+from ontogr_mem.ingestion.connectors.base import (
+    Connector,
+    DocumentSubmission,
+    EpisodeSubmission,
+)
 from ontogr_mem.ingestion.connectors.chat import ChatConnector, ChatMessage
 from ontogr_mem.ingestion.connectors.document import (
     DocumentConnector,
@@ -8,11 +12,10 @@ from ontogr_mem.ingestion.connectors.document import (
     doc_id,
 )
 from ontogr_mem.ingestion.connectors.event import EventConnector, EventInput
-from ontogr_mem.ingestion.connectors.record import RecordConnector, RecordInput
-from ontogr_mem.ingestion.connectors.registry import (
-    UnknownKindError,
-    connector_for,
-    default_registry,
+from ontogr_mem.ingestion.connectors.record import (
+    RecordConnector,
+    RecordFactMapping,
+    RecordInput,
 )
 from ontogr_mem.ingestion.connectors.tool_output import (
     ToolOutputConnector,
@@ -24,16 +27,16 @@ __all__ = [
     "ChatConnector",
     "ChatMessage",
     "Connector",
-    "connector_for",
     "DocumentConnector",
     "DocumentInput",
+    "DocumentSubmission",
+    "EpisodeSubmission",
     "EventConnector",
     "EventInput",
     "RecordConnector",
+    "RecordFactMapping",
     "RecordInput",
     "ToolOutputConnector",
     "ToolOutputInput",
-    "UnknownKindError",
-    "default_registry",
     "doc_id",
 ]
