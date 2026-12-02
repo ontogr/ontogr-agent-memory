@@ -3,17 +3,15 @@
 from collections.abc import Sequence
 
 from ontogr_mem.data_models import Episode, TypeCatalog
-from ontogr_mem.entity_extraction.extractors.base import (
+from ontogr_mem.ingestion.extractors.overlaps import resolve_overlaps
+from ontogr_mem.ingestion.extractors.ports import (
     EntityExtractor,
+    EscalationThresholds,
     Extracted,
     Trigger,
-)
-from ontogr_mem.entity_extraction.extractors.overlaps import resolve_overlaps
-from ontogr_mem.entity_extraction.extractors.triggers import (
-    EscalationThresholds,
     evaluate_triggers,
+    text_of,
 )
-from ontogr_mem.entity_extraction.text import text_of
 
 
 class FallbackExtractor(EntityExtractor):
