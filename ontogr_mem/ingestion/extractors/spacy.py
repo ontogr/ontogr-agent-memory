@@ -7,7 +7,7 @@ from typing import Any, ClassVar
 
 from ontogr_mem._extras import import_extra
 from ontogr_mem.data_models import Method, TypeCatalog
-from ontogr_mem.entity_extraction.extractors.base import RawSpan, SpanEntityExtractor
+from ontogr_mem.ingestion.extractors.ports import RawSpan, SpanEntityExtractor
 
 
 class SpacyExtractor(SpanEntityExtractor):

@@ -1,6 +1,7 @@
-"""The extractor interface and the shared span-based base for local models."""
+"""The extractor interface, escalation triggers and the local span base."""
 
 import logging
+import re
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -17,10 +18,19 @@ from ontogr_mem.data_models import (
     Usage,
 )
 from ontogr_mem.data_models.text import normalize_name
-from ontogr_mem.entity_extraction.text import text_of
 
 
 log = logging.getLogger(__name__)
+
+
+def text_of(episode: Episode) -> str:
+    """Return the episode text, or an empty string for structured content."""
+    return episode.content if isinstance(episode.content, str) else ""
+
+
+def language_of(episode: Episode) -> str:
+    """Return `metadata["language"]`, or "en" when it is not set."""
+    return str(episode.metadata.get("language", "en"))
 
 
 class Trigger(StrEnum):
@@ -46,6 +56,64 @@ class Extracted:
     entities: list[ExtractedEntity]
     usage: Usage = field(default_factory=Usage)
     triggers: tuple[Trigger, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class EscalationThresholds:
+    """Limits that decide when a cheap pass counts as bad.
+
+    The defaults are placeholders. Set them from a labelled sample for the model
+    in use.
+    """
+
+    min_entities_per_1k_chars: float = 3.0
+    max_unknown_share: float = 0.5
+    min_mean_confidence: float = 0.5
+    domain_terms: frozenset[str] = field(default_factory=frozenset)
+
+
+def evaluate_triggers(
+    episode: Episode,
+    entities: Sequence[ExtractedEntity],
+    thresholds: EscalationThresholds,
+) -> tuple[Trigger, ...]:
+    """Check merged entities against the thresholds and return the triggers hit.
+
+    The expected entity count is a rate, so it is compared without rounding. A
+    text that calls for 2.7 entities is short when only two were found, and any
+    non-empty text calls for at least one entity.
+
+    Args:
+        episode: The episode the entities came from.
+        entities: The merged entities of that episode.
+        thresholds: The limits to judge them by.
+
+    Returns:
+        The triggers that fired, in the order they are checked.
+    """
+    text = text_of(episode)
+    fired: list[Trigger] = []
+
+    expected = len(text) / 1000 * thresholds.min_entities_per_1k_chars
+    if len(entities) < expected:
+        fired.append(Trigger.TOO_FEW_ENTITIES)
+
+    if entities:
+        unknown = sum(e.type_id == UNKNOWN_TYPE_ID for e in entities)
+        if unknown / len(entities) > thresholds.max_unknown_share:
+            fired.append(Trigger.HIGH_UNKNOWN_SHARE)
+        mean = sum(e.confidence for e in entities) / len(entities)
+        if mean < thresholds.min_mean_confidence:
+            fired.append(Trigger.LOW_MEAN_CONFIDENCE)
+
+    covered = [span for e in entities for span in e.spans]
+    for term in thresholds.domain_terms:
+        pattern = rf"(?<!\w){re.escape(term)}(?!\w)"
+        for m in re.finditer(pattern, text, re.IGNORECASE):
+            if not any(s < m.end() and m.start() < e for s, e in covered):
+                fired.append(Trigger.DOMAIN_TERM_UNCOVERED)
+                return tuple(fired)
+    return tuple(fired)
 
 
 class EntityExtractor(ABC):
