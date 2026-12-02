@@ -21,7 +21,7 @@ class Requirement:
 REQUIREMENTS: Mapping[str, Requirement] = {
     "falkordb": Requirement(("falkordb", "redis"), ("FalkorDB graph",)),
     "neo4j": Requirement(("neo4j",), ("Neo4j graph",)),
-    "postgres": Requirement(("asyncpg",), ("PostgreSQL state store",)),
+    "postgres": Requirement(("psycopg", "psycopg_pool"), ("PostgreSQL state store",)),
     "fastembed": Requirement(("fastembed",), ("local FastEmbed embedder",)),
     "mcp": Requirement(("fastmcp",), ("MCP server",)),
     "otel": Requirement(("opentelemetry",), ("OpenTelemetry",)),

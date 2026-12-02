@@ -4,13 +4,12 @@ description: Which store holds memory, episodes, and service control data.
 ---
 
 Components reach storage through async ports with domain verbs and no raw query
-method. Domain code sees only ports. The audit log, job store and operation
-store ports each have a contract suite.
+method. Domain code sees only ports.
 
 | Store | Holds | Backends |
 | --- | --- | --- |
 | Graph store | Episodes with sources and actors, entities, aliases, mentions, observations, and the ontology. | FalkorDB (default) or Neo4j |
-| Relation store | Episodes, entities, claims, facts, and their history, with jobs, operation rows, audit rows, and the erase journal. | SQLite (default) or Postgres |
+| Relation store | Episodes, entities, claims, facts, and their history, with jobs, idempotency keys, and audit rows. | SQLite (default) or Postgres |
 
 The relation store is the authoritative copy of memory, and the graph holds a
 projection built from it. A projection can be dropped and rebuilt
@@ -34,8 +33,7 @@ source system, reference, actor, and content hash.
 
 ## Relation store
 
-Jobs, operation rows with usage and cost, the hash-chained audit log, and the
-erase journal live here. The service does not store users, keys, or grants: a
+Jobs and the hash-chained audit log live here. The service does not store users, keys, or grants: a
 caller passes a principal with its grants on each call. SQLite is the default,
 and Postgres serves a deployment that shares state. See
 [Use Postgres for state](../guides/use-postgres-state.mdx).

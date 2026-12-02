@@ -20,7 +20,6 @@ from ontogr_mem import settings as memory_settings
 from ontogr_mem.access import settings as access_control_settings
 from ontogr_mem.governance import consolidation_settings
 from ontogr_mem.mcp_server import settings as mcp_server_settings
-from ontogr_mem.relational_store import config as relational_store_config
 from ontogr_mem.server import settings as server_settings
 from ontogr_mem.service import bootstrap as service_bootstrap
 
@@ -35,7 +34,6 @@ SETTINGS_MODULES: tuple[ModuleType, ...] = (
     memory_settings,
     consolidation_settings,
     mcp_server_settings,
-    relational_store_config,
     server_settings,
     service_bootstrap,
     access_control_settings,

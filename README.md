@@ -189,11 +189,9 @@ Every component talks to storage through its own async port. A port has domain v
 | Store | Holds | Backends |
 | --- | --- | --- |
 | Graph store | Episodes with their sources and actors, entities, aliases, mentions, observations, and the ontology. | FalkorDB (default) or Neo4j |
-| Relation store | Jobs with their request payloads, operation rows, audit rows, the erase journal, and consolidation feedback, importance scores and archive records. | SQLite (default) or Postgres |
+| Relation store | Jobs with their request payloads, idempotency keys, audit rows, and consolidation feedback, importance scores and archive records. | SQLite (default) or Postgres |
 
 A deployment that shares state between processes can use FalkorDB for the graph and Postgres for the relation store. The relation store has no in-memory backend.
-
-- **Contract tests:** The audit log, job store and operation store ports each have a contract suite.
 
 #### Graph store
 
@@ -213,7 +211,7 @@ A deployment that shares state between processes can use FalkorDB for the graph 
 
 *Service control data lives apart from memory content, in SQLite or Postgres.*
 
-- **Control data only:** Jobs with their request payloads, operation rows with usage and cost, the hash-chained audit log, and the erase journal live here. Memory content does not.
+- **Control data only:** Jobs with their request payloads and the hash-chained audit log live here. Memory content does not.
 - **Callers bring identity:** The service does not store users, API keys, or grants. The caller passes a principal with its grants on each call.
 - **Backends:** SQLite is the default, and Postgres serves a deployment that shares state.
 
@@ -812,7 +810,7 @@ Settings classes use `pydantic-settings`. They read the `.env` file in the curre
 | Prefix | Area |
 | --- | --- |
 | `MEMORY_GRAPH_URL` | Graph backend and connection URL, selected by URL scheme. |
-| `MEMORY_STATE_URL` | SQLite or Postgres URL for jobs, operations, and audit rows. |
+| `MEMORY_STATE_URL` | SQLite or Postgres URL for jobs, memory records, and audit rows. |
 | `MEMORY_CONSOLIDATION_` | Consolidation feedback weights, importance scores, and archiving. |
 | `MEMORY_ENTITY_EXTRACTION_` | Entity extractor concurrency, context, and thresholds. |
 | `LLM_` | Chat model names, endpoint, and request settings. See [Language models](#language-models). |

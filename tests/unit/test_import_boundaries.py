@@ -13,7 +13,6 @@ BLOCKED_EXTRAS = (
     "falkordb",
     "redis",
     "neo4j",
-    "asyncpg",
     "rdflib",
     "gliner",
     "spacy",
@@ -273,7 +272,7 @@ class TestBackendImports:
     """A backend subpackage needs only its own extra."""
 
     def test_falkordb_backend_imports_without_the_other_backends(self):
-        """The FalkorDB backend does not touch neo4j or asyncpg."""
+        """The FalkorDB backend does not touch neo4j or psycopg."""
         result = run_clean(
             """
             import importlib.abc
@@ -281,7 +280,7 @@ class TestBackendImports:
 
             class Blocker(importlib.abc.MetaPathFinder):
                 def find_spec(self, name, path=None, target=None):
-                    if name.split(".")[0] in ("neo4j", "asyncpg"):
+                    if name.split(".")[0] in ("neo4j", "psycopg"):
                         raise ImportError(name)
                     return None
 

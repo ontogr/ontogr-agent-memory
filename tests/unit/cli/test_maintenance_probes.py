@@ -1,6 +1,5 @@
 """Behavior tests for local maintenance probes."""
 
-from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -8,7 +7,6 @@ import pytest
 
 from ontogr_mem.cli import warm
 from ontogr_mem.inference import embedders
-from ontogr_mem.relational_store import probe
 from ontogr_mem.settings import MemorySettings
 
 
@@ -103,39 +101,3 @@ class TestWarmModel:
         )
 
         assert "Embedding model: BAAI/bge-small-en-v1.5" in capsys.readouterr().out
-
-
-class TestProbeState:
-    """Check PostgreSQL connectivity through a short-lived pool checkout."""
-
-    async def test_executes_read_only_query_and_releases_connection(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Run the read-only query and release its acquired connection."""
-        events: list[str] = []
-
-        class FakeConnection:
-            async def fetchval(self, query: str) -> int:
-                events.append(query)
-                return 1
-
-        class FakePool:
-            @asynccontextmanager
-            async def acquire(self):
-                events.append("acquired")
-                try:
-                    yield FakeConnection()
-                finally:
-                    events.append("released")
-
-        async def _pool() -> FakePool:
-            return FakePool()
-
-        monkeypatch.setattr(probe, "pg_pool", lambda _dsn: _pool())
-
-        settings = SimpleNamespace(
-            url=SimpleNamespace(get_secret_value=lambda: "postgresql://user@host/db")
-        )
-
-        assert await probe.probe_state(settings) is True
-        assert events == ["acquired", "SELECT 1", "released"]
