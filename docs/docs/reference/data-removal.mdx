@@ -41,8 +41,8 @@ Remove the data directory and the cache directory for your platform:
 | Windows | `%LOCALAPPDATA%\ontogr-mem` | `%LOCALAPPDATA%\ontogr-mem\cache` |
 
 The data directory holds `server.lock`, `server.token`, `server.json`,
-`server.log`, `server.env`, and the SQLite state file with its `-wal`, `-shm`,
-and `.lock` files. The model cache is in the `fastembed` subdirectory of the
+`server.log`, `server.env`, and the SQLite state file `ontogr_mem.sqlite3` with
+its `-wal`, `-shm`, and `.lock` files. The model cache is in the `fastembed` subdirectory of the
 cache directory, or at `FASTEMBED_CACHE_PATH` when set. Run
 `uv cache clean ontogr-mem` if you installed through `uvx`.
 

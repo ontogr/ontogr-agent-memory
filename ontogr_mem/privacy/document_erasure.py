@@ -40,17 +40,20 @@ class DocumentErasure:
             for row in rows:
                 if row["uuid"] in selected:
                     continue
+                document_id = self._scrub(row["document_id"], matcher, replacement)
                 title = self._scrub(row.get("title"), matcher, replacement)
                 profile = self._scrub_json(row.get("profile"), matcher, replacement)
                 registry = self._scrub_json(row.get("registry"), matcher, replacement)
                 if (
-                    title != row.get("title")
+                    document_id != row["document_id"]
+                    or title != row.get("title")
                     or profile != self._decode(row.get("profile"))
                     or registry != self._decode(row.get("registry"))
                 ):
                     transaction.update_document_text(
                         str(row["tenant"]),
                         str(row["uuid"]),
+                        document_id=document_id,
                         title=title,
                         profile=profile,
                         registry=registry,

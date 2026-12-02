@@ -3,9 +3,8 @@ title: Use Postgres for state
 description: Store the memory records, jobs, and audit log in PostgreSQL instead of a SQLite file.
 ---
 
-`MEMORY_STATE_URL` selects the state store. Without it, memory uses a SQLite file
-at `ontogr_mem.sqlite3` in `MEMORY_DATA_DIR`, or in `~/.ontogr_mem` when that
-variable is unset. Set `MEMORY_STATE_URL` to a `postgresql://` or `postgres://`
+`MEMORY_STATE_URL` selects the state store. Without it, memory uses the SQLite file
+`ontogr_mem.sqlite3` in the data directory, which `MEMORY_DATA_DIR` overrides. Set `MEMORY_STATE_URL` to a `postgresql://` or `postgres://`
 URL to store the state in PostgreSQL. Other schemes are rejected with a
 `ConfigurationError`.
 

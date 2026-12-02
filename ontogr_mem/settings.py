@@ -8,6 +8,8 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from typing_extensions import Self
 
+from ontogr_mem.paths import data_directory
+
 
 LlmOutputMode = Literal["tool", "native", "prompted"]
 LlmReasoningEffort = Literal["minimal", "low", "medium", "high", "xhigh", "max"]
@@ -17,7 +19,8 @@ class MemorySettings(BaseSettings):
     """Configure persistent state for the memory client.
 
     Attributes:
-        data_dir: Directory for default database files. Env: MEMORY_DATA_DIR.
+        data_dir: Per-user data directory, which also holds the default state file
+            and the server files. Env: MEMORY_DATA_DIR.
         state_url: SQLite or PostgreSQL database URL. Env: MEMORY_STATE_URL.
         graph_url: Graph store URL. A redis or falkor URL selects FalkorDB, and a
             bolt or neo4j URL selects Neo4j. Env: MEMORY_GRAPH_URL.
@@ -53,7 +56,7 @@ class MemorySettings(BaseSettings):
         env_prefix="MEMORY_", env_file=".env", extra="ignore", populate_by_name=True
     )
 
-    data_dir: Path = Path("~/.ontogr_mem")
+    data_dir: Path = Field(default_factory=data_directory)
     state_url: str = ""
 
     graph_url: str = "redis://localhost:6379"

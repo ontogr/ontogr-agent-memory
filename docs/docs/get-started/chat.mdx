@@ -72,7 +72,7 @@ See [Run a shared server or the Docker image](shared-server-and-docker.mdx).
 ## Uninstall
 
 - Remove the tool with `uv tool uninstall ontogr-mem` when you installed it as a tool, or `uv remove ontogr-mem` inside a uv project.
-- Remove the state file, `ontogr_mem.sqlite3`, and any `.lock` file beside it. It is in `$MEMORY_DATA_DIR`, or in `~/.ontogr_mem` when `MEMORY_DATA_DIR` is unset. `MEMORY_STATE_URL` sets another path.
+- Remove the state file, `ontogr_mem.sqlite3`, and any `.lock` file beside it. It is in the data directory, which `MEMORY_DATA_DIR` overrides. `MEMORY_STATE_URL` sets another path.
 - Remove the server files, the model cache, and the graph.
 
 See [Remove stored data](../reference/data-removal.mdx) for the paths and the

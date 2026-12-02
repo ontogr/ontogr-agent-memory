@@ -49,7 +49,7 @@ run `make docs-config` after changing a settings module.
 | `MEMORY_CONSOLIDATION_SCORING__W_FREQUENCY` | `0.3` |  |
 | `MEMORY_CONSOLIDATION_SCORING__W_RECENCY` | `0.4` |  |
 | `MEMORY_CONSOLIDATION_SCORING__W_SALIENCE` | `0.3` |  |
-| `MEMORY_DATA_DIR` | `~/.ontogr_mem` |  |
+| `MEMORY_DATA_DIR` | `unset` |  |
 | `MEMORY_EMBEDDING_API_KEY` | `None` |  |
 | `MEMORY_EMBEDDING_BASE_URL` | `None` |  |
 | `MEMORY_EMBEDDING_BATCH_SIZE` | `32` |  |
@@ -186,9 +186,9 @@ count of the FalkorDB resilience settings is
 for fields that accept a mapping, such as
 `MEMORY_EMBEDDING_FASTEMBED_KWARGS='{"model_name":"...","threads":2}'`.
 
-A blank value counts as unset for variables that declare it, including
-`MEMORY_LLM_*` role overrides, `MEMORY_MCP_API_KEY`, and
-`MEMORY_MCP_ONTOLOGY`. A blank role variable does not replace the global value.
+A blank value counts as unset for variables that declare it, including the
+optional `LLM_*` request settings, `MEMORY_MCP_TENANT`, `MEMORY_MCP_SERVER_URL`,
+`MEMORY_MCP_API_KEY`, and `MEMORY_MCP_ONTOLOGY`.
 
 ## Variables outside settings
 
@@ -207,9 +207,9 @@ with a Bolt or Neo4j scheme. `MEMORY_STATE_URL` selects SQLite with
 Both schemes are accepted for Postgres. An in-memory state is not supported.
 Credentials are secret values and are never printed by `ontogr-mem doctor`.
 
-A non-loopback graph requires an explicit tenant other than `default`. Set
-`MEMORY_MCP_TENANT`; a plugin with an empty `tenant` sends no header and reaches
-the server's configured tenant. Percent-encode special characters in URL
-credentials. See [Use FalkorDB](../guides/use-falkordb.mdx),
+A non-loopback graph requires an explicit tenant, which `ontogr-mem chat` takes
+from `--tenant`. A server bound beyond loopback serves only the tenant named by
+`MEMORY_MCP_TENANT`, or `default` when it is unset. Percent-encode special
+characters in URL credentials. See [Use FalkorDB](../guides/use-falkordb.mdx),
 [Use Neo4j](../guides/use-neo4j.mdx), and
 [Use Postgres for state](../guides/use-postgres-state.mdx).

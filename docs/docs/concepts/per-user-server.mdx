@@ -43,8 +43,9 @@ The data directory is platform-specific and can be overridden with
 | macOS | `~/Library/Application Support/ontogr-mem` |
 | Windows | `%LOCALAPPDATA%\ontogr-mem` |
 
-The SQLite state file `agent_memory_state.sqlite3` and its `-wal`, `-shm`, and
-`<sqlite>.lock` files live in this directory beside the server files. The local
+The default SQLite state file `ontogr_mem.sqlite3` and its `-wal`, `-shm`, and
+`<sqlite>.lock` files live in this directory beside the server files, so one
+`MEMORY_DATA_DIR` setting moves both. The local
 embedding model cache lives in the cache directory unless
 `FASTEMBED_CACHE_PATH` overrides it. See
 [Data locations](../reference/data-locations.mdx) and

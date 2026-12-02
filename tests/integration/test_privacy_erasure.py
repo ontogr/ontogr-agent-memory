@@ -25,10 +25,18 @@ from ontogr_mem.governance.audit import AuditChain
 from ontogr_mem.inference.ports import ContentHash
 from ontogr_mem.models.context import Instruction
 from ontogr_mem.models.edges import EdgeNodeRef
+from ontogr_mem.models.graphs import Graph
 from ontogr_mem.models.nodes import NodeInput
 from ontogr_mem.models.ontology import EdgeType
 from ontogr_mem.models.policy import AuthorityPolicy
-from ontogr_mem.models.records import DocumentRecord, EpisodeRecord, JudgmentRecord
+from ontogr_mem.models.records import (
+    DocumentRecord,
+    EntityRecord,
+    EpisodeRecord,
+    JudgmentRecord,
+)
+from ontogr_mem.privacy.document_erasure import DocumentErasure
+from ontogr_mem.privacy.erasure import ErasureService
 from ontogr_mem.service.bootstrap import ServiceBootstrap
 from ontogr_mem.settings import MemorySettings
 from tests.integration.helpers.artifacts import assert_artifact
@@ -253,6 +261,71 @@ class TestPrivacyErasure:
             )
 
         assert (await writer.graph.node.get(graph.uuid, node_uuid)).name == _PERSON
+
+    async def test_erasure_scrubs_the_name_from_a_kept_document_id(
+        self, settings: MemorySettings, tenant: str
+    ) -> None:
+        """A kept document loses the erased name from its document id."""
+        graph_uuid = "44444444-4444-4444-8444-444444444444"
+        entity_uuid = "55555555-5555-4555-8555-555555555555"
+        document_uuid = "66666666-6666-4666-8666-666666666666"
+        created_at = datetime(2025, 1, 15, 12, tzinfo=UTC)
+        memory_store = ServiceBootstrap(settings).memory_store()
+        try:
+            await memory_store.write(
+                lambda transaction: transaction.insert_graph(
+                    tenant,
+                    Graph(
+                        uuid=graph_uuid,
+                        graph_id="document-ids",
+                        type="standard",
+                        name="Document ids",
+                        created_at=created_at,
+                        updated_at=created_at,
+                    ),
+                )
+            )
+            await memory_store.write(
+                lambda transaction: transaction.upsert_entity(
+                    tenant,
+                    EntityRecord(
+                        uuid=entity_uuid,
+                        tenant=tenant,
+                        graph_uuid=graph_uuid,
+                        name=_PERSON,
+                        created_at=created_at,
+                    ),
+                )
+            )
+            await memory_store.write(
+                lambda transaction: transaction.insert_document(
+                    DocumentRecord(
+                        uuid=document_uuid,
+                        tenant=tenant,
+                        graph_uuid=graph_uuid,
+                        document_id=f"{_PERSON} intake",
+                        version=1,
+                        title="Quarterly notes",
+                        content_hash="kept-document-hash",
+                        created_at=created_at,
+                    )
+                )
+            )
+            service = ErasureService(
+                memory_store, tenant, None, extensions=[DocumentErasure()]
+            )
+            plan = await service.plan(graph_uuid, node_uuid=entity_uuid)
+
+            erasure = await service.erase(plan_token=plan.plan_token, actor="tester")
+            kept = await memory_store.read(
+                lambda transaction: transaction.get_document(tenant, document_uuid)
+            )
+        finally:
+            await memory_store.close()
+
+        assert erasure.status == "succeeded"
+        assert kept is not None
+        assert _PERSON.casefold() not in kept.document_id.casefold()
 
     async def test_erasing_later_user_keeps_first_users_profile(
         self,

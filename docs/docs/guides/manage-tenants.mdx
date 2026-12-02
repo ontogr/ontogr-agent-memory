@@ -8,7 +8,7 @@ tools, and the MCP tool list has no clear, hard delete, or export tool.
 
 Both commands read the memory store that `MEMORY_STATE_URL` names. When that
 variable is unset, they use the SQLite file `ontogr_mem.sqlite3` in
-`MEMORY_DATA_DIR`, or in `~/.ontogr_mem` when that variable is unset. They read
+the data directory, which `MEMORY_DATA_DIR` overrides. They read
 the environment and the `.env` file in the working directory, not `server.env`.
 
 ## List tenants

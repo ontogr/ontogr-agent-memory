@@ -427,7 +427,7 @@ You need Python 3.11 or newer, Docker with Compose, and a model endpoint with an
 
 3. Say a fact about an invented person. Exit with `/exit` or Ctrl-D and wait for `saving memory`. Start chat again in the same directory with the same Tenant and ask about that fact. The second process has no conversation history; it retrieves stored memory.
 
-4. The graph listens on `127.0.0.1:6379`. Integration tests use a separate service on port 16379. The SQLite state file is `agent_memory_state.sqlite3` in the per-user data directory unless `MEMORY_STATE_URL` names another SQLite path. Keep that file and the graph volume to retain memory. Stop the graph with `docker compose down` when finished.
+4. The graph listens on `127.0.0.1:6379`. Integration tests use a separate service on port 16379. The SQLite state file is `ontogr_mem.sqlite3` in the per-user data directory unless `MEMORY_STATE_URL` names another SQLite path. Keep that file and the graph volume to retain memory. Stop the graph with `docker compose down` when finished.
 
 5. Each completed Turn queues the user message and final assistant reply as separate Episodes. Extraction runs in the background. A search may report `indexing` before those Jobs finish. Exit waits up to 30 seconds for queued work, and a slow model can need longer. Another Ctrl-C stops waiting; unfinished Jobs resume when the same state store opens again. A Job that stopped after its entities were resolved can fail when it resumes, so its facts may be missing. A failed answer does not queue automatic Turn Episodes. Explicit remember and forget operations that the model already requested are separate operations.
 
@@ -576,7 +576,7 @@ uv add "ontogr-mem[falkordb]"
 
 The repository's `make sync` selects the CPU extra by default. To sync the GPU extra instead, run `make sync UV_SYNC_ARGS='--no-extra fastembed --no-extra local'`. The CPU and GPU extras install alternative FastEmbed and ONNX Runtime packages. Users must validate CUDA execution on their hardware.
 
-Run a FalkorDB server before opening `AsyncMemory`. The repository's `compose.yaml` starts the graph on `127.0.0.1:6379`, which is the package default. SQLite state is stored in `agent_memory_state.sqlite3` in the per-user data directory. The local embedding model may download files on first use. Set `MEMORY_EMBEDDING_API_KEY` if the embedding endpoint requires authentication.
+Run a FalkorDB server before opening `AsyncMemory`. The repository's `compose.yaml` starts the graph on `127.0.0.1:6379`, which is the package default. SQLite state is stored in `ontogr_mem.sqlite3` in the per-user data directory. The local embedding model may download files on first use. Set `MEMORY_EMBEDDING_API_KEY` if the embedding endpoint requires authentication.
 
 Save the example as `example.py` and run it with `uv run python example.py`.
 
@@ -695,7 +695,7 @@ The example above already uses FalkorDB for the graph and SQLite for state. The 
 export MEMORY_GRAPH_URL=redis://localhost:6379
 ```
 
-SQLite is the default state backend, and its `agent_memory_state.sqlite3` file lives in the per-user data directory. Set `MEMORY_STATE_URL` to an absolute SQLite path to move that file, or to a Postgres URL to use Postgres. See [Configuration](https://github.com/ontogr/ontogr-agent-memory#configuration) and [.env.example](https://github.com/ontogr/ontogr-agent-memory/blob/main/.env.example) for more settings.
+SQLite is the default state backend, and its `ontogr_mem.sqlite3` file lives in the per-user data directory. Set `MEMORY_STATE_URL` to an absolute SQLite path to move that file, or to a Postgres URL to use Postgres. See [Configuration](https://github.com/ontogr/ontogr-agent-memory#configuration) and [.env.example](https://github.com/ontogr/ontogr-agent-memory/blob/main/.env.example) for more settings.
 
 ## Core concepts
 

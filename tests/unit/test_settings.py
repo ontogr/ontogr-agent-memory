@@ -1,9 +1,43 @@
 """Parse language model request settings from the environment."""
 
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
 from ontogr_mem.settings import MemorySettings
+
+
+class TestMemorySettingsDataDirectory:
+    """The data directory and the default state file come from one location."""
+
+    def test_default_data_dir_and_state_file_follow_the_platform_directory(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Without overrides, the state file sits in the per-user data directory."""
+        monkeypatch.setattr("ontogr_mem.paths.sys.platform", "linux")
+        monkeypatch.delenv("MEMORY_DATA_DIR", raising=False)
+        monkeypatch.setenv("XDG_DATA_HOME", "/data")
+
+        settings = MemorySettings(_env_file=None)
+
+        assert settings.data_dir == Path("/data/ontogr-mem")
+        assert settings.state_url == (
+            f"sqlite:///{Path('/data/ontogr-mem') / 'ontogr_mem.sqlite3'}"
+        )
+
+    def test_memory_data_dir_overrides_both_defaults(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """MEMORY_DATA_DIR moves the data directory and the default state file."""
+        monkeypatch.setenv("MEMORY_DATA_DIR", "/custom/data")
+
+        settings = MemorySettings(_env_file=None)
+
+        assert settings.data_dir == Path("/custom/data")
+        assert settings.state_url == (
+            f"sqlite:///{Path('/custom/data') / 'ontogr_mem.sqlite3'}"
+        )
 
 
 class TestMemorySettingsLanguageModel:
