@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass
 
-from ontogr_mem.ingestion.store import EpisodeStore
 from ontogr_mem.ontology.ontology_store import OntologyStore
 from ontogr_mem.resolution.resolver_store import ResolverStore
 from ontogr_mem.temporal.temporal_store import TemporalStore
@@ -14,7 +13,6 @@ class TenantStores:
     """The ports that read and write one tenant's memory."""
 
     tenant_id: str
-    episodes: EpisodeStore
     resolver_store: ResolverStore
     temporal_store: TemporalStore
     ontology_store: OntologyStore

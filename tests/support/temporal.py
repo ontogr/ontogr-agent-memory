@@ -6,13 +6,11 @@ from typing import Any
 
 from ontogr_mem.data_models.entities import Entity
 from ontogr_mem.graphstore import GraphHandle, QuerySpec
-from ontogr_mem.graphstore.episode_store import GraphEpisodeStore
 from ontogr_mem.graphstore.protocol import GraphStore
 from ontogr_mem.graphstore.resolver_store import GraphResolverStore
 from ontogr_mem.graphstore.temporal.store import GraphTemporalStore
-from ontogr_mem.ingestion.store import EpisodeStore
 from ontogr_mem.temporal.temporal_store import TemporalStore
-from tests.support.episodes import graph_harness, make_episode
+from tests.support.episodes import EpisodeSeeder, make_episode
 from tests.support.graph_backend import GraphBackend
 
 
@@ -42,7 +40,7 @@ def graph_temporal_harness(
     tenant_keyed: bool,
 ) -> TemporalHarness:
     """Build a harness for a graph backend around a tenant-bound store."""
-    episodes = graph_harness(graph.runner(handle), tenant_keyed=tenant_keyed).store
+    episodes = EpisodeSeeder(graph.runner(handle), tenant_keyed=tenant_keyed)
     resolver = GraphResolverStore(graph.runner(handle), tenant_keyed=tenant_keyed)
 
     async def seed_entities(entity_ids: Iterable[str]) -> None:
@@ -89,7 +87,7 @@ async def open_temporal(
     entity_ids: Iterable[str] = (),
     store_type: type[GraphTemporalStore] = GraphTemporalStore,
     **kwargs: Any,
-) -> tuple[EpisodeStore, GraphTemporalStore]:
+) -> tuple[EpisodeSeeder, GraphTemporalStore]:
     """Open a tenant and return its episode store and a temporal store over it.
 
     Args:
@@ -100,7 +98,7 @@ async def open_temporal(
     """
     handle = await backend.open_tenant()
     runner = backend.store.runner(handle)
-    episodes = GraphEpisodeStore(runner, tenant_keyed=backend.tenant_keyed)
+    episodes = EpisodeSeeder(runner, tenant_keyed=backend.tenant_keyed)
     resolver = GraphResolverStore(runner, tenant_keyed=backend.tenant_keyed)
     for entity_id in entity_ids:
         await resolver.save_entity(

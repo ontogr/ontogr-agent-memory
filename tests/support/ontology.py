@@ -3,11 +3,9 @@
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from ontogr_mem.graphstore.episode_store import GraphEpisodeStore
 from ontogr_mem.graphstore.ontology_store import GraphOntologyStore
 from ontogr_mem.graphstore.protocol import GraphStore
 from ontogr_mem.graphstore.types import GraphHandle
-from ontogr_mem.ingestion import EpisodeStore
 from ontogr_mem.ontology.apply import apply_changeset
 from ontogr_mem.ontology.diff import diff
 from ontogr_mem.ontology.manager import OntologyManager
@@ -19,7 +17,7 @@ from ontogr_mem.ontology.models import (
     PatternSpec,
 )
 from ontogr_mem.ontology.ontology_store import OntologyStore
-from tests.support.episodes import make_episode
+from tests.support.episodes import EpisodeSeeder, make_episode
 
 
 def cs(cat: Ontology, *ops: object, **kw: object) -> ChangeSet:
@@ -66,7 +64,7 @@ async def commit_entity(store: OntologyStore, label: str) -> Ontology:
     return new
 
 
-async def ingest_episode(episodes: EpisodeStore, episode_id: str) -> None:
+async def ingest_episode(episodes: EpisodeSeeder, episode_id: str) -> None:
     """Write an episode and record its hash, as a finished ingest does."""
     await episodes.write_episodes([make_episode(episode_id)])
     await episodes.record_content_hash(episode_id, f"hash-{episode_id}")
@@ -76,7 +74,7 @@ def graph_ontology_harness(
     store: GraphStore, handle: GraphHandle, *, tenant_keyed: bool
 ) -> OntologyHarness:
     """Build a harness for a graph backend from an opened tenant."""
-    episodes = GraphEpisodeStore(store.runner(handle), tenant_keyed=tenant_keyed)
+    episodes = EpisodeSeeder(store.runner(handle), tenant_keyed=tenant_keyed)
 
     async def add_episode(episode_id: str) -> None:
         await ingest_episode(episodes, episode_id)

@@ -25,4 +25,4 @@ RANGES = (
     ("FACT", "valid_from", True),
     ("FACT", "expired_at", True),
 )
-REQUIRES = ("episodes", "resolution")
+REQUIRES = ("resolution",)

@@ -1,17 +1,10 @@
-"""Document connector: one document, one episode per non-empty part."""
+"""Document connector: one document, one document write."""
 
-from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from ontogr_mem.data_models import (
-    Actor,
-    EpisodeDraft,
-    Kind,
-    Role,
-    Source,
-    stable_id,
-)
+from ontogr_mem.data_models import stable_id
+from ontogr_mem.ingestion.connectors.base import DocumentSubmission
 
 
 def doc_id(uri: str) -> str:
@@ -21,41 +14,33 @@ def doc_id(uri: str) -> str:
 
 @dataclass(frozen=True, slots=True)
 class DocumentInput:
-    """An already extracted and split document.
+    """An extracted document as one full text.
 
-    Loading and splitting happen before this connector; it only maps parts.
+    Loading happens before this connector; it only maps the text.
     """
 
     uri: str
-    parts: Sequence[str]
+    text: str
     mtime: datetime
-    title: str = ""
+    title: str | None = None
 
 
 class DocumentConnector:
-    """Maps a document to one episode per non-empty part.
+    """Maps a document to one document write.
 
-    All parts share the document's source system and `occurred_at`.
-    `chunk_index` is the part's position in the input, so empty parts leave gaps
-    and the others keep their numbers.
+    Every version of a document shares its document id, which hashes the uri.
+    The modification time is the reference time and part of the idempotency
+    key, so a changed file creates a new version.
     """
 
-    def collect(self, item: DocumentInput) -> Iterable[EpisodeDraft]:
-        """Yield one draft per non-empty part."""
+    def build(self, item: DocumentInput) -> DocumentSubmission:
+        """Return the arguments for one document version."""
         document_id = doc_id(item.uri)
-        for index, part in enumerate(item.parts):
-            if not part.strip():
-                continue
-            yield EpisodeDraft(
-                kind=Kind.DOCUMENT,
-                occurred_at=item.mtime,
-                source=Source(
-                    system="document",
-                    ref=f"{item.uri}#chunk-{index}",
-                    connector="document",
-                    description=item.title,
-                ),
-                actor=Actor(id="document", role=Role.SYSTEM),
-                content=part,
-                metadata={"doc_id": document_id, "chunk_index": index},
-            )
+        return {
+            "data": item.text,
+            "document_id": document_id,
+            "title": item.title,
+            "reference_time": item.mtime,
+            "source_id": f"document:{document_id}",
+            "idempotency_key": f"document:{document_id}:{item.mtime.isoformat()}",
+        }

@@ -3,4 +3,4 @@
 SCHEMA_NAME = "ontology"
 LABELS = ("OntologyHead", "OntologySnapshot", "OntologyChangeSet")
 RANGES: tuple[tuple[str, str, bool], ...] = ()
-REQUIRES = ("episodes",)
+REQUIRES: tuple[str, ...] = ()

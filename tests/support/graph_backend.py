@@ -7,7 +7,6 @@ from ontogr_mem.graphstore import GraphHandle, QuerySpec
 from ontogr_mem.graphstore.cypher import TenantScope
 from ontogr_mem.graphstore.protocol import GraphStore
 from ontogr_mem.graphstore.schemas import (
-    EPISODES,
     ONTOLOGY,
     RESOLUTION,
     TEMPORAL,
@@ -22,7 +21,6 @@ from tests.support.tenants import new_tenant
 
 
 ALL_SCHEMAS = [
-    EPISODES,
     ONTOLOGY,
     RESOLUTION,
     TEMPORAL,
