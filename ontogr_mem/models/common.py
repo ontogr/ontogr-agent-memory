@@ -14,7 +14,6 @@ T = TypeVar("T")
 Scalar = str | int | float | bool
 Metadata = dict[str, Scalar | list[Scalar]]
 METADATA_KEY_PATTERN = re.compile(r"^[A-Za-z0-9_]{1,64}$")
-TENANT_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 class Page(BaseModel, Generic[T]):
