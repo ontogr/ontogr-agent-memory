@@ -5,7 +5,7 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from ontogr_mem.models.common import TENANT_PATTERN
+from ontogr_mem.tenant import validate_tenant_id
 
 
 class Grant(StrEnum):
@@ -19,14 +19,7 @@ class Grant(StrEnum):
     ADMIN = "admin"
 
 
-def _check_tenant_key(value: str) -> str:
-    """Accept only tenant ids that the client accepts."""
-    if not TENANT_PATTERN.fullmatch(value):
-        raise ValueError("grant keys must be valid tenant ids")
-    return value
-
-
-TenantKey = Annotated[str, AfterValidator(_check_tenant_key)]
+TenantKey = Annotated[str, AfterValidator(validate_tenant_id)]
 
 
 class Principal(BaseModel):

@@ -238,6 +238,22 @@ class TestAccessControl:
 
         assert sorted(set(paths) - set(METHOD_GRANTS)) == []
 
+    @pytest.mark.parametrize(
+        ("tenant", "accepted"),
+        [("a" * 60, True), ("a" * 61, False), ("a" * 64, False), ("a b", False)],
+    )
+    def test_grant_keys_follow_the_tenant_id_rule(
+        self, tenant: str, accepted: bool
+    ) -> None:
+        """Accept only grant keys that a client can open as a tenant."""
+        grants = {tenant: frozenset({Grant.READ})}
+
+        if accepted:
+            assert Principal(id=CALLER, grants=grants).grants == grants
+        else:
+            with pytest.raises(ValueError, match="invalid tenant id"):
+                Principal(id=CALLER, grants=grants)
+
 
 class TestCallerRateLimiter:
     """Check per-caller token buckets for servers that apply limits."""
