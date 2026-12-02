@@ -84,8 +84,13 @@ class FactRepository(Repository):
         filters: SearchFilters | None = None,
         page_size: int = 50,
         cursor: str | None = None,
+        include_archived: bool = False,
     ) -> Page[FactRecord]:
-        """List facts believed at as_of, excluding retired and expired facts."""
+        """List facts believed at as_of, excluding retired and expired facts.
+
+        Archived facts are left out unless ``include_archived`` is set. The
+        exclusion is part of the filter, so the total size counts visible facts.
+        """
         moment = TimestampCodec.encode(as_of)
         terms = [
             "graph_uuid = ?",
@@ -94,6 +99,11 @@ class FactRepository(Repository):
             "(valid_at IS NULL OR valid_at <= ?)",
             "(invalid_at IS NULL OR invalid_at > ?)",
         ]
+        if not include_archived:
+            terms.append(
+                "NOT EXISTS (SELECT 1 FROM archive WHERE archive.graph_uuid = "
+                "facts.graph_uuid AND archive.target_uuid = facts.uuid)"
+            )
         values: list[Any] = [graph_uuid, moment, moment]
         extra_terms, extra_values = FilterSqlBuilder(self._dialect).facts(
             graph_uuid,

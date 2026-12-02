@@ -94,6 +94,8 @@ class PostgresDialect(SqlDialect):
             "reviews": ("uuid",),
             "context_templates": ("uuid",),
             "idempotency_keys": ("tenant", "key"),
+            "feedback": ("uuid",),
+            "archive": ("graph_uuid", "target_uuid"),
         }
         return keys[table]
 

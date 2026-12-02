@@ -3,7 +3,6 @@
 from collections.abc import Sequence
 from datetime import datetime
 
-from ontogr_mem.consolidation.signals import record_feedback
 from ontogr_mem.data_models.jobs import JobState
 from ontogr_mem.relational_store import (
     OperationKind,
@@ -22,7 +21,6 @@ from ontogr_mem.service.contracts import (
     ListEpisodes,
     ListStaleEpisodes,
     MemoryContext,
-    MemoryFeedback,
     OntologyView,
     SearchMemory,
     StaleEpisodePage,
@@ -41,9 +39,7 @@ from ontogr_mem.service.reads import list_entities as read_entities
 from ontogr_mem.service.reads import list_episodes as read_episodes
 from ontogr_mem.service.reads import search as read_search
 from ontogr_mem.service.reads import stale_episodes as read_stale_episodes
-from ontogr_mem.service.runtime import TenantRuntime
 from ontogr_mem.temporal.lineage import FactHistory, fact_history
-from ontogr_mem.temporal.query import TemporalQuery
 
 
 def _search_tenants(principal: Principal, request: SearchMemory) -> list[str]:
@@ -219,33 +215,6 @@ class ServiceQueries:
             runtime = await self._deps.tenants.get(tenant_id, create=False)
             return await read_stale_episodes(tenant_id, runtime, request)
 
-    async def memory_feedback(
-        self, principal: Principal, request: MemoryFeedback
-    ) -> dict[str, str | float | int]:
-        """Record a caller rating for an entity or a fact's endpoints."""
-        self._deps.limiter.check(principal.id, "write")
-        tenant_id = request.tenant or principal.default_tenant
-        tenant_id = await self._deps.tenants.require(
-            principal,
-            tenant_id,
-            Grant.WRITE,
-            "memory.feedback",
-            target=request.entity_id or request.fact_id or "",
-        )
-        async with self._recorder.track(OperationKind.WRITE, principal.id, tenant_id):
-            runtime = await self._deps.tenants.get(tenant_id, create=False)
-            targets = await self._feedback_targets(runtime, request)
-            rating = (request.score + 1.0) / 2.0
-            for target_id in targets:
-                await record_feedback(
-                    runtime.stores.cons_store, target_id, rating, self._deps.clock.now()
-                )
-            return {
-                "recorded": len(targets),
-                "rating": rating,
-                "tenant_id": tenant_id,
-            }
-
     async def history(
         self,
         principal: Principal,
@@ -371,23 +340,3 @@ class ServiceQueries:
                 queued_jobs=queued,
                 detail={"relation_counts": relation_counts},
             )
-
-    async def _feedback_targets(
-        self, runtime: TenantRuntime, request: MemoryFeedback
-    ) -> list[str]:
-        """Resolve feedback to one entity or the two endpoints of a fact."""
-        if (request.entity_id is None) == (request.fact_id is None):
-            raise InvalidArgumentError("name exactly one of entity_id and fact_id")
-        if request.entity_id is not None:
-            entities = await runtime.resolver.get_entities(
-                [request.entity_id], follow_merged=True
-            )
-            if not entities:
-                raise ObjectNotFoundError("tenant or object not found")
-            return [entities[0].entity_id]
-        views = await runtime.reader.by_ids(
-            [request.fact_id or ""], TemporalQuery(now=self._deps.clock.now())
-        )
-        if not views:
-            raise ObjectNotFoundError("tenant or object not found")
-        return sorted({views[0].subject_id, views[0].object_id})

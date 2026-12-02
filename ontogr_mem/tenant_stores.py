@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass
 
-from ontogr_mem.consolidation.store import ConsStore
 from ontogr_mem.ingestion.store import EpisodeStore
 from ontogr_mem.ontology.ontology_store import OntologyStore
 from ontogr_mem.resolution.resolver_store import ResolverStore
@@ -20,6 +19,5 @@ class TenantStores:
     resolver_store: ResolverStore
     temporal_store: TemporalStore
     ontology_store: OntologyStore
-    cons_store: ConsStore
     keywords: KeywordSearch
     vectors: VectorStore

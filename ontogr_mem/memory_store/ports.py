@@ -6,6 +6,7 @@ from typing import Protocol, TypeVar
 from ontogr_mem.memory_store.audit_store import AuditStore
 from ontogr_mem.memory_store.calibration_store import CalibrationStore
 from ontogr_mem.memory_store.claim_store import ClaimStore
+from ontogr_mem.memory_store.consolidation_store import ConsolidationStore
 from ontogr_mem.memory_store.deletion_store import DeletionStore
 from ontogr_mem.memory_store.document_store import DocumentStore
 from ontogr_mem.memory_store.entity_store import EntityStore
@@ -54,6 +55,7 @@ class MemoryStoreTransaction(
     EntityStore,
     ClaimStore,
     CalibrationStore,
+    ConsolidationStore,
     DocumentStore,
     FactStore,
     ProjectionStore,

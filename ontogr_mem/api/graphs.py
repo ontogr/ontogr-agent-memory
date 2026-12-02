@@ -17,6 +17,7 @@ from ontogr_mem.ingestion.delete_writes import DeletionWriteService
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
 from ontogr_mem.models.claims import Claim, Modality
 from ontogr_mem.models.common import GraphKey, IdentifierValidator, Page
+from ontogr_mem.models.consolidation import ConsolidationReport
 from ontogr_mem.models.context import (
     ContextRequest,
     GraphContext,
@@ -46,9 +47,11 @@ if TYPE_CHECKING:
     from ontogr_mem.api.documents import Documents
     from ontogr_mem.api.edges import Edges
     from ontogr_mem.api.episodes import Episodes
+    from ontogr_mem.api.feedback import Feedback
     from ontogr_mem.api.nodes import Nodes
     from ontogr_mem.api.review import Reviews
     from ontogr_mem.api.search import Search
+    from ontogr_mem.governance.consolidation import ConsolidationService
 
 
 class ContextBuilderPort(Protocol):
@@ -116,6 +119,8 @@ class Graphs:
         claim: Claims,
         document: "Documents",
         review: "Reviews",
+        feedback: "Feedback",
+        consolidation: "ConsolidationService",
         instructions: InstructionsService,
         ontology: OntologyService,
         search: Search,
@@ -135,6 +140,8 @@ class Graphs:
         self.claim = claim
         self.document = document
         self.review = review
+        self.feedback = feedback
+        self._consolidation = consolidation
         self._instructions = instructions
         self._ontology = ontology
         self.search = search
@@ -314,6 +321,38 @@ class Graphs:
             identifier,
             idempotency_key=idempotency_key,
         )
+
+    async def consolidate(self, graph_uuid: str, *, dry_run: bool = True) -> Task:
+        """Queue a consolidation run that scores items and archives cold facts.
+
+        The run applies stored feedback, computes importance scores, archives
+        current facts whose score is below the configured threshold, and records
+        the counts in the task result. A dry run computes the same counts and
+        changes nothing. Archived facts leave the projection and the default edge
+        reads, and ``graph.edge.get`` and ``graph.edge.list`` accept
+        ``include_archived=True`` to read them.
+
+        Args:
+            graph_uuid: UUID of a graph or of the user who owns it.
+            dry_run: Compute the run without writing scores or archive rows.
+
+        Returns:
+            The queued task.
+
+        Raises:
+            InvalidIdentifierError: The graph identifier is malformed.
+            NotFoundError: The graph does not exist in the tenant.
+        """
+        return await self._consolidation.consolidate(graph_uuid, dry_run=dry_run)
+
+    async def consolidation_report(self, graph_uuid: str) -> ConsolidationReport:
+        """Return the importance scores and archived facts stored for a graph.
+
+        Raises:
+            InvalidIdentifierError: The graph identifier is malformed.
+            NotFoundError: The graph does not exist in the tenant.
+        """
+        return await self._consolidation.report(graph_uuid)
 
     async def list(
         self,

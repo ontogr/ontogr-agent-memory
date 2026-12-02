@@ -7,7 +7,6 @@ from ontogr_mem.graphstore import GraphHandle, QuerySpec
 from ontogr_mem.graphstore.cypher import TenantScope
 from ontogr_mem.graphstore.protocol import GraphStore
 from ontogr_mem.graphstore.schemas import (
-    CONSOLIDATION,
     EPISODES,
     KEYWORD,
     ONTOLOGY,
@@ -28,7 +27,6 @@ ALL_SCHEMAS = [
     ONTOLOGY,
     RESOLUTION,
     TEMPORAL,
-    CONSOLIDATION,
     KEYWORD,
     VECTOR,
 ]

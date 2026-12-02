@@ -3,11 +3,6 @@
 from dataclasses import dataclass, field
 
 from ontogr_mem.combined_extraction.settings import ExtractionSettings
-from ontogr_mem.consolidation import (
-    ConsolidationRunner,
-    default_stages,
-)
-from ontogr_mem.consolidation.config import ConsolidationSettings
 from ontogr_mem.data_models.clock import Clock
 from ontogr_mem.llm import RoleModels
 from ontogr_mem.llm.roles import ModelRole
@@ -85,19 +80,6 @@ class TenantRuntime:
     async def links_for_head(self) -> TypeLinks:
         """Return the type links for the tenant's current ontology."""
         return self.links(await self.ontology.catalog())
-
-    async def consolidation(self) -> ConsolidationRunner:
-        """Build a consolidation runner over this tenant's current ports."""
-        ontology = await self.ontology.catalog()
-        return ConsolidationRunner(
-            default_stages(),
-            self.stores.cons_store,
-            self.clock.now,
-            ConsolidationSettings(),
-            resolution=self.resolver.linked(self.links(ontology)),
-            temporal=self.engine(ontology, self.resolver.store),
-            models=self.models,
-        )
 
 
 def build_tenant_runtime(

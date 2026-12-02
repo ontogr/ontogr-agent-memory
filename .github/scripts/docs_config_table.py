@@ -19,9 +19,9 @@ from pydantic_settings import BaseSettings
 from ontogr_mem import settings as memory_settings
 from ontogr_mem.access import settings as access_control_settings
 from ontogr_mem.combined_extraction import settings as combined_extraction_settings
-from ontogr_mem.consolidation import config as consolidation_config
 from ontogr_mem.entity_extraction import settings as entity_extraction_settings
 from ontogr_mem.fact_extraction import settings as fact_extraction_settings
+from ontogr_mem.governance import consolidation_settings
 from ontogr_mem.graphstore.falkordb import settings as falkordb_settings
 from ontogr_mem.graphstore.neo4j import settings as neo4j_settings
 from ontogr_mem.llm import config as llm_config
@@ -46,7 +46,7 @@ END = "{/* END GENERATED CONFIG */}"
 SETTINGS_MODULES: tuple[ModuleType, ...] = (
     memory_settings,
     combined_extraction_settings,
-    consolidation_config,
+    consolidation_settings,
     entity_extraction_settings,
     fact_extraction_settings,
     falkordb_settings,

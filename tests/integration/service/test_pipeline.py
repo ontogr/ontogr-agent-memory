@@ -1,4 +1,4 @@
-"""End-to-end: ingestion, extraction, temporal and consolidation on each store."""
+"""End-to-end: ingestion, extraction and temporal reads on each store."""
 
 import re
 from collections.abc import Awaitable, Callable
@@ -6,20 +6,6 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from ontogr_mem.consolidation import (
-    ConsolidationRunner,
-    ConsolidationSettings,
-    RunStatus,
-    StageStatus,
-    default_stages,
-)
-from ontogr_mem.consolidation.config import PruneSettings
-from ontogr_mem.consolidation.models import Proposal, ProposalStatus, Score
-from ontogr_mem.consolidation.signals import (
-    record_access,
-    record_feedback,
-    record_session_entry,
-)
 from ontogr_mem.data_models import Episode, Kind, Role
 from ontogr_mem.entity_extraction import (
     EntityExtraction,
@@ -27,9 +13,7 @@ from ontogr_mem.entity_extraction import (
     ExtractionReport,
 )
 from ontogr_mem.entity_extraction.extractors import LLMExtractor, RecordMapper
-from ontogr_mem.graphstore.cons_store import GraphConsStore
 from ontogr_mem.graphstore.schemas import (
-    CONSOLIDATION,
     EPISODES,
     RESOLUTION,
     TEMPORAL,
@@ -43,7 +27,6 @@ from ontogr_mem.ingestion import (
 )
 from ontogr_mem.ontology.models import DeprecateType
 from ontogr_mem.ontology.models import Kind as OntologyKind
-from ontogr_mem.temporal.ledger import TENANT_CHAIN, slot_chain
 from ontogr_mem.temporal.query import TemporalQuery
 from tests.support.clock import FixedClock
 from tests.support.episodes import T0, graph_harness
@@ -62,8 +45,6 @@ from tests.support.pipeline_stack import (
 from tests.support.scripted_model import (
     Scripted,
     ScriptedCall,
-    scripted_model,
-    scripted_role_models,
 )
 from tests.support.tenants import new_tenant
 
@@ -353,158 +334,3 @@ class TestTemporal:
             first_projection.stable_relation_id(works_before)
         }
         assert {f.relation_type_id for f in later_facts} == {employs}
-
-
-STAGE_STATUSES = {
-    "ingest_cleanup": "skipped",
-    "deduplication": "ok",
-    "feedback_weights": "ok",
-    "descriptions": "ok",
-    "reflection": "ok",
-    "scoring": "ok",
-    "prune_archive": "ok",
-    "report": "ok",
-}
-CURATOR_MARK = "propose lessons"
-WRITER_MARK = "decide whether to add one lesson"
-
-
-def consolidation_answer(entry_id: str):
-    """Answer every consolidation model call with a fixed, valid reply."""
-
-    def answer(call: ScriptedCall) -> dict:
-        if CURATOR_MARK in call.system:
-            return {
-                "lessons": [
-                    {"text": "Ana prefers short answers", "entry_ids": [entry_id]}
-                ]
-            }
-        if WRITER_MARK in call.system:
-            return {"verdict": "accept"}
-        return {"summary": "Ana and Globex."}
-
-    return answer
-
-
-class TestFullCycle:
-    """Ingest, resolve, extract facts, settle them and consolidate, on each backend."""
-
-    @pytest.fixture(params=["falkordb", "neo4j"])
-    async def cycle(self, request, falkordb_store, neo4j_store):
-        """Yield the temporal stack and a consolidation store on one tenant."""
-        keyed = request.param == "neo4j"
-        store = neo4j_store if keyed else falkordb_store
-        handle = await store.open(
-            new_tenant(), [EPISODES, RESOLUTION, TEMPORAL, CONSOLIDATION]
-        )
-        try:
-            stack = await temporal_stack(store, handle, keyed)
-            yield stack, GraphConsStore(store, handle)
-        finally:
-            await store.erase_tenant(handle.tenant)
-
-    async def test_every_stage_runs_then_a_second_run_changes_nothing(self, cycle):
-        """Every stage writes its result once and the second run leaves it alone."""
-        stack, cons = cycle
-        view = (await stack.manager.extraction_view()).view
-        first, second = ana_acme_globex(view)
-        await stack.ingest(
-            episode_at("ep-2024", minutes=0, content=TEMPORAL_TEXTS["ep-2024"]), first
-        )
-        await stack.ingest(
-            episode_at("ep-2025", minutes=1, content=TEMPORAL_TEXTS["ep-2025"]), second
-        )
-        ana = await stack.ref("ep-2024", "e0")
-        stored = (await stack.resolver.get_entities([ana]))[0]
-        await stack.resolver.save_entity(
-            stored.model_copy(update={"summary_stale": True}), bump_revision=False
-        )
-        now = FixedClock().now()
-        await record_feedback(cons, ana, 1.0, now)
-        await record_access(cons, ana, now)
-        entry = await record_session_entry(
-            cons, "s1", "Ana prefers short answers", now, helpfulness=1
-        )
-        model, scripted = scripted_model(answer=consolidation_answer(entry.entry_id))
-        run_ids = iter(f"run-{i}" for i in range(1, 10))
-        runner = ConsolidationRunner(
-            default_stages(),
-            cons,
-            FixedClock().now,
-            ConsolidationSettings(_env_file=None, prune=PruneSettings(dry_run=False)),
-            resolution=stack.resolver.linked(await stack.links()),
-            temporal=await stack.engine(),
-            models=scripted_role_models(consolidation=model),
-            run_ids=lambda: next(run_ids),
-        )
-
-        first_run = await runner.run()
-        first_scores = await cons.list(Score)
-        first_proposals = await cons.list(Proposal)
-        first_entity = (await stack.resolver.get_entities([ana]))[0]
-        calls = len(scripted.calls)
-        second_run = await runner.run()
-
-        assert first_run.status is RunStatus.OK
-        assert {s.stage: s.status.value for s in first_run.stages} == STAGE_STATUSES
-        assert first_run.stage("descriptions").counts["rewritten_cheap"] >= 1
-        assert first_run.stage("reflection").counts["proposed"] == 1
-        assert first_run.stage("report").counts["pending_proposals"] == 1
-        assert first_entity.summary_stale is False
-        assert first_scores
-        assert calls > 0
-
-        assert second_run.status is RunStatus.OK
-        second_descriptions = second_run.stage("descriptions")
-        second_reflection = second_run.stage("reflection")
-        assert second_descriptions.status is StageStatus.SKIPPED
-        assert second_descriptions.notes == ["no stale summaries"]
-        assert second_reflection.status is StageStatus.SKIPPED
-        assert second_reflection.notes == ["no new eligible session entries"]
-        assert len(scripted.calls) == calls
-        assert await cons.list(Score) == first_scores
-        assert (await stack.resolver.get_entities([ana]))[0] == first_entity
-        assert await cons.list(Proposal) == first_proposals
-        assert [p.status for p in first_proposals] == [ProposalStatus.PENDING]
-
-    async def test_resetting_an_episode_then_consolidating_leaves_no_retraction(
-        self, cycle
-    ):
-        """A reset episode is consolidated again and no retraction entry appears."""
-        stack, cons = cycle
-        view = (await stack.manager.extraction_view()).view
-        first, second = ana_acme_globex(view)
-        await stack.ingest(
-            episode_at("ep-2024", minutes=0, content=TEMPORAL_TEXTS["ep-2024"]), first
-        )
-        await stack.ingest(
-            episode_at("ep-2025", minutes=1, content=TEMPORAL_TEXTS["ep-2025"]), second
-        )
-        model, _ = scripted_model(answer=consolidation_answer("none"))
-        engine = await stack.engine()
-        runner = ConsolidationRunner(
-            default_stages(),
-            cons,
-            FixedClock().now,
-            ConsolidationSettings(_env_file=None, prune=PruneSettings(dry_run=False)),
-            resolution=stack.resolver.linked(await stack.links()),
-            temporal=engine,
-            models=scripted_role_models(consolidation=model),
-        )
-        await runner.run()
-
-        await engine.reset_episode("ep-2025", stack.resolver)
-        result = await runner.run()
-
-        assert result.status is RunStatus.OK
-        tenant_ops = [
-            entry.op.value
-            for entry in await stack.temporal.ledger_entries(TENANT_CHAIN)
-        ]
-        slot_ops = [
-            entry.op.value
-            for slot_key in await stack.temporal.slot_keys()
-            for entry in await stack.temporal.ledger_entries(slot_chain(slot_key))
-        ]
-        assert "fact_withdrawn" in slot_ops
-        assert "episode_retracted" not in tenant_ops

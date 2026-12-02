@@ -18,11 +18,7 @@ class PostgresSchema:
             script,
         )
         script = re.sub(r"\bvector BLOB\b", "vector BYTEA", script)
-        script = re.sub(
-            r"\b(writer_until|lease_until|confidence) REAL\b",
-            r"\1 DOUBLE PRECISION",
-            script,
-        )
+        script = re.sub(r"\bREAL\b", "DOUBLE PRECISION", script)
         script = re.sub(
             r"(?m)^(\s*(?:disable_default_ontology|processed|is_user|inferred|"
             r"hint_down|disputed)\s+)INTEGER\b",

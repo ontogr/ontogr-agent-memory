@@ -1,13 +1,11 @@
 """Build graph-backed storage ports for one Tenant."""
 
-from ontogr_mem.graphstore.cons_store import GraphConsStore
 from ontogr_mem.graphstore.episode_store import GraphEpisodeStore
 from ontogr_mem.graphstore.keyword_search import GraphKeywordSearch
 from ontogr_mem.graphstore.ontology_store import GraphOntologyStore
 from ontogr_mem.graphstore.protocol import GraphStore
 from ontogr_mem.graphstore.resolver_store import GraphResolverStore
 from ontogr_mem.graphstore.schemas import (
-    CONSOLIDATION,
     EPISODES,
     KEYWORD,
     ONTOLOGY,
@@ -35,7 +33,7 @@ async def graph_stores(
     """Open the tenant schema and bind all graph adapters to its runner."""
     handle = await store.open(
         tenant_id,
-        [EPISODES, ONTOLOGY, RESOLUTION, TEMPORAL, CONSOLIDATION, KEYWORD, VECTOR],
+        [EPISODES, ONTOLOGY, RESOLUTION, TEMPORAL, KEYWORD, VECTOR],
     )
     runner = store.runner(handle)
 
@@ -54,7 +52,6 @@ async def graph_stores(
         resolver_store=resolver,
         temporal_store=temporal,
         ontology_store=GraphOntologyStore(store, handle, tenant_keyed=tenant_keyed),
-        cons_store=GraphConsStore(store, handle, tenant_keyed=tenant_keyed),
         keywords=GraphKeywordSearch(runner),
         vectors=vectors,
     )

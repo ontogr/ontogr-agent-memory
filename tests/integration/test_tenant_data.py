@@ -6,9 +6,7 @@ must be listed in ``_NON_TENANT_TABLES`` before the test passes. A table added
 later therefore fails the test until clearing covers it.
 """
 
-import asyncio
 import json
-import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -19,10 +17,11 @@ from falkordb.asyncio import FalkorDB
 from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-from ontogr_mem.errors import InvalidRequestError, NotFoundError, StaleVersionError
+from ontogr_mem.errors import InvalidRequestError, StaleVersionError
 from ontogr_mem.evaluation.scripted import FixedEmbedder
 from ontogr_mem.governance.export import EXPORTED_TABLES, NOT_EXPORTED_TABLES
 from ontogr_mem.inference.ports import ContentHash
+from ontogr_mem.models.consolidation import ArchivedItem
 from ontogr_mem.models.context import Instruction
 from ontogr_mem.models.edges import EdgeNodeRef
 from ontogr_mem.models.nodes import NodeInput
@@ -34,6 +33,7 @@ from ontogr_mem.settings import MemorySettings
 from tests.integration.helpers.artifacts import assert_artifact
 from tests.integration.helpers.database import StateDatabase
 from tests.integration.helpers.replay import recording_path
+from tests.integration.helpers.tasks import wait_until_removed
 
 
 _NON_TENANT_TABLES = {
@@ -145,7 +145,63 @@ async def _populate(
         actor=f"{label}-operator",
     )
     assert (await memory.task.wait(merge.uuid, timeout=30)).status == "succeeded"
+    await _open_consolidation_rows(memory, settings, graph.uuid)
     return graph.uuid, user.graph_uuid
+
+
+async def _open_consolidation_rows(
+    memory: Any, settings: MemorySettings, graph_uuid: str
+) -> None:
+    """Write feedback, importance scores, an archived fact and one access event.
+
+    Feedback and the consolidation run go through the public API. The archive
+    and access rows have no public writer yet, so they are written directly.
+    """
+    with StateDatabase(settings) as connection:
+        tenant = connection.fetch_one(
+            "SELECT tenant FROM graphs WHERE uuid = ?", (graph_uuid,)
+        )[0]
+    edges = await memory.graph.edge.list(graph_uuid)
+    fact_uuid = edges.items[0].uuid
+    await memory.graph.feedback.add(
+        graph_uuid, edge_uuid=fact_uuid, score=0.8, note="populated"
+    )
+    run = await memory.graph.consolidate(graph_uuid, dry_run=False)
+    assert (await memory.task.wait(run.uuid, timeout=30)).status == "succeeded"
+    memory_store = ServiceBootstrap(settings).memory_store()
+    try:
+        await memory_store.write(
+            lambda transaction: transaction.archive_facts(
+                tenant,
+                graph_uuid,
+                [
+                    ArchivedItem(
+                        target_uuid=fact_uuid,
+                        kind="fact",
+                        reason="populated",
+                        archived_at=datetime.now(UTC),
+                    )
+                ],
+            )
+        )
+    finally:
+        await memory_store.close()
+    with StateDatabase(settings) as connection:
+        connection.execute(
+            """
+            INSERT INTO access_events
+                (uuid, tenant, graph_uuid, target_uuid, kind, accessed_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                str(uuid4()),
+                tenant,
+                graph_uuid,
+                fact_uuid,
+                "fact",
+                datetime.now(UTC).isoformat(timespec="microseconds"),
+            ),
+        )
 
 
 async def _open_review_and_judgment(
@@ -276,19 +332,6 @@ async def _projection_exists(settings: MemorySettings, graph_name: str) -> bool:
         await client.aclose()
 
 
-async def _wait_until_removed(memory: Any, uuid: str, timeout: float = 30.0) -> None:
-    """Wait until the task record of a clear has been removed."""
-    deadline = time.monotonic() + timeout
-    while True:
-        try:
-            await memory.task.get(uuid)
-        except NotFoundError:
-            return
-        if time.monotonic() >= deadline:
-            raise AssertionError(f"Task {uuid} was not removed in time")
-        await asyncio.sleep(0.05)
-
-
 class TestTenantData:
     """Exercise statistics, export, audit reads and the tenant clear."""
 
@@ -320,7 +363,7 @@ class TestTenantData:
 
         plan = await memory.data.plan_clear()
         clear = await memory.data.clear(plan.plan_token)
-        await _wait_until_removed(memory, clear.uuid)
+        await wait_until_removed(memory, clear.uuid)
 
         assert _residue(settings, tenant, graphs) == {}
         assert _audit_rows(settings, tenant) > 0
@@ -362,7 +405,7 @@ class TestTenantData:
 
         plan = await memory.data.plan_clear()
         clear = await memory.data.clear(plan.plan_token)
-        await _wait_until_removed(memory, clear.uuid)
+        await wait_until_removed(memory, clear.uuid)
 
         with StateDatabase(settings) as connection:
             rows = connection.execute("SELECT body FROM host_notes").fetchall()
@@ -616,7 +659,7 @@ class TestTenantData:
         await _populate(memory, "audited", settings)
         plan = await memory.data.plan_clear()
         clear = await memory.data.clear(plan.plan_token)
-        await _wait_until_removed(memory, clear.uuid)
+        await wait_until_removed(memory, clear.uuid)
 
         page = await memory.data.audit_log(page_size=1)
 

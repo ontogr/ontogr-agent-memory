@@ -13,7 +13,6 @@ from ontogr_mem.relational_store.audit import (
 from ontogr_mem.retrieval.neighbourhood import Neighbourhood
 from ontogr_mem.service.contracts import (
     AddMemory,
-    ConsolidateMemory,
     EntityPage,
     EntityView,
     EpisodePage,
@@ -25,7 +24,6 @@ from ontogr_mem.service.contracts import (
     ListEpisodes,
     ListStaleEpisodes,
     MemoryContext,
-    MemoryFeedback,
     OntologyView,
     SearchMemory,
     StaleEpisodePage,
@@ -143,18 +141,6 @@ class MemoryService:
     ) -> StaleEpisodePage:
         """List episodes extracted under an older ontology version."""
         return await self._queries.stale_episodes(principal, request, trace_id=trace_id)
-
-    async def memory_feedback(
-        self, principal: Principal, request: MemoryFeedback
-    ) -> dict[str, str | float | int]:
-        """Record a caller rating for an entity or a fact's endpoints."""
-        return await self._queries.memory_feedback(principal, request)
-
-    async def consolidate_memory(
-        self, principal: Principal, request: ConsolidateMemory
-    ) -> WriteReceipt:
-        """Authorize and queue a consolidation run for one tenant."""
-        return await self._jobs.consolidate_memory(principal, request)
 
     async def history(
         self,

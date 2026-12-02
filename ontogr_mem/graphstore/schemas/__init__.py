@@ -1,6 +1,5 @@
 """Registry of schema parts declared by graph storage and memory components."""
 
-from ontogr_mem.consolidation import schema as consolidation_schema
 from ontogr_mem.graphstore.indices import FulltextIndex, RangeIndex, SchemaPart
 from ontogr_mem.graphstore.schemas.kernel import KERNEL
 from ontogr_mem.ingestion import schema as ingestion_schema
@@ -50,13 +49,6 @@ TEMPORAL = _part(
     temporal_schema.RANGES,
     temporal_schema.REQUIRES,
 )
-CONSOLIDATION = _part(
-    consolidation_schema.SCHEMA_NAME,
-    consolidation_schema.LABELS,
-    consolidation_schema.RANGES,
-    consolidation_schema.REQUIRES,
-)
-
 KEYWORD = SchemaPart(
     name=retrieval_schema.SCHEMA_NAME,
     fulltexts=tuple(
@@ -72,13 +64,11 @@ ALL: tuple[SchemaPart, ...] = (
     ONTOLOGY,
     RESOLUTION,
     TEMPORAL,
-    CONSOLIDATION,
 )
 
 
 __all__ = [
     "ALL",
-    "CONSOLIDATION",
     "EPISODES",
     "KERNEL",
     "KEYWORD",

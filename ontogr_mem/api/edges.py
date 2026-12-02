@@ -14,6 +14,7 @@ from ontogr_mem.errors import ConfigurationError, InvalidRequestError, NotFoundE
 from ontogr_mem.inference.ports import Embedder
 from ontogr_mem.ingestion.delete_writes import DeletionWriteService
 from ontogr_mem.ingestion.invalidate_writes import InvalidationWriteService
+from ontogr_mem.ingestion.restore_writes import EdgeRestoreService
 from ontogr_mem.ingestion.update_writes import GraphUpdateService
 from ontogr_mem.ingestion.writes import DirectWriteService
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
@@ -233,6 +234,32 @@ class Edges:
             key.graph_uuid, fact_id, idempotency_key=idempotency_key
         )
 
+    async def restore(
+        self,
+        graph_uuid: str,
+        edge_uuid: str,
+        *,
+        idempotency_key: str | None = None,
+    ) -> Task:
+        """Queue the return of an archived edge to the projection and default reads.
+
+        An edge that consolidation did not archive is left unchanged, and the
+        task result reports zero restored edges.
+
+        Raises:
+            InvalidIdentifierError: An identifier is malformed.
+            NotFoundError: The graph or the edge does not exist.
+            IdempotencyConflictError: The key belongs to a different request.
+        """
+        identifier = IdentifierValidator.parse_uuid(graph_uuid, "graph_uuid")
+        fact_id = IdentifierValidator.parse_uuid(edge_uuid, "edge_uuid")
+        key = await self._memory_store.read(
+            lambda transaction: self._keys.resolve(transaction, identifier)
+        )
+        return await EdgeRestoreService(self._memory_store, self._tenant).restore_edge(
+            key.graph_uuid, fact_id, idempotency_key=idempotency_key
+        )
+
     async def get(
         self,
         graph_uuid: str,
@@ -240,6 +267,7 @@ class Edges:
         *,
         as_of: datetime | None = None,
         known_at: datetime | None = None,
+        include_archived: bool = False,
     ) -> Edge:
         """Return one edge under the requested validity and record-time filters.
 
@@ -248,6 +276,7 @@ class Edges:
             edge_uuid: UUID of the derived fact.
             as_of: World time at which the fact must be valid.
             known_at: Time at which to read the recorded state of the fact.
+            include_archived: Return the edge even when consolidation archived it.
 
         Returns:
             The edge with current endpoint names and supporting episodes.
@@ -279,6 +308,10 @@ class Edges:
                 now=now,
             )
             if fact is None:
+                return None
+            if not include_archived and fact.uuid in (
+                transaction.archived_fact_uuids(key.graph_uuid)
+            ):
                 return None
             claims = transaction.get_claims(key.graph_uuid, list(fact.claim_uuids))
             episode_uuids, metadata = EpisodeMetadataAssembler(
@@ -335,6 +368,7 @@ class Edges:
         filters: SearchFilters | None = None,
         page_size: int = 50,
         cursor: str | None = None,
+        include_archived: bool = False,
     ) -> Page[Edge]:
         """Return one page of edges visible under the time filters.
 
@@ -347,6 +381,7 @@ class Edges:
             filters: Zep filters from the edge search scope.
             page_size: Maximum number of edges in the page.
             cursor: Opaque cursor from an earlier page.
+            include_archived: Include edges that consolidation archived.
 
         Returns:
             A page of edges with a cursor when more facts remain.
@@ -375,12 +410,18 @@ class Edges:
         def work(transaction: MemoryStoreTransaction) -> Page[Edge]:
             key = self._keys.resolve(transaction, identifier)
             if known_at is not None:
+                hidden = (
+                    frozenset()
+                    if include_archived
+                    else transaction.archived_fact_uuids(key.graph_uuid)
+                )
                 states = [
                     state
                     for state in transaction.facts_known_at(
                         key.graph_uuid, known_at, uuids=None
                     )
-                    if FactFilterMatcher.matches(transaction, key, state, validated)
+                    if state.uuid not in hidden
+                    and FactFilterMatcher.matches(transaction, key, state, validated)
                     and self._visibility.visible(state, known_at, as_of)
                 ]
                 page = RecordPageBuilder().page(
@@ -406,6 +447,7 @@ class Edges:
                     filters=validated,
                     page_size=page_size,
                     cursor=cursor,
+                    include_archived=include_archived,
                 )
                 facts = self._visibility.select_facts(
                     transaction,

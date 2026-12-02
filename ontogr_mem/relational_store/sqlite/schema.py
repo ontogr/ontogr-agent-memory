@@ -348,6 +348,53 @@ CREATE INDEX IF NOT EXISTS origins_by_shingle ON origins (graph_uuid, shingle);
 CREATE INDEX IF NOT EXISTS origins_by_origin ON origins (graph_uuid, origin_id);
 """
 
+    CONSOLIDATION_SCHEMA = """
+CREATE TABLE IF NOT EXISTS feedback (
+    uuid TEXT PRIMARY KEY,
+    tenant TEXT NOT NULL,
+    graph_uuid TEXT NOT NULL,
+    target_uuid TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('entity', 'fact')),
+    score REAL NOT NULL,
+    note TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS feedback_by_target
+    ON feedback (graph_uuid, target_uuid, created_at, uuid);
+CREATE TABLE IF NOT EXISTS access_events (
+    uuid TEXT PRIMARY KEY,
+    tenant TEXT NOT NULL,
+    graph_uuid TEXT NOT NULL,
+    target_uuid TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('entity', 'fact')),
+    accessed_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS access_events_by_target
+    ON access_events (graph_uuid, target_uuid, accessed_at);
+CREATE TABLE IF NOT EXISTS importance (
+    tenant TEXT NOT NULL,
+    graph_uuid TEXT NOT NULL,
+    target_uuid TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('entity', 'fact')),
+    score REAL NOT NULL,
+    recency REAL NOT NULL,
+    frequency REAL NOT NULL,
+    salience REAL NOT NULL,
+    feedback REAL NOT NULL,
+    computed_at TEXT NOT NULL,
+    PRIMARY KEY (graph_uuid, target_uuid)
+);
+CREATE TABLE IF NOT EXISTS archive (
+    tenant TEXT NOT NULL,
+    graph_uuid TEXT NOT NULL,
+    target_uuid TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('fact')),
+    reason TEXT NOT NULL,
+    archived_at TEXT NOT NULL,
+    PRIMARY KEY (graph_uuid, target_uuid)
+);
+"""
+
     SCRIPT = "\n".join(
         (
             GRAPHS_SCHEMA,
@@ -366,6 +413,7 @@ CREATE INDEX IF NOT EXISTS origins_by_origin ON origins (graph_uuid, origin_id);
             JUDGMENTS_SCHEMA,
             DOCUMENTS_SCHEMA,
             ORIGINS_SCHEMA,
+            CONSOLIDATION_SCHEMA,
         )
     )
 
