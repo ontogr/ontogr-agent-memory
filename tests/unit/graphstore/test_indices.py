@@ -9,7 +9,6 @@ from ontogr_mem.graphstore.indices import (
     merge_parts,
     plan,
 )
-from ontogr_mem.graphstore.schemas import ALL, ONTOLOGY
 
 
 class TestSchemaPart:
@@ -57,16 +56,3 @@ class TestSchemaPart:
 
         assert merged.labels == ("X", "Y", "Z")
         assert merged.edge_keys == {"R": ("k",), "S": ()}
-
-    def test_component_schema_registry_resolves_declared_dependencies(self):
-        """The ontology declaration needs no other schema part."""
-        registry = {part.name: part for part in ALL}
-
-        merged = merge_parts([ONTOLOGY], registry)
-
-        assert merged.name == "ontology"
-        assert merged.labels == (
-            "OntologyHead",
-            "OntologySnapshot",
-            "OntologyChangeSet",
-        )

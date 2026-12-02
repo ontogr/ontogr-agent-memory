@@ -76,9 +76,7 @@ jobs:
               tests/integration/ingestion
               tests/integration/integrations
               tests/integration/mcp_server
-              tests/integration/ontology
               tests/integration/server
-              tests/integration/service
             services: falkordb neo4j
             workers: "0"
             timeout: 30
@@ -96,10 +94,8 @@ jobs:
               --ignore=tests/integration/llm
               --ignore=tests/integration/mcp_server
               --ignore=tests/integration/observability
-              --ignore=tests/integration/ontology
               --ignore=tests/integration/relational_store
               --ignore=tests/integration/server
-              --ignore=tests/integration/service
               --ignore=tests/integration/test_neo4j_projection.py
               --ignore=tests/integration/test_neo4j_search_index.py
             services: falkordb relational
@@ -118,10 +114,8 @@ jobs:
               --ignore=tests/integration/llm
               --ignore=tests/integration/mcp_server
               --ignore=tests/integration/observability
-              --ignore=tests/integration/ontology
               --ignore=tests/integration/relational_store
               --ignore=tests/integration/server
-              --ignore=tests/integration/service
               --ignore=tests/integration/test_neo4j_projection.py
               --ignore=tests/integration/test_neo4j_search_index.py
             services: falkordb relational
