@@ -162,10 +162,8 @@ class TestImportBoundaries:
                     return None
 
             sys.meta_path.insert(0, Blocker())
-            import ontogr_mem.service.errors
-            import ontogr_mem.service.contracts
-            import ontogr_mem.service.principal
-            import ontogr_mem.service.limits
+            import ontogr_mem.service.bootstrap
+            import ontogr_mem.service.tenants
             """
         )
 
@@ -285,24 +283,6 @@ class TestImportBoundaries:
             import ontogr_mem.cli
 
             sys.exit(1 if "fastmcp" in sys.modules else 0)
-            """
-        )
-
-        assert result.returncode == 0, result.stdout + result.stderr
-
-    def test_service_models_do_not_load_the_graph_store(self):
-        """The contract models stay free of the graph store."""
-        result = run_clean(
-            """
-            import sys
-            import ontogr_mem.service.contracts
-
-            loaded = sorted(
-                name for name in sys.modules
-                if name.startswith("ontogr_mem.graphstore")
-            )
-            print(loaded)
-            sys.exit(1 if loaded else 0)
             """
         )
 

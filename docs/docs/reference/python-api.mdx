@@ -90,7 +90,7 @@ ontology snapshot for consolidation operations. Entity records must include
 
 ## Using components directly
 
-`MemoryService` is the high-level facade, but each component defines an async
+`AsyncMemory` is the high-level facade, but each component defines an async
 port and takes its collaborators by constructor. Retrieval can run without the
 service:
 
@@ -115,4 +115,4 @@ async def read_memory(query, now, *, vectors, keywords, temporal, entities, epis
 `now` must include a timezone. The result holds ranked facts and episodes,
 entity cards, lane records, and `context.text` for an answering model. Pass
 `count_tokens` for a model-specific budget; the default estimate uses four
-characters per token. See [Errors](errors.mdx) for the service error codes.
+characters per token. See [Errors](errors.mdx) for the error codes.

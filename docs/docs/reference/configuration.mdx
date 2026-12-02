@@ -84,7 +84,7 @@ run `make docs-config` after changing a settings module.
 | `MEMORY_FALKORDB_SOCKET_CONNECT_TIMEOUT` | `5.0` |  |
 | `MEMORY_FALKORDB_SOCKET_TIMEOUT` | `30.0` |  |
 | `MEMORY_GRANTS` | `read,write,forget` |  |
-| `MEMORY_GRAPH_URL` | `unset` |  |
+| `MEMORY_GRAPH_URL` | `redis://localhost:6379` |  |
 | `MEMORY_KEYWORD_MAX_TERMS` | `32` |  |
 | `MEMORY_KEYWORD_TENANT_OVERFETCH` | `4` |  |
 | `MEMORY_KEYWORD_TIMEOUT_MS` | `None` |  |
@@ -118,7 +118,6 @@ run `make docs-config` after changing a settings module.
 | `MEMORY_NEO4J_RESILIENCE__RETRY_DELAY` | `1.0` |  |
 | `MEMORY_NEO4J_RESILIENCE__SLOW_QUERY_MS` | `1000` |  |
 | `MEMORY_NEO4J_TRANSACTION_RETRY_S` | `5.0` |  |
-| `MEMORY_PRINCIPAL` | `local` |  |
 | `MEMORY_RERANKER_MODEL` | `None` |  |
 | `MEMORY_RESOLUTION_ANN_FLOOR` | `0.8` |  |
 | `MEMORY_RESOLUTION_ANN_TOP_K` | `20` |  |
@@ -159,7 +158,6 @@ run `make docs-config` after changing a settings module.
 | `MEMORY_TEMPORAL_BATCH_SIZE` | `100` |  |
 | `MEMORY_TEMPORAL_EPISODE_TTL_S` | `3600` |  |
 | `MEMORY_TEMPORAL_MAX_RETRIES` | `1` |  |
-| `MEMORY_TENANT` | `default` |  |
 | `MEMORY_VECTORSTORE_ATTEMPT_TIMEOUT_S` | `60.0` |  |
 | `MEMORY_VECTORSTORE_BACKOFF_BASE_S` | `0.5` |  |
 | `MEMORY_VECTORSTORE_BACKOFF_MAX_S` | `8.0` |  |

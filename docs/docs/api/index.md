@@ -15,7 +15,6 @@ objects in context.
 | --- | --- |
 | [ontogr_mem.client](ontogr_mem.client/index.md) | The `AsyncMemory` client for one tenant. |
 | [ontogr_mem.errors](ontogr_mem.errors/index.md) | The base error and the store and extra errors. |
-| [ontogr_mem.service.contracts](ontogr_mem.service.contracts/index.md) | Requests, receipts, job views, and result contracts. |
 
 Import `AsyncMemory` from `ontogr_mem.client` and the errors from `ontogr_mem.errors`.
 The top-level package exports `AsyncMemory`, `MemorySettings`, and `__version__`. Descriptions of the verbs and
