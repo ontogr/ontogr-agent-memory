@@ -379,7 +379,7 @@ def _print_locations(graph, state, tenant_count: int | None):
         "ontogr-mem-models (Compose only)"
     )
     print(
-        f"[info] graph names: m_<tenant>; tenants: "
+        f"[info] graph names: <tenant>__<graph_uuid>; tenants: "
         f"{tenant_count if tenant_count is not None else 'not checked'}"
     )
 

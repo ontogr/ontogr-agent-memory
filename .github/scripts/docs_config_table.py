@@ -19,8 +19,6 @@ from pydantic_settings import BaseSettings
 from ontogr_mem import settings as memory_settings
 from ontogr_mem.access import settings as access_control_settings
 from ontogr_mem.governance import consolidation_settings
-from ontogr_mem.graphstore.falkordb import settings as falkordb_settings
-from ontogr_mem.graphstore.neo4j import settings as neo4j_settings
 from ontogr_mem.mcp_server import settings as mcp_server_settings
 from ontogr_mem.relational_store import config as relational_store_config
 from ontogr_mem.server import settings as server_settings
@@ -36,8 +34,6 @@ END = "{/* END GENERATED CONFIG */}"
 SETTINGS_MODULES: tuple[ModuleType, ...] = (
     memory_settings,
     consolidation_settings,
-    falkordb_settings,
-    neo4j_settings,
     mcp_server_settings,
     relational_store_config,
     server_settings,

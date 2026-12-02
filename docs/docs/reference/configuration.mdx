@@ -56,19 +56,6 @@ run `make docs-config` after changing a settings module.
 | `MEMORY_EMBEDDING_MODEL` | `None` |  |
 | `MEMORY_EMBEDDING_PROVIDER` | `None` |  |
 | `MEMORY_EMBEDDING_REQUESTS_PER_MINUTE` | `None` |  |
-| `MEMORY_FALKORDB_HEALTH_CHECK_INTERVAL` | `30` |  |
-| `MEMORY_FALKORDB_MAX_CONNECTIONS` | `16` |  |
-| `MEMORY_FALKORDB_POOL_TIMEOUT` | `30.0` |  |
-| `MEMORY_FALKORDB_RESILIENCE` | `unset` |  |
-| `MEMORY_FALKORDB_RESILIENCE__BATCH_SIZE` | `500` |  |
-| `MEMORY_FALKORDB_RESILIENCE__BREAKER_FAILURE_THRESHOLD` | `5` |  |
-| `MEMORY_FALKORDB_RESILIENCE__BREAKER_RECOVERY_S` | `30.0` |  |
-| `MEMORY_FALKORDB_RESILIENCE__MAX_ATTEMPTS` | `3` |  |
-| `MEMORY_FALKORDB_RESILIENCE__QUERY_TIMEOUT_MS` | `10000` |  |
-| `MEMORY_FALKORDB_RESILIENCE__RETRY_DELAY` | `1.0` |  |
-| `MEMORY_FALKORDB_RESILIENCE__SLOW_QUERY_MS` | `1000` |  |
-| `MEMORY_FALKORDB_SOCKET_CONNECT_TIMEOUT` | `5.0` |  |
-| `MEMORY_FALKORDB_SOCKET_TIMEOUT` | `30.0` |  |
 | `MEMORY_GRANTS` | `read,write,forget` |  |
 | `MEMORY_GRAPH_URL` | `redis://localhost:6379` |  |
 | `MEMORY_MCP_API_KEY` | `None` |  |
@@ -79,18 +66,6 @@ run `make docs-config` after changing a settings module.
 | `MEMORY_MCP_SKILLS_EXTENSION` | `True` |  |
 | `MEMORY_MCP_TENANT` | `None` |  |
 | `MEMORY_MCP_TOOLS` | `('search_memory', 'search_facts', 'search_claims', 'get_entity', 'list_entities', 'get_ontology', 'stale_episodes', 'get_job', 'add_memory', 'write_facts', 'forget_memory', 'get_skill')` |  |
-| `MEMORY_NEO4J_CONNECT_TIMEOUT` | `5.0` |  |
-| `MEMORY_NEO4J_MAX_CONNECTIONS` | `16` |  |
-| `MEMORY_NEO4J_POOL_TIMEOUT` | `30.0` |  |
-| `MEMORY_NEO4J_RESILIENCE` | `unset` |  |
-| `MEMORY_NEO4J_RESILIENCE__BATCH_SIZE` | `500` |  |
-| `MEMORY_NEO4J_RESILIENCE__BREAKER_FAILURE_THRESHOLD` | `5` |  |
-| `MEMORY_NEO4J_RESILIENCE__BREAKER_RECOVERY_S` | `30.0` |  |
-| `MEMORY_NEO4J_RESILIENCE__MAX_ATTEMPTS` | `3` |  |
-| `MEMORY_NEO4J_RESILIENCE__QUERY_TIMEOUT_MS` | `10000` |  |
-| `MEMORY_NEO4J_RESILIENCE__RETRY_DELAY` | `1.0` |  |
-| `MEMORY_NEO4J_RESILIENCE__SLOW_QUERY_MS` | `1000` |  |
-| `MEMORY_NEO4J_TRANSACTION_RETRY_S` | `5.0` |  |
 | `MEMORY_RERANKER_MODEL` | `None` |  |
 | `MEMORY_SERVER_IDLE_MINUTES` | `30` |  |
 | `MEMORY_STATE_HEARTBEAT_SECONDS` | `15.0` |  |
@@ -101,10 +76,9 @@ run `make docs-config` after changing a settings module.
 
 ## Nested settings
 
-Nested settings join their names with `__`. For example, the maximum attempt
-count of the FalkorDB resilience settings is
-`MEMORY_FALKORDB_RESILIENCE__MAX_ATTEMPTS`. Set the whole object as a JSON value
-for fields that accept a mapping, such as
+Nested settings join their names with `__`. For example, the minimum age
+before pruning is `MEMORY_CONSOLIDATION_PRUNE__MIN_AGE_DAYS`. Set the whole
+object as a JSON value for fields that accept a mapping, such as
 `MEMORY_EMBEDDING_FASTEMBED_KWARGS='{"model_name":"...","threads":2}'`.
 
 A blank value counts as unset for variables that declare it, including the

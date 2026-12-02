@@ -94,6 +94,14 @@ class FalkorDriver:
         header = [column[1] for column in result.header]
         return [dict(zip(header, row, strict=False)) for row in result.result_set]
 
+    async def verify_connectivity(self) -> None:
+        """Send PING to the server.
+
+        Raises:
+            Exception: Any connection error the client raises.
+        """
+        await self._client.connection.ping()
+
     async def close(self) -> None:
         """Close the underlying FalkorDB client."""
         await self._client.aclose()

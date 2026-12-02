@@ -9,9 +9,9 @@ or an MCP connection always names one tenant.
 
 ## Tenants
 
-On FalkorDB the graph for a tenant is named `m_<tenant>`. On Neo4j a shared
-database holds all tenants and every node and edge carries a `_tenant`
-property. Composed state keeps jobs, operation rows, and audit rows for every
+On FalkorDB each memory graph is named `<tenant>__<graph_uuid>`. On Neo4j a
+shared database holds all tenants and every node and edge carries `tenant` and
+`graph_uuid` properties. Composed state keeps jobs, operation rows, and audit rows for every
 tenant in one state file or database.
 
 A tenant id has 1 to 60 letters, digits, dashes, or underscores. A remote graph

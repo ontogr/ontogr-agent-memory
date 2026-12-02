@@ -193,15 +193,15 @@ Every component talks to storage through its own async port. A port has domain v
 
 A deployment that shares state between processes can use FalkorDB for the graph and Postgres for the relation store. The relation store has no in-memory backend.
 
-- **Contract tests:** Each port has one contract suite. It runs against each live database adapter, and concurrent tenants and queries are tested on live servers.
+- **Contract tests:** The audit log, job store and operation store ports each have a contract suite.
 
 #### Graph store
 
 *The graph holds the memory, with one graph per tenant on FalkorDB or Neo4j.*
 
-- **One graph per tenant:** All component labels for a tenant live in one graph. FalkorDB uses one graph named `m_{tenant}` per tenant, and Neo4j uses one shared database with `_tenant` on every node and edge.
-- **Declared schema:** Each component declares the labels it uses along with their indexes and constraints, and the graph store combines them when it opens a tenant.
-- **Graph kernel:** The kernel supplies connections and tenancy, checks schemas, retries failed calls, and trips a circuit breaker. It also provides a scoped runner for adapter Cypher and a guarded write that writes nothing when its guard fails.
+- **One graph per memory graph:** A graph key holds a tenant and a graph UUID. FalkorDB names each graph `<tenant>__<graph_uuid>`, and Neo4j uses one shared database with `tenant` and `graph_uuid` properties on every node and edge.
+- **Indexes:** The Neo4j projection creates composite indexes on the tenant, graph and uuid properties of each label it writes.
+- **Projection and search:** A projection writes rows from the relation store into the graph, and a search index reads candidates from it. Each backend's driver selects one graph per key.
 
 #### Episode store
 
@@ -711,7 +711,7 @@ The `AsyncMemory` client is the high-level path, but it is not required. Each co
 
 Model calls use typed pydantic-ai agents. `llm` is the main model, set by `LLM_MODEL`. `small_llm` handles shorter calls, set by `LLM_SMALL_MODEL`, and uses `llm` when it is unset. The main and small models share one concurrency limit, set by `LLM_MAX_CONCURRENCY`. See [Language models](#language-models) for the settings.
 
-The model layer has no gate, response cache, model-price table, or input-token cap. Graph stores and the embedding gateway retain their own resilience behavior.
+The model layer has no gate, response cache, model-price table, or input-token cap. The embedding gateway retains its own resilience behavior.
 
 The embedding gateway batches texts, splits long inputs, retries transient failures, and enforces a request deadline. A failed embedding is returned with a typed reason, and the vector writer keeps failed writes for an explicit retry. A committed fact or episode is not rolled back when its vector write fails.
 
@@ -813,15 +813,13 @@ Settings classes use `pydantic-settings`. They read the `.env` file in the curre
 | --- | --- |
 | `MEMORY_GRAPH_URL` | Graph backend and connection URL, selected by URL scheme. |
 | `MEMORY_STATE_URL` | SQLite or Postgres URL for jobs, operations, and audit rows. |
-| `MEMORY_FALKORDB_` | FalkorDB pool and resilience settings. |
-| `MEMORY_NEO4J_` | Neo4j pool and resilience settings. |
 | `MEMORY_CONSOLIDATION_` | Consolidation feedback weights, importance scores, and archiving. |
 | `MEMORY_ENTITY_EXTRACTION_` | Entity extractor concurrency, context, and thresholds. |
 | `LLM_` | Chat model names, endpoint, and request settings. See [Language models](#language-models). |
 | `MEMORY_EMBEDDING_` | Provider selection, native FastEmbed options, endpoint settings and batch size. See [Language model and embedding layer](#language-model-and-embedding-layer). |
 | `MEMORY_` | Local stdio principal id, tenant, and grants. |
 
-Nested settings join their names with `__`, for example `MEMORY_FALKORDB_RESILIENCE__MAX_ATTEMPTS`. See [.env.example](https://github.com/ontogr/ontogr-agent-memory/blob/main/.env.example) for the test-service values.
+Nested settings join their names with `__`, for example `MEMORY_CONSOLIDATION_PRUNE__MIN_AGE_DAYS`. See [.env.example](https://github.com/ontogr/ontogr-agent-memory/blob/main/.env.example) for the test-service values.
 
 ### Language models
 
