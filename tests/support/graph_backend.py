@@ -8,7 +8,6 @@ from ontogr_mem.graphstore.cypher import TenantScope
 from ontogr_mem.graphstore.protocol import GraphStore
 from ontogr_mem.graphstore.schemas import (
     ONTOLOGY,
-    RESOLUTION,
     VECTOR,
 )
 from ontogr_mem.graphstore.tenant_stacks import graph_stores
@@ -21,7 +20,6 @@ from tests.support.tenants import new_tenant
 
 ALL_SCHEMAS = [
     ONTOLOGY,
-    RESOLUTION,
     VECTOR,
 ]
 

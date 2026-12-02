@@ -3,7 +3,6 @@
 from ontogr_mem.graphstore.indices import RangeIndex, SchemaPart
 from ontogr_mem.graphstore.schemas.kernel import KERNEL
 from ontogr_mem.ontology import schema as ontology_schema
-from ontogr_mem.resolution import schema as resolution_schema
 from ontogr_mem.vectorstore.schema import VECTOR
 
 
@@ -28,17 +27,10 @@ ONTOLOGY = _part(
     ontology_schema.RANGES,
     ontology_schema.REQUIRES,
 )
-RESOLUTION = _part(
-    resolution_schema.SCHEMA_NAME,
-    resolution_schema.LABELS,
-    resolution_schema.RANGES,
-    resolution_schema.REQUIRES,
-)
 
 ALL: tuple[SchemaPart, ...] = (
     KERNEL,
     ONTOLOGY,
-    RESOLUTION,
 )
 
 
@@ -46,6 +38,5 @@ __all__ = [
     "ALL",
     "KERNEL",
     "ONTOLOGY",
-    "RESOLUTION",
     "VECTOR",
 ]

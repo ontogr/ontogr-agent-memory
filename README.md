@@ -154,37 +154,27 @@ relations:
 
 *Names that refer to the same thing resolve to one entity, and a merge can be reversed.*
 
-Facts connect entities, so a duplicate entity splits what the system knows into pieces. A wrong merge does more harm, because it mixes facts about different things. The ladder below uses the cheapest evidence first and asks a model only about pairs that remain ambiguous, and every merge keeps what it needs to be undone.
+Facts connect entities, so a duplicate entity splits what the system knows into pieces. A wrong merge does more harm, because it mixes facts about different things. The steps below use the cheapest evidence first and ask a model only when a name is still ambiguous, and every merge keeps what it needs to be undone.
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ontogr/ontogr-agent-memory/main/img/resolution-ladder.svg" alt="An extracted name goes down four steps: URI match, strict key or alias match, fuzzy match, and a model verdict. The first step that is sure links the name to a canonical entity. The model can also call a pair distinct, which creates a new entity, or leave it uncertain, which creates a provisional one." width="860">
-</p>
+Resolution links an extracted name to an existing entity at the first step that decides:
 
-Resolution links extracted names to canonical entities through a ladder:
+1. an identity match, when the type's identity attributes have the same values on both entities
+2. a single exact match on the normalized name
+3. a fuzzy match, when the Jaccard similarity of the name shingles is at least 0.9
+4. a model verdict that picks one of the similar candidates, or none
 
-1. a URI match
-2. a strict key or alias match
-3. a fuzzy Jaccard match
-4. a model verdict for the remaining ambiguous pairs
+A name that no step matches becomes a new entity.
 
 - **Ids survive merges:** An entity id is a UUID5 over the first mention, so it survives a merge and a deleted duplicate is not recreated from its name. The ontology's type ids decide which entities may merge; see Entity identity and resolver compatibility below.
-- **Three outcomes:** A name links to an existing entity, becomes a new entity when no candidate remains or the verifier calls every candidate distinct, or becomes a provisional entity that is checked again later.
 - **Merges are reversible:** A merge never deletes the absorbed entity. It keeps a `merged_into` pointer and a snapshot, so an unmerge can restore both sides.
-- **Mentions and aliases are records:** Entity verdicts record same, distinct, or uncertain decisions for later runs.
-- **Model failures never merge:** Deferred deduplication uses blocking and vector candidates, then verifies the pairs that need a decision. An unreadable verdict is not remembered as a decision.
 
-#### Entity identity and resolver compatibility
+#### Entity identity
 
 Ontology type ids define entity compatibility and identity. Resolution compares
 these stable ids, follows ontology type merges, and treats sibling or unrelated
 types as distinct. Identity attributes declared on a type are also inherited
 from its parent types. Shared identity values can confirm a match, while
 conflicting values prevent a merge.
-
-Custom resolver integrations must provide the active ontology's `TypeLinks` when
-they call `resolve`, `deduplicate`, or `merge`. Use `resolver.linked(links)` to
-bind one ontology snapshot for consolidation operations. Entity records must
-include `ontology_type_id`; use `0` for the `Unknown` type.
 
 ### Storage layer
 
@@ -847,7 +837,6 @@ Settings classes use `pydantic-settings`. They read the `.env` file in the curre
 | `MEMORY_FALKORDB_` | FalkorDB pool and resilience settings. |
 | `MEMORY_NEO4J_` | Neo4j pool and resilience settings. |
 | `MEMORY_VECTORSTORE_` | Embedding batches, retries, timeouts, and vector indexes. |
-| `MEMORY_RESOLUTION_` | Entity resolution thresholds and verification budgets. |
 | `MEMORY_CONSOLIDATION_` | Consolidation feedback weights, importance scores, and archiving. |
 | `MEMORY_ENTITY_EXTRACTION_` | Entity extractor concurrency, context, and thresholds. |
 | `MEMORY_FACT_EXTRACTION_` | Fact extractor concurrency, context, and version. |

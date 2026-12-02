@@ -2,10 +2,8 @@
 
 from ontogr_mem.graphstore.ontology_store import GraphOntologyStore
 from ontogr_mem.graphstore.protocol import GraphStore
-from ontogr_mem.graphstore.resolver_store import GraphResolverStore
 from ontogr_mem.graphstore.schemas import (
     ONTOLOGY,
-    RESOLUTION,
     VECTOR,
 )
 from ontogr_mem.observability import Tracer
@@ -24,12 +22,11 @@ async def graph_stores(
     tenant_keyed: bool,
     tracer: Tracer | None = None,
 ) -> TenantStores:
-    """Open the tenant schema and bind all graph adapters to its runner."""
+    """Open the tenant schema and bind the graph adapters to it."""
     handle = await store.open(
         tenant_id,
-        [ONTOLOGY, RESOLUTION, VECTOR],
+        [ONTOLOGY, VECTOR],
     )
-    runner = store.runner(handle)
 
     vector_backend = (
         Neo4jVectorBackend(store, handle)
@@ -37,10 +34,8 @@ async def graph_stores(
         else FalkorDBVectorBackend(store, handle)
     )
     vectors = VectorStore(vector_backend, embedder, tracer=tracer)
-    resolver = GraphResolverStore(runner, tenant_keyed=tenant_keyed)
     return TenantStores(
         tenant_id=tenant_id,
-        resolver_store=resolver,
         ontology_store=GraphOntologyStore(store, handle, tenant_keyed=tenant_keyed),
         vectors=vectors,
     )
