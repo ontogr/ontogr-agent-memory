@@ -6,21 +6,14 @@ from typing import Literal
 from ontogr_mem.graphstore import GraphHandle, QuerySpec
 from ontogr_mem.graphstore.cypher import TenantScope
 from ontogr_mem.graphstore.protocol import GraphStore
-from ontogr_mem.graphstore.schemas import (
-    ONTOLOGY,
-    VECTOR,
-)
+from ontogr_mem.graphstore.schemas import ONTOLOGY
 from ontogr_mem.graphstore.tenant_stacks import graph_stores
-from ontogr_mem.observability import Tracer
 from ontogr_mem.tenant_stores import TenantStores
-from ontogr_mem.vectorstore import Embedder
-from tests.support.embedder import MockEmbedder, embedder_source
 from tests.support.tenants import new_tenant
 
 
 ALL_SCHEMAS = [
     ONTOLOGY,
-    VECTOR,
 ]
 
 
@@ -49,27 +42,15 @@ class GraphBackend:
         self.tenants.append(handle.tenant)
         return handle
 
-    async def open_stores(self, embedder: Embedder | None = None) -> TenantStores:
+    async def open_stores(self) -> TenantStores:
         """Build every port for a fresh tenant on this backend."""
-        return await self.stores_for(new_tenant(), embedder)
+        return await self.stores_for(new_tenant())
 
-    async def stores_for(
-        self,
-        tenant: str,
-        embedder: Embedder | None = None,
-        *,
-        tracer: Tracer | None = None,
-    ) -> TenantStores:
+    async def stores_for(self, tenant: str) -> TenantStores:
         """Build every port for `tenant` on this backend, erased by `erase`."""
         if tenant not in self.tenants:
             self.tenants.append(tenant)
-        return await graph_stores(
-            self.store,
-            tenant,
-            embedder_source(embedder or MockEmbedder()),
-            tenant_keyed=self.tenant_keyed,
-            tracer=tracer,
-        )
+        return await graph_stores(self.store, tenant, tenant_keyed=self.tenant_keyed)
 
     async def erase(self) -> None:
         """Erase every tenant opened through this backend.

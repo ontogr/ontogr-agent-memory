@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 
 from ontogr_mem.ontology.ontology_store import OntologyStore
-from ontogr_mem.vectorstore.vector_store import VectorStore
 
 
 @dataclass(slots=True)
@@ -12,4 +11,3 @@ class TenantStores:
 
     tenant_id: str
     ontology_store: OntologyStore
-    vectors: VectorStore
