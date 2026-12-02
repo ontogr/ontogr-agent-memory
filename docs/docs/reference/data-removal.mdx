@@ -20,8 +20,9 @@ there.
 
 ## 2. Remove tenant data
 
-To remove one tenant's memory, use the interactive clear command. It keeps
-audit rows, operation rows, and erasure rows.
+To remove one tenant's memory, use the interactive clear command. It keeps the
+audit log. It removes the tenant's other rows, including operation and erasure
+rows.
 
 ```bash
 ontogr-mem clear --tenant <name>
@@ -63,6 +64,7 @@ in Claude Code. Remove the installed package with `uv remove ontogr-mem` or
 
 ## What removal does not change
 
-Audit rows, operation rows, and erasure rows remain after a `clear` or a forget,
-because they record the operation. They hold ids and counts, never memory text.
-Removing the state file or database removes those records as well.
+Audit rows remain after a `clear` or a forget, because they record the operation.
+They hold ids and counts, never memory text. Operation rows and erasure rows
+remain after a forget, but a `clear` removes them. Removing the state file or
+database removes those records as well.
