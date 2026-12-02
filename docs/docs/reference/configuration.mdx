@@ -7,8 +7,7 @@ Settings classes use `pydantic-settings`. Each class reads the `.env` file in th
 current directory and uses an environment prefix for its area. A server reads
 its model and embedding settings from its
 [server settings file](../guides/server-settings-file.mdx) instead of the
-starter's environment. A role-specific setting replaces the global value for
-that field, and an unset role field inherits the global value.
+starter's environment.
 
 The table below is generated from the settings classes. Do not edit it by hand;
 run `make docs-config` after changing a settings module.
@@ -72,16 +71,6 @@ run `make docs-config` after changing a settings module.
 | `MEMORY_FALKORDB_SOCKET_TIMEOUT` | `30.0` |  |
 | `MEMORY_GRANTS` | `read,write,forget` |  |
 | `MEMORY_GRAPH_URL` | `redis://localhost:6379` |  |
-| `MEMORY_LLM_API_KEY` | `None` |  |
-| `MEMORY_LLM_BASE_URL` | `None` |  |
-| `MEMORY_LLM_EXTRA_BODY` | `None` |  |
-| `MEMORY_LLM_MAX_CONCURRENCY` | `4` |  |
-| `MEMORY_LLM_MAX_OUTPUT_TOKENS` | `None` |  |
-| `MEMORY_LLM_MODEL` | `None` |  |
-| `MEMORY_LLM_OUTPUT_MODE` | `tool` |  |
-| `MEMORY_LLM_REASONING_EFFORT` | `None` |  |
-| `MEMORY_LLM_ROLES` | `unset` |  |
-| `MEMORY_LLM_TIMEOUT_S` | `300.0` |  |
 | `MEMORY_MCP_API_KEY` | `None` |  |
 | `MEMORY_MCP_HOST` | `127.0.0.1` |  |
 | `MEMORY_MCP_ONTOLOGY` | `None` |  |

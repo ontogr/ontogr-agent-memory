@@ -1,14 +1,11 @@
-"""Check optional package and model requirements before opening resources."""
+"""Check optional package requirements before opening resources."""
 
 from dataclasses import dataclass
 from importlib.util import find_spec
-from typing import Literal, Mapping
+from typing import Mapping
 
 from ontogr_mem.errors import MissingExtraError
 from ontogr_mem.inference.embedders import choose_provider
-from ontogr_mem.llm.failures import ModelNotConfiguredError
-from ontogr_mem.llm.models import RoleModels
-from ontogr_mem.llm.roles import ModelRole
 from ontogr_mem.settings import MemorySettings
 from ontogr_mem.store_urls import GraphTarget, StateTarget
 
@@ -34,20 +31,17 @@ REQUIREMENTS: Mapping[str, Requirement] = {
         ("falkordb", "redis", "fastembed", "fastmcp"), ("local development",)
     ),
 }
-TEXT_WRITE_ROLES = (ModelRole.ENTITY_EXTRACTION, ModelRole.FACT_EXTRACTION)
 
 
 @dataclass(frozen=True, slots=True)
 class Preflight:
-    """Report optional extras and model roles needed for an operation."""
+    """Report optional extras needed for an operation."""
 
     required: tuple[str, ...]
     missing: tuple[str, ...]
-    missing_roles: tuple[ModelRole, ...]
-    mode: Literal["keyless", "model"]
 
     def raise_for_missing(self, *, subcommand: str = "") -> None:
-        """Raise actionable errors for missing extras or model roles."""
+        """Raise an actionable error when an extra is missing."""
         if self.missing:
             features = tuple(
                 feature
@@ -60,22 +54,16 @@ class Preflight:
                 needed=self.required,
                 subcommand=subcommand,
             )
-        if self.missing_roles:
-            roles = ", ".join(role.value for role in self.missing_roles)
-            msg = f"no model configured for {roles}"
-            raise ModelNotConfiguredError(msg)
 
 
 def check_requirements(
     *,
-    models: RoleModels | None,
     graph: GraphTarget,
     state: StateTarget,
     embedding: MemorySettings | None,
     mcp: bool = False,
-    required_roles: frozenset[ModelRole] = frozenset(),
 ) -> Preflight:
-    """Check required extras and model roles without importing optional packages."""
+    """Check required extras without importing optional packages."""
     required = [graph.backend]
     if state.backend == "postgres":
         required.append("postgres")
@@ -93,15 +81,4 @@ def check_requirements(
             present = False
         if not present:
             missing.append(name)
-    missing_roles = tuple(
-        role
-        for role in ModelRole
-        if models is not None and role in required_roles and not models.configured(role)
-    )
-    mode: Literal["keyless", "model"] = (
-        "model"
-        if models is not None
-        and all(models.configured(role) for role in TEXT_WRITE_ROLES)
-        else "keyless"
-    )
-    return Preflight(tuple(required), tuple(missing), missing_roles, mode)
+    return Preflight(tuple(required), tuple(missing))

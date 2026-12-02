@@ -58,8 +58,8 @@ class TestPreflightBeforeOpen:
             for name in tuple(os.environ):
                 if name.startswith("MEMORY_EMBEDDING_"):
                     os.environ.pop(name)
-            os.environ["MEMORY_LLM_MODEL"] = "test-model"
-            os.environ["MEMORY_LLM_BASE_URL"] = "http://127.0.0.1:1/v1"
+            os.environ["LLM_MODEL"] = "test-model"
+            os.environ["LLM_BASE_URL"] = "http://127.0.0.1:1/v1"
             os.environ["MEMORY_GRAPH_URL"] = "redis://127.0.0.1:6379"
             os.environ["MEMORY_STATE_URL"] = {url!r}
             os.environ["FASTEMBED_CACHE_PATH"] = r"{cache_dir}"

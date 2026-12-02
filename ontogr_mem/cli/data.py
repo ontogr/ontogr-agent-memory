@@ -67,7 +67,6 @@ async def clear_tenant_command(
     # The queued clear runs only in a worker, and a worker needs the embedder
     # and the graph store.
     check_requirements(
-        models=None,
         graph=parse_graph_url(selected.graph_url),
         state=parse_state_url(selected.state_url),
         embedding=selected,

@@ -12,6 +12,7 @@ from ontogr_mem.data_models import (
     Method,
     TypeCatalog,
 )
+from ontogr_mem.errors import AgentMemoryError
 from ontogr_mem.ingestion.extractors import (
     CompositeExtractor,
     EntityExtractor,
@@ -23,7 +24,6 @@ from ontogr_mem.ingestion.extractors import (
     SpacyExtractor,
     Trigger,
 )
-from ontogr_mem.llm import ModelCallFailedError, ModelFailure
 from tests.support.episodes import make_episode
 
 
@@ -252,12 +252,12 @@ class TestCompositeExtractor:
 
         assert [e.name for e in result.entities] == ["Ana"]
 
-    async def test_model_failures_propagate(self):
-        """A failed model call ends the episode instead of being skipped."""
+    async def test_library_failures_propagate(self):
+        """A library failure ends the episode instead of being skipped."""
         good = gliner(RawSpan(0, 3, "Ana", "Person", 0.9))
-        failure = ModelCallFailedError("down", status_code=503)
+        failure = AgentMemoryError("down")
 
-        with pytest.raises(ModelFailure):
+        with pytest.raises(AgentMemoryError):
             await CompositeExtractor([FailingExtractor(failure), good]).extract(
                 text_episode("Ana"), catalog()
             )

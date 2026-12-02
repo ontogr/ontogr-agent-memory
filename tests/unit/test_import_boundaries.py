@@ -86,7 +86,6 @@ class TestImportBoundaries:
             components = {{
                 "entity_extraction",
                 "ingestion",
-                "llm",
                 "ontology",
             }}
 
