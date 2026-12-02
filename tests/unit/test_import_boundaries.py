@@ -28,18 +28,7 @@ OPTIONAL_SUBPACKAGES = (
     "ontogr_mem.server",
 )
 
-GRAPHSTORE_KERNEL_MODULES = (
-    "types",
-    "protocol",
-    "executor",
-    "config",
-    "errors",
-    "values",
-    "ident",
-    "indices",
-    "batching",
-    "prepare",
-)
+GRAPHSTORE_SHARED_MODULES = ("errors",)
 
 
 def run_clean(code: str) -> subprocess.CompletedProcess[str]:
@@ -75,14 +64,14 @@ class TestImportBoundaries:
 
         assert result.returncode == 0, result.stdout + result.stderr
 
-    def test_graphstore_kernel_modules_import_no_component(self):
-        """Kernel modules do not import component packages."""
+    def test_graphstore_shared_modules_import_no_component(self):
+        """Shared graph store modules do not import component packages."""
         result = run_clean(
             f"""
             import importlib
             import sys
 
-            modules = {GRAPHSTORE_KERNEL_MODULES!r}
+            modules = {GRAPHSTORE_SHARED_MODULES!r}
             components = {{
                 "entity_extraction",
                 "ingestion",

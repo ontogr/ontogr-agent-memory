@@ -4,8 +4,8 @@ description: Which store holds memory, episodes, and service control data.
 ---
 
 Components reach storage through async ports with domain verbs and no raw query
-method. Domain code sees only ports, and each port has a contract suite that
-runs against every live adapter.
+method. Domain code sees only ports. The audit log, job store and operation
+store ports each have a contract suite.
 
 | Store | Holds | Backends |
 | --- | --- | --- |
@@ -20,12 +20,12 @@ and Postgres for the relation store.
 
 ## Graph store
 
-One graph holds all component labels for a tenant. FalkorDB uses a graph named
-`m_<tenant>`; Neo4j uses one shared database with `_tenant` on every node and
-edge. Each component declares its labels, indexes, and constraints, and the
-graph store combines them when it opens a tenant. The graph kernel supplies
-connections and tenancy, checks schemas, retries failed calls, trips a circuit
-breaker, and provides a guarded write that writes nothing when its guard fails.
+Each memory graph is addressed by a graph key with a tenant and a graph UUID.
+FalkorDB names each graph `<tenant>__<graph_uuid>`. Neo4j uses one shared
+database with `tenant` and `graph_uuid` properties on every node and edge, and
+the Neo4j projection creates composite indexes on those properties. A projection
+writes rows from the relation store into the graph, and a search index reads
+candidates from it. Each backend's driver selects one graph per key.
 
 ## Episode store
 

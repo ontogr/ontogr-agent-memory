@@ -1,12 +1,10 @@
-"""FalkorDB settings for integration tests."""
+"""FalkorDB URL and constraint helpers for integration tests."""
 
 import os
 from urllib.parse import urlsplit, urlunsplit
 
 from redis.asyncio import Redis
 
-from ontogr_mem.graphstore import ResilienceSettings
-from ontogr_mem.graphstore.falkordb import FalkorDBSettings
 from ontogr_mem.store_urls import parse_graph_url
 
 
@@ -22,18 +20,6 @@ def falkordb_test_url(*, port: int | None = None) -> str:
     userinfo = f"{parts.netloc.rsplit('@', 1)[0]}@" if "@" in parts.netloc else ""
     netloc = f"{userinfo}{host}:{port}"
     return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
-
-
-def falkordb_test_settings(**resilience: float) -> FalkorDBSettings:
-    """Return settings for the compose FalkorDB service.
-
-    Args:
-        **resilience: Overrides for `ResilienceSettings` fields.
-    """
-    values = {"retry_delay": 0.05, **resilience}
-    return FalkorDBSettings(
-        resilience=ResilienceSettings(**values),
-    )
 
 
 async def drop_unique_constraint(graph: str, label: str, prop: str) -> None:

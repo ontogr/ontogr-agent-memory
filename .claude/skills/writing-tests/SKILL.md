@@ -74,4 +74,4 @@ Use these rules for tests in this repository.
 - Use focused pytest commands while iterating, then run the narrowest broader
   check that proves the change.
 - Example focused command:
-  `uv run pytest tests/unit/graphstore/test_cypher.py -k cypher`.
+  `uv run pytest tests/unit/test_tenant.py -k tenant`.

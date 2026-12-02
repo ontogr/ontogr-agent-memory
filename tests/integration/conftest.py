@@ -1,7 +1,7 @@
 """Fixtures shared by integration tests."""
 
 import os
-from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import AsyncExitStack
 from pathlib import Path
 from typing import Any
@@ -10,11 +10,8 @@ from uuid import uuid4
 import pytest
 
 from ontogr_mem import AsyncMemory, MemorySettings
-from ontogr_mem.graphstore.falkordb import FalkorDBGraphStore
-from ontogr_mem.graphstore.neo4j import Neo4jGraphStore
 from ontogr_mem.models.tasks import Task, TaskStatus
 from ontogr_mem.service.bootstrap import ServiceBootstrap
-from ontogr_mem.store_urls import parse_graph_url
 from tests.integration.helpers.database import StateDatabase
 from tests.integration.helpers.falkordb import falkordb_url
 from tests.integration.helpers.postgres import postgres_schema
@@ -23,35 +20,7 @@ from tests.integration.helpers.replay import (
     RecordedEmbedder,
     recording_path,
 )
-from tests.support.falkordb import falkordb_test_settings, falkordb_test_url
-from tests.support.neo4j import neo4j_test_settings, neo4j_test_url
-from tests.support.services import service_unreachable
-
-
-@pytest.fixture
-async def falkordb_store() -> AsyncGenerator[FalkorDBGraphStore]:
-    """A store on the compose FalkorDB; the test fails if the server is down."""
-    settings = falkordb_test_settings()
-    target = parse_graph_url(falkordb_test_url())
-    store = FalkorDBGraphStore(target, settings)
-    if not (await store.health()).ok:
-        await store.close()
-        service_unreachable("FalkorDB", target.identity())
-    yield store
-    await store.close()
-
-
-@pytest.fixture
-async def neo4j_store() -> AsyncGenerator[Neo4jGraphStore]:
-    """A store on the compose Neo4j; the test fails if the server is down."""
-    settings = neo4j_test_settings()
-    target = parse_graph_url(neo4j_test_url())
-    store = Neo4jGraphStore(target, settings)
-    if not (await store.health()).ok:
-        await store.close()
-        service_unreachable("Neo4j", target.identity())
-    yield store
-    await store.close()
+from tests.support.neo4j import neo4j_test_url
 
 
 @pytest.fixture

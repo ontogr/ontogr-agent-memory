@@ -10,8 +10,6 @@ from pydantic_ai import ConcurrencyLimiter
 from pydantic_ai.models import Model
 
 from ontogr_mem.errors import ConfigurationError, MissingExtraError
-from ontogr_mem.graphstore.errors import DatabaseUnavailableError
-from ontogr_mem.graphstore.protocol import GraphStore
 from ontogr_mem.inference.embedders import EmbedderFactory
 from ontogr_mem.inference.language_models import LanguageModelFactory
 from ontogr_mem.inference.ports import CrossEncoder, Embedder
@@ -21,18 +19,7 @@ from ontogr_mem.observability import NoOpTracer, Tracer
 from ontogr_mem.projection.ports import Projection
 from ontogr_mem.search.ports import SearchIndex
 from ontogr_mem.settings import MemorySettings
-from ontogr_mem.store_urls import FalkorTarget, Neo4jTarget, parse_graph_url
-
-
-def _graph_store(target: FalkorTarget | Neo4jTarget) -> GraphStore:
-    """Build the graph adapter selected by its parsed connection target."""
-    if isinstance(target, FalkorTarget):
-        from ontogr_mem.graphstore.falkordb import FalkorDBGraphStore
-
-        return FalkorDBGraphStore(target=target)
-    from ontogr_mem.graphstore.neo4j import Neo4jGraphStore
-
-    return Neo4jGraphStore(target=target)
+from ontogr_mem.store_urls import Neo4jTarget, parse_graph_url
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,16 +188,26 @@ class ServiceBootstrap:
         if isinstance(target, Neo4jTarget):
             return await self._check_neo4j()
         try:
-            graph_store = _graph_store(target)
-            try:
-                health = await asyncio.wait_for(graph_store.health(), timeout=3)
-            finally:
-                await graph_store.close()
+            from ontogr_mem.graphstore.falkordb.driver import FalkorDriver  # noqa: PLC0415
+        except (ImportError, MissingExtraError) as error:
+            raise ConfigurationError("Install the falkordb extra.") from error
+
+        # The client connects while it is built. The blocking build runs in a
+        # thread so an unresponsive host cannot stall the event loop.
+        try:
+            driver = await asyncio.wait_for(
+                asyncio.to_thread(FalkorDriver.from_url, self._settings.graph_url),
+                timeout=3,
+            )
         except Exception as error:
             return type(error).__name__
-        if health.ok:
-            return None
-        return DatabaseUnavailableError.__name__
+        try:
+            await asyncio.wait_for(driver.verify_connectivity(), timeout=3)
+        except Exception as error:
+            return type(error).__name__
+        finally:
+            await driver.close()
+        return None
 
     async def _check_neo4j(self) -> str | None:
         """Verify connectivity to the Neo4j server and close the driver.

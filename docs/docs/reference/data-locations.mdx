@@ -38,9 +38,9 @@ clearing memory does not remove the cached model.
 
 ## Graph data
 
-FalkorDB keeps each tenant's graph as `m_<tenant>` under the graph's data path;
+FalkorDB keeps each memory graph as `<tenant>__<graph_uuid>` under the graph's data path;
 the Compose volume `ontogr-mem-falkordb-data` mounts
-`/var/lib/falkordb/data`. Neo4j keeps all tenants in one database with a
-`_tenant` property on every object, and the `database` query value of
+`/var/lib/falkordb/data`. Neo4j keeps all tenants in one database with
+`tenant` and `graph_uuid` properties on every object, and the `database` query value of
 `MEMORY_GRAPH_URL` selects it. See
 [Remove stored data](data-removal.mdx) for the removal commands.
