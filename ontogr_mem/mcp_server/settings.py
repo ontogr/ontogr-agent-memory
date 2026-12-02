@@ -1,14 +1,13 @@
 """Settings for one MCP server process."""
 
-import re
 from pathlib import Path
 from typing import Annotated
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from ontogr_mem.tenant import validate_tenant_id
 
-TENANT_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,60}")
 
 ALL_TOOLS = (
     "search_memory",
@@ -71,10 +70,8 @@ class McpSettings(BaseSettings):
     @classmethod
     def _tenant(cls, value: str | None) -> str | None:
         """Accept an unset tenant or an id of 1 to 60 ASCII letters, digits, - or _."""
-        if value is not None and not TENANT_ID_PATTERN.fullmatch(value):
-            raise ValueError(
-                "use 1 to 60 ASCII letters, digits, hyphens, or underscores"
-            )
+        if value is not None:
+            validate_tenant_id(value)
         return value
 
     @field_validator("api_key", mode="before")

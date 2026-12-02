@@ -4,7 +4,6 @@ import sqlite3
 from contextlib import suppress
 
 from ontogr_mem.data_models.clock import Clock
-from ontogr_mem.data_models.tenant import validate_tenant_id
 from ontogr_mem.data_models.timestamps import to_micros
 from ontogr_mem.errors import StoreError
 from ontogr_mem.relational_store.audit.chain import (
@@ -18,6 +17,7 @@ from ontogr_mem.relational_store.audit.models import (
 )
 from ontogr_mem.relational_store.audit.rows import audit_row_from_row
 from ontogr_mem.relational_store.schema.runner import ensure_sqlite_schema
+from ontogr_mem.tenant import validate_tenant_id
 
 
 _SELECT_ROWS = (

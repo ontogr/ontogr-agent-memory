@@ -6,8 +6,8 @@ backtick-quoted before interpolation.
 
 import re
 
-from ontogr_mem.data_models import InvalidTenantError, validate_tenant_id
 from ontogr_mem.graphstore.errors import ValidationError
+from ontogr_mem.tenant import InvalidTenantError, validate_tenant_id
 
 
 _IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")

@@ -6,9 +6,9 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 
-from ontogr_mem.data_models.tenant import validate_tenant_id
 from ontogr_mem.data_models.usage import OperationUsage
 from ontogr_mem.observability.ids import accept_trace_id, new_trace_id
+from ontogr_mem.tenant import validate_tenant_id
 
 
 @dataclass
@@ -19,6 +19,7 @@ class Usage:
     tokens_out: int = 0
     priced_cost_usd: float = 0.0
     unpriced_calls: int = 0
+    embedding_calls: int = 0
 
     def add(self, tokens_in: int, tokens_out: int, cost_usd: float | None) -> None:
         """Add one model call to the request total.
@@ -98,3 +99,14 @@ def record_usage(tokens_in: int, tokens_out: int, cost_usd: float | None) -> Non
     context = current_context()
     if context is not None:
         context.usage.add(tokens_in, tokens_out, cost_usd)
+
+
+def record_embedding_call() -> None:
+    """Count one completed embedding call in the current request, if bound.
+
+    Embedders report no token counts through their port, so embedding calls
+    are counted apart from model tokens.
+    """
+    context = current_context()
+    if context is not None:
+        context.usage.embedding_calls += 1

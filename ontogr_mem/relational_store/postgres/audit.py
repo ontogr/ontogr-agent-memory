@@ -3,7 +3,6 @@
 from typing import TYPE_CHECKING
 
 from ontogr_mem.data_models.clock import Clock
-from ontogr_mem.data_models.tenant import validate_tenant_id
 from ontogr_mem.data_models.timestamps import to_micros
 from ontogr_mem.errors import StoreError
 from ontogr_mem.relational_store.audit.chain import (
@@ -20,6 +19,7 @@ from ontogr_mem.relational_store.audit.rows import (
     audit_row_from_row,
 )
 from ontogr_mem.relational_store.engine import pg_connection
+from ontogr_mem.tenant import validate_tenant_id
 
 
 if TYPE_CHECKING:

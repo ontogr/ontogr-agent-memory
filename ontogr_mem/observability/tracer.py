@@ -21,6 +21,7 @@ class SpanName(StrEnum):
     WRITE = "memory.write"
     RETRIEVE = "memory.retrieve"
     EXPORT = "memory.export"
+    TASK = "task.run"
     FORGET = "memory.forget"
     HISTORY = "memory.history"
     LLM_COMPLETE = "llm.complete"

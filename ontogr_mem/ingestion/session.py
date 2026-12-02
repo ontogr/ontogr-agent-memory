@@ -15,6 +15,7 @@ from ontogr_mem.models.common import GraphKey
 from ontogr_mem.models.records import ClaimedTask
 from ontogr_mem.models.tasks import ErrorBody, TaskResult
 from ontogr_mem.projection.projector import OutboxProjector
+from ontogr_mem.request_context import current_context
 
 
 class GraphTaskSession:
@@ -165,9 +166,18 @@ class GraphTaskSession:
         """Mark the source episode processed and complete the task.
 
         Args:
-            result: Result reported to the caller.
+            result: Result reported to the caller. Token and embedding counts of the
+                bound request are added to its counts unless the result sets them.
             error: Failure of a step after the commit, which makes the task partial.
         """
+        context = current_context()
+        if context is not None:
+            counts = dict(result.counts or {})
+            usage = context.usage
+            counts.setdefault("input_tokens", usage.tokens_in)
+            counts.setdefault("output_tokens", usage.tokens_out)
+            counts.setdefault("embedding_calls", usage.embedding_calls)
+            result = result.model_copy(update={"counts": counts})
 
         def finish(transaction: MemoryStoreTransaction) -> None:
             self.require_task_lease(transaction)

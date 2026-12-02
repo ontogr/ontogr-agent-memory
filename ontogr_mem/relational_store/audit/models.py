@@ -7,7 +7,7 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import TypeAlias
 
-from ontogr_mem.data_models.tenant import validate_tenant_id
+from ontogr_mem.tenant import validate_tenant_id
 
 
 AuditDetailValue: TypeAlias = str | int | bool | None

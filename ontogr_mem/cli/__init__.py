@@ -19,7 +19,6 @@ from ontogr_mem.cli.data import clear_tenant_command, list_tenants_text
 from ontogr_mem.cli.doctor import run_doctor
 from ontogr_mem.cli.warm import warm_model
 from ontogr_mem.client import AsyncMemory
-from ontogr_mem.data_models.tenant import TENANT_ID_PATTERN
 from ontogr_mem.errors import (
     AgentMemoryError,
     ConfigurationError,
@@ -42,16 +41,15 @@ from ontogr_mem.store_urls import (
     parse_state_url,
     require_explicit_tenant,
 )
+from ontogr_mem.tenant import InvalidTenantError, validate_tenant_id
 
 
 def _tenant_id_argument(value: str) -> str:
     """Validate a tenant id argument with the rule AsyncMemory enforces."""
-    if not TENANT_ID_PATTERN.fullmatch(value):
-        raise argparse.ArgumentTypeError(
-            f"invalid tenant id {value!r}: "
-            "use 1 to 60 letters, digits, dashes or underscores"
-        )
-    return value
+    try:
+        return validate_tenant_id(value)
+    except InvalidTenantError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
 
 
 async def _chat(tenant: str | None) -> None:

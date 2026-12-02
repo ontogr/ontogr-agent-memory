@@ -2,8 +2,8 @@
 
 import pytest
 
-from ontogr_mem.data_models import InvalidTenantError, validate_tenant_id
 from ontogr_mem.errors import AgentMemoryError
+from ontogr_mem.tenant import InvalidTenantError, validate_tenant_id
 
 
 class TestValidateTenantId:

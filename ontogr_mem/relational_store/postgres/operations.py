@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from ontogr_mem.data_models.clock import Clock
-from ontogr_mem.data_models.tenant import validate_tenant_id
 from ontogr_mem.data_models.timestamps import OPEN_MICROS, to_micros
 from ontogr_mem.data_models.usage import OperationUsage
 from ontogr_mem.relational_store.engine import pg_connection
@@ -22,6 +21,7 @@ from ontogr_mem.relational_store.operations.rows import (
     OPERATION_COLUMNS,
     record_from_row,
 )
+from ontogr_mem.tenant import validate_tenant_id
 
 
 if TYPE_CHECKING:

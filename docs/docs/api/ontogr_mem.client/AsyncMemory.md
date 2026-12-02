@@ -6,7 +6,7 @@ sidebar_label: AsyncMemory
 # `ontogr_mem.client.AsyncMemory` \{#ontogr_mem-client-AsyncMemory}
 
 ```python
-AsyncMemory(tenant:str, *, llm:Model | None = None, small_llm:Model | None = None, embedder:Embedder | None = None, cross_encoder:CrossEncoder | None = None, settings:MemorySettings | None = None, run_worker:bool = True, worker_concurrency:int = 4, principal:Principal | None = None) -> None
+AsyncMemory(tenant:str, *, llm:Model | None = None, small_llm:Model | None = None, embedder:Embedder | None = None, cross_encoder:CrossEncoder | None = None, settings:MemorySettings | None = None, run_worker:bool = True, worker_concurrency:int = 4, principal:Principal | None = None, tracer:Tracer | None = None) -> None
 ```
 
 Open memory for one tenant.

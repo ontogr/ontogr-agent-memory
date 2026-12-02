@@ -1,13 +1,13 @@
 """In-memory audit log implementation."""
 
 from ontogr_mem.data_models.clock import Clock
-from ontogr_mem.data_models.tenant import validate_tenant_id
 from ontogr_mem.relational_store.audit.chain import (
     GENESIS_HASH,
     chain_hash,
     first_broken_seq,
 )
 from ontogr_mem.relational_store.audit.models import AuditEntry, AuditRow
+from ontogr_mem.tenant import validate_tenant_id
 
 
 class MemoryAuditLog:
