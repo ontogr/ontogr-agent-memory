@@ -79,15 +79,6 @@ missing tenant, object, and grant alike, so a caller cannot probe tenant ids. An
 agent principal has a `parent_id`, and `Principal.is_within` checks that its grants
 stay within its parent's grants.
 
-## Type identity for custom resolvers
-
-Ontology type ids define entity compatibility and identity. Custom resolver
-integrations must provide the active ontology's `TypeLinks` when they call
-`resolve`, `deduplicate`, or `merge`. Use `resolver.linked(links)` to bind one
-ontology snapshot for consolidation operations. Entity records must include
-`ontology_type_id`; use `0` for the `Unknown` type. See
-[The ontology](../concepts/ontology.mdx).
-
 ## Using components directly
 
 `AsyncMemory` is the high-level facade, but each component defines an async

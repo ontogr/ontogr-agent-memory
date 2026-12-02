@@ -44,10 +44,5 @@ ontology type merges and treats sibling or unrelated types as distinct.
 Identity attributes declared on a type are inherited from parent types. Shared
 identity values can confirm a match, and conflicting values prevent a merge.
 
-Custom resolver integrations must provide the active ontology's `TypeLinks`
-when they call `resolve`, `deduplicate`, or `merge`. Use `resolver.linked(links)`
-to bind one ontology snapshot for consolidation operations, and include
-`ontology_type_id` on entity records; use `0` for the Unknown type.
-
 To declare an ontology for a tenant, follow
 [Declare an ontology](../guides/declare-an-ontology.mdx).

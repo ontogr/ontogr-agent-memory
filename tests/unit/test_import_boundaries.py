@@ -92,7 +92,6 @@ class TestImportBoundaries:
                 "ingestion",
                 "llm",
                 "ontology",
-                "resolution",
                 "vectorstore",
             }}
 

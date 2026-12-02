@@ -26,12 +26,14 @@ back the fact.
 In the default two-pass mode, entity extraction and fact extraction run
 separately over the same episode. `MEMORY_EXTRACTION_MODE=combined` requests
 both in one pass. The ontology supplies the allowed types, and resolution links
-each name to a canonical entity through a ladder:
+each name to a canonical entity in these steps:
 
-1. a URI match,
-2. a strict key or alias match,
-3. a fuzzy Jaccard match,
-4. a model verdict for the remaining ambiguous pairs.
+1. an identity match on the type's identity attributes,
+2. a single exact match on the normalized name,
+3. a fuzzy match when the Jaccard similarity of the name shingles is at least 0.9,
+4. a model verdict that picks one of the similar candidates, or none.
+
+A name that no step matches becomes a new entity.
 
 A name that cannot be found in the episode is discarded. A failed model call
 ends the extraction with `llm_unavailable`; an invalid reply gets two re-asks.

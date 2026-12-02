@@ -62,9 +62,9 @@ jobs:
             paths: tests/integration/observability
             services: ""
             timeout: 10
-          # Client, resolution, and core memory service tests.
+          # Client and core memory service tests.
           - name: service-client-resolution
-            paths: tests/integration/client tests/integration/resolution
+            paths: tests/integration/client
             services: falkordb neo4j
             workers: "0"
             timeout: 15
@@ -103,7 +103,6 @@ jobs:
               --ignore=tests/integration/observability
               --ignore=tests/integration/ontology
               --ignore=tests/integration/relational_store
-              --ignore=tests/integration/resolution
               --ignore=tests/integration/server
               --ignore=tests/integration/service
               --ignore=tests/integration/vectorstore
@@ -127,7 +126,6 @@ jobs:
               --ignore=tests/integration/observability
               --ignore=tests/integration/ontology
               --ignore=tests/integration/relational_store
-              --ignore=tests/integration/resolution
               --ignore=tests/integration/server
               --ignore=tests/integration/service
               --ignore=tests/integration/vectorstore
