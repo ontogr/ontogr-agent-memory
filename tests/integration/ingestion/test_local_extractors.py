@@ -4,14 +4,6 @@ from collections.abc import Sequence
 
 import pytest
 
-from ontogr_mem.data_models import (
-    UNKNOWN_TYPE_ID,
-    EntityType,
-    Episode,
-    ExtractedEntity,
-    Method,
-    TypeCatalog,
-)
 from ontogr_mem.errors import AgentMemoryError
 from ontogr_mem.ingestion.extractors import (
     CompositeExtractor,
@@ -24,6 +16,14 @@ from ontogr_mem.ingestion.extractors import (
     SpacyExtractor,
     Trigger,
 )
+from ontogr_mem.ingestion.extractors.types import (
+    UNKNOWN_TYPE_ID,
+    EntityType,
+    ExtractedEntity,
+    Method,
+    TypeCatalog,
+)
+from ontogr_mem.models.episodes import Episode
 from tests.support.episodes import make_episode
 
 
@@ -112,7 +112,7 @@ class FakeModelExtractor(EntityExtractor):
                     type_id=type_id,
                     confidence=confidence,
                     method=Method.LLM,
-                    episode_id=episode.id,
+                    episode_id=episode.uuid,
                     spans=((start, start + len(name)),) if start >= 0 else (),
                 )
             )

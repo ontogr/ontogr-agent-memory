@@ -6,8 +6,8 @@ from collections.abc import Iterable
 from typing import Any, ClassVar
 
 from ontogr_mem._extras import import_extra
-from ontogr_mem.data_models import Method, TypeCatalog
 from ontogr_mem.ingestion.extractors.ports import RawSpan, SpanEntityExtractor
+from ontogr_mem.ingestion.extractors.types import Method, TypeCatalog
 
 
 class SpacyExtractor(SpanEntityExtractor):

@@ -8,16 +8,16 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import ClassVar
 
-from ontogr_mem.data_models import (
+from ontogr_mem.ingestion.extractors.types import (
     UNKNOWN_TYPE_ID,
-    Episode,
     ExtractedEntity,
     Method,
     Span,
     TypeCatalog,
     Usage,
+    normalize_name,
 )
-from ontogr_mem.data_models.text import normalize_name
+from ontogr_mem.models.episodes import Episode
 
 
 log = logging.getLogger(__name__)
@@ -218,7 +218,7 @@ class SpanEntityExtractor(EntityExtractor):
                     type_id=type_id,
                     confidence=min(1.0, score),
                     method=self.method,
-                    episode_id=episode.id,
+                    episode_id=episode.uuid,
                     spans=tuple(sorted(spans)),
                 )
                 for n, ((_, type_id), (spans, score, name)) in enumerate(groups.items())

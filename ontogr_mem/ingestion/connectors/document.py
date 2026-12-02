@@ -1,15 +1,15 @@
 """Document connector: one document, one document write."""
 
+import hashlib
 from dataclasses import dataclass
 from datetime import datetime
 
-from ontogr_mem.data_models import stable_id
 from ontogr_mem.ingestion.connectors.base import DocumentSubmission
 
 
 def doc_id(uri: str) -> str:
-    """Return the document id: a hash of the uri."""
-    return stable_id(uri)
+    """Return the document id: the first 32 hex characters of the uri's SHA-256."""
+    return hashlib.sha256(uri.encode()).hexdigest()[:32]
 
 
 @dataclass(frozen=True, slots=True)

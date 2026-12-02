@@ -2,7 +2,6 @@
 
 from collections.abc import Sequence
 
-from ontogr_mem.data_models import Episode, TypeCatalog
 from ontogr_mem.ingestion.extractors.overlaps import resolve_overlaps
 from ontogr_mem.ingestion.extractors.ports import (
     EntityExtractor,
@@ -12,6 +11,8 @@ from ontogr_mem.ingestion.extractors.ports import (
     evaluate_triggers,
     text_of,
 )
+from ontogr_mem.ingestion.extractors.types import TypeCatalog
+from ontogr_mem.models.episodes import Episode
 
 
 class FallbackExtractor(EntityExtractor):

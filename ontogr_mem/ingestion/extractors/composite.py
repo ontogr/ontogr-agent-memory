@@ -4,12 +4,6 @@ import asyncio
 import logging
 from collections.abc import Sequence
 
-from ontogr_mem.data_models import (
-    Episode,
-    ExtractedEntity,
-    TypeCatalog,
-    Usage,
-)
 from ontogr_mem.errors import AgentMemoryError
 from ontogr_mem.ingestion.extractors.overlaps import resolve_overlaps
 from ontogr_mem.ingestion.extractors.ports import (
@@ -20,6 +14,8 @@ from ontogr_mem.ingestion.extractors.ports import (
     language_of,
     text_of,
 )
+from ontogr_mem.ingestion.extractors.types import ExtractedEntity, TypeCatalog, Usage
+from ontogr_mem.models.episodes import Episode
 
 
 log = logging.getLogger(__name__)

@@ -43,18 +43,17 @@ def run_clean(code: str) -> subprocess.CompletedProcess[str]:
 class TestImportBoundaries:
     """Importing the package must stay light and free of optional extras."""
 
-    def test_data_models_loads_no_other_package_module(self):
-        """data_models may load only the package root and the error module."""
+    def test_tenant_loads_no_other_package_module(self):
+        """The tenant module loads only the package root and the error module."""
         result = run_clean(
             """
             import sys
-            import ontogr_mem.data_models
-            allowed = {"ontogr_mem", "ontogr_mem.errors"}
+            import ontogr_mem.tenant
+            allowed = {"ontogr_mem", "ontogr_mem.errors", "ontogr_mem.tenant"}
             extra = sorted(
                 name for name in sys.modules
                 if name.startswith("ontogr_mem")
                 and name not in allowed
-                and not name.startswith("ontogr_mem.data_models")
             )
             print(extra)
             sys.exit(1 if extra else 0)
@@ -183,7 +182,7 @@ class TestImportBoundaries:
                     for name in imports
                 ), path
 
-    def test_components_data_models_and_stores_do_not_import_service(self):
+    def test_components_and_stores_do_not_import_service(self):
         """Nothing outside the service package loads the service package."""
         result = run_clean(
             f"""
