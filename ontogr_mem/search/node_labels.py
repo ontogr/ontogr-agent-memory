@@ -4,7 +4,7 @@ from ontogr_mem.memory_store.ports import MemoryStore
 from ontogr_mem.models.common import GraphKey
 from ontogr_mem.models.ontology import Ontology
 from ontogr_mem.models.search import SearchFilters
-from ontogr_mem.ontology.service import OntologyService
+from ontogr_mem.ontology import OntologyService
 
 
 async def expand_node_labels(
