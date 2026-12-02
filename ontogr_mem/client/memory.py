@@ -1,6 +1,5 @@
 """The async Memory client for one Tenant."""
 
-import logging
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from datetime import datetime
@@ -13,10 +12,9 @@ from ontogr_mem.data_models.tenant import validate_tenant_id
 from ontogr_mem.errors import StoreInUseError
 from ontogr_mem.llm.config import LLMConfig
 from ontogr_mem.llm.models import RoleModels, build_models
-from ontogr_mem.llm.roles import ModelRole
 from ontogr_mem.ontology.loader import OntologySource, load_ontology
 from ontogr_mem.relational_store.config import StateSettings
-from ontogr_mem.requirements import TEXT_WRITE_ROLES, check_requirements
+from ontogr_mem.requirements import check_requirements
 from ontogr_mem.server.lock import ServerLock
 from ontogr_mem.service.bootstrap import ServiceSettings, open_service
 from ontogr_mem.service.contracts import (
@@ -202,7 +200,7 @@ class Memory:
                         store_lock.acquire()
                     except OSError as error:
                         raise StoreInUseError(
-                            "SQLite store is already in use; use Memory.connect"
+                            "SQLite store is already in use; use RemoteMemory.connect"
                         ) from error
                     resources.callback(store_lock.release)
                 embedding_settings = EmbeddingSettings() if embedder is None else None
@@ -240,59 +238,6 @@ class Memory:
                 yield cls(
                     runtime.service, tenant=selected_tenant, models=selected_models
                 )
-
-        return managed()
-
-    @classmethod
-    def connect(
-        cls, *, tenant: str = "default", models: RoleModels | None = None
-    ) -> AbstractAsyncContextManager["Memory"]:
-        """Attach to the shared memory server for one tenant."""
-
-        @asynccontextmanager
-        async def managed() -> AsyncGenerator[Memory]:
-            selected_tenant = validate_tenant_id(tenant)
-            state_settings = StateSettings()
-            service_settings = ServiceSettings()
-            embedding_settings = EmbeddingSettings()
-            llm_config = LLMConfig()
-            async with AsyncExitStack() as resources:
-                selected_models = models
-                if selected_models is None:
-                    selected_models = build_models()
-                    resources.push_async_callback(selected_models.aclose)
-                from ontogr_mem.client.remote import RemoteService  # noqa: PLC0415
-                from ontogr_mem.server.entry import ensure_server  # noqa: PLC0415
-
-                endpoint = await ensure_server(
-                    graph_url=service_settings.graph_url.get_secret_value(),
-                    state_url=state_settings.url.get_secret_value(),
-                )
-                if not all(
-                    endpoint.roles.get(role.value, False) for role in TEXT_WRITE_ROLES
-                ):
-                    logging.getLogger(__name__).warning(
-                        "Memory server lacks a configured extraction role."
-                    )
-                client_roles = {
-                    role.value: selected_models.configured(role)
-                    for role in TEXT_WRITE_ROLES
-                }
-                if (
-                    endpoint.roles != client_roles
-                    or endpoint.embedding_model != embedding_settings.model
-                    or endpoint.llm_model != llm_config.resolve(ModelRole.ANSWER).model
-                ):
-                    logging.getLogger(__name__).warning(
-                        "Memory client settings differ from the connected server."
-                    )
-                remote = await RemoteService.open(
-                    url=endpoint.url,
-                    token=endpoint.token,
-                    tenant=selected_tenant,
-                )
-                resources.push_async_callback(remote.aclose)
-                yield cls(remote, tenant=selected_tenant, models=selected_models)
 
         return managed()
 

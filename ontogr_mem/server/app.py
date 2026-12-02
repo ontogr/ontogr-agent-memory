@@ -9,7 +9,7 @@ import secrets
 import socket
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import AsyncExitStack
 from datetime import UTC, datetime
 from pathlib import Path
@@ -19,16 +19,31 @@ from urllib.request import Request, urlopen
 
 from pydantic import SecretStr
 
-from ontogr_mem.client import Memory
-from ontogr_mem.data_models.tenant import validate_tenant_id
-from ontogr_mem.llm import build_models
-from ontogr_mem.llm.config import LLMConfig
-from ontogr_mem.llm.roles import ModelRole
+from ontogr_mem import __version__
+from ontogr_mem._extras import import_extra
+from ontogr_mem.client.async_memory import AsyncMemory
+from ontogr_mem.defaults import DEFAULT_GRAPH_ID
+from ontogr_mem.errors import ConfigurationError, InvalidRequestError, NotFoundError
+from ontogr_mem.inference.embedders import select_embedder
+from ontogr_mem.inference.ports import Embedder
 from ontogr_mem.mcp_server.settings import McpSettings
+from ontogr_mem.models.ontology import (
+    EdgeSourceTarget,
+    EdgeType,
+    EntityProperty,
+    EntityType,
+    Ontology,
+)
+from ontogr_mem.ontology.declaration import (
+    EntityDeclaration,
+    OntologyDeclaration,
+    RelationDeclaration,
+)
 from ontogr_mem.ontology.loader import load_ontology
+from ontogr_mem.ontology.models import RelationKind
+from ontogr_mem.ontology.service import OntologyValidator
 from ontogr_mem.paths import data_directory, ensure_directory
-from ontogr_mem.relational_store.config import StateSettings
-from ontogr_mem.requirements import TEXT_WRITE_ROLES
+from ontogr_mem.requirements import check_requirements
 from ontogr_mem.server.files import (
     read_server_info,
     write_server_info,
@@ -36,23 +51,18 @@ from ontogr_mem.server.files import (
 )
 from ontogr_mem.server.lock import ServerLock
 from ontogr_mem.server.settings import ServerSettings
-from ontogr_mem.service.access.settings import StdioSettings
-from ontogr_mem.service.bootstrap import ServiceSettings, open_service
-from ontogr_mem.service.errors import InvalidArgumentError
-from ontogr_mem.store_urls import SqliteTarget, parse_state_url
-from ontogr_mem.vectorstore.builtin import (
-    EndpointEmbedder,
-    LocalEmbedder,
-    select_embedder,
-)
+from ontogr_mem.settings import MemorySettings
+from ontogr_mem.store_urls import SqliteTarget, parse_graph_url, parse_state_url
 from ontogr_mem.vectorstore.builtin.settings import EmbeddingSettings
-from ontogr_mem.vectorstore.embedder import Embedder
-from ontogr_mem.vectorstore.source import EmbedderSource
 
 
 # Exit statuses returned by serve() and consumed by the CLI.
 SERVER_ALREADY_RUNNING = 75
 SERVER_DRAIN_INCOMPLETE = 79
+
+_UNFINISHED_STATUSES = ("pending", "processing")
+_DRAIN_SECONDS = 30.0
+_UNSUPPORTED_TYPE_FIELDS = ("aliases", "renamed_from", "merged_into")
 
 logger = logging.getLogger(__name__)
 
@@ -91,12 +101,169 @@ def _loopback(host: str) -> bool:
         return False
 
 
+def _uses_unsupported(item: EntityDeclaration | RelationDeclaration) -> bool:
+    """Return whether a declared type sets a field that the tenant default lacks."""
+    return any(getattr(item, name) for name in _UNSUPPORTED_TYPE_FIELDS)
+
+
+def declared_types(
+    declaration: OntologyDeclaration,
+) -> tuple[list[EntityType], list[EdgeType]]:
+    """Convert a declared ontology to the entity and edge types of a tenant default.
+
+    Raises:
+        ConfigurationError: If the declaration uses a field that the tenant
+            default cannot store, such as aliases or a merge target, or if the
+            converted types break a tenant default rule.
+    """
+    entity_types: list[EntityType] = []
+    for entity in declaration.entities:
+        if entity.deprecated or entity.parent or _uses_unsupported(entity):
+            raise ConfigurationError(
+                f"entity {entity.label} uses a field the server cannot store",
+                "ontology",
+            )
+        identity = list(entity.identity_attributes)
+        # Identity values are compared as normalized text, so each identity
+        # attribute is a text property of its entity type.
+        properties = [EntityProperty(name=name, type="text") for name in identity]
+        if identity:
+            entity_types.append(
+                EntityType(
+                    name=entity.label,
+                    description=entity.description or None,
+                    properties=properties,
+                    identity_properties=identity,
+                )
+            )
+        else:
+            entity_types.append(
+                EntityType(
+                    name=entity.label,
+                    description=entity.description or None,
+                    properties=properties,
+                )
+            )
+    edge_types: list[EdgeType] = []
+    for relation in declaration.relations:
+        if (
+            relation.deprecated
+            or relation.symmetric
+            or relation.kind is RelationKind.JUDGED
+            or _uses_unsupported(relation)
+        ):
+            raise ConfigurationError(
+                f"relation {relation.label} uses a field the server cannot store",
+                "ontology",
+            )
+        cardinality = "single" if relation.kind is RelationKind.SINGLE else "multi"
+        edge_types.append(
+            EdgeType(
+                name=relation.label,
+                description=relation.description or None,
+                source_targets=[
+                    EdgeSourceTarget(source=pattern.source, target=pattern.target)
+                    for pattern in relation.patterns
+                ],
+                cardinality=cardinality,
+            )
+        )
+    try:
+        OntologyValidator().validate(entity_types=entity_types, edge_types=edge_types)
+    except InvalidRequestError as error:
+        raise ConfigurationError(error.message, error.param) from error
+    return entity_types, edge_types
+
+
+def _canonical(ontology: Ontology) -> dict[str, Any]:
+    """Return the declared types in a fixed order, without storage metadata.
+
+    The version and the inherited flag describe where an ontology is stored, so
+    they are left out. Declaration order does not change the types, so it is
+    left out too.
+    """
+    entity_types = [
+        entity.model_copy(
+            update={
+                "properties": sorted(entity.properties, key=lambda item: item.name),
+                "identity_properties": sorted(entity.identity_properties),
+            }
+        )
+        for entity in sorted(ontology.entity_types, key=lambda item: item.name)
+    ]
+    edge_types = [
+        edge.model_copy(
+            update={
+                "properties": sorted(edge.properties, key=lambda item: item.name),
+                "source_targets": sorted(
+                    edge.source_targets,
+                    key=lambda pattern: (pattern.source or "", pattern.target or ""),
+                ),
+            }
+        )
+        for edge in sorted(ontology.edge_types, key=lambda item: item.name)
+    ]
+    return Ontology(entity_types=entity_types, edge_types=edge_types).model_dump(
+        mode="json"
+    )
+
+
+async def apply_default_ontology(
+    memory: AsyncMemory, *, entity_types: list[EntityType], edge_types: list[EdgeType]
+) -> bool:
+    """Store the tenant default unless the stored default already has these types.
+
+    Storing a default writes a new ontology version, which makes existing episodes
+    stale. Starting the server again with the same file must therefore not store it.
+
+    Returns:
+        True when a new default version was stored, False when nothing changed.
+    """
+    current = await memory.ontology.get_default()
+    candidate = Ontology(entity_types=entity_types, edge_types=edge_types)
+    if _canonical(current) == _canonical(candidate):
+        return False
+    await memory.ontology.set_default(entity_types=entity_types, edge_types=edge_types)
+    return True
+
+
+async def _has_unfinished_tasks(memories: Sequence[AsyncMemory]) -> bool:
+    """Return whether any tenant the server opened has a pending or running task."""
+    for memory in memories:
+        for status in _UNFINISHED_STATUSES:
+            page = await memory.task.list(status=status)
+            if page.items:
+                return True
+    return False
+
+
+async def _drain(memories: Sequence[AsyncMemory]) -> bool:
+    """Wait for unfinished tasks to finish, up to the drain limit.
+
+    Returns:
+        True when no task is left unfinished, False when the limit passed first.
+    """
+    deadline = asyncio.get_running_loop().time() + _DRAIN_SECONDS
+    while await _has_unfinished_tasks(memories):
+        if asyncio.get_running_loop().time() >= deadline:
+            return False
+        await asyncio.sleep(0.5)
+    return True
+
+
+async def _graph_uuid(memory: AsyncMemory) -> str:
+    """Return the UUID of the shared default graph, creating it on first use."""
+    try:
+        graph = await memory.graph.lookup(graph_id=DEFAULT_GRAPH_ID)
+    except NotFoundError:
+        graph = await memory.graph.create(graph_id=DEFAULT_GRAPH_ID)
+    return graph.uuid
+
+
 async def serve(  # noqa: C901, PLR0912, PLR0915
     *, mcp_settings: McpSettings, server_settings: ServerSettings
 ) -> int:
     """Serve the shared MCP endpoint and own its state-store locks."""
-    from ontogr_mem._extras import import_extra  # noqa: PLC0415
-
     import_extra("fastmcp", "mcp")
     import_extra("starlette", "mcp")
 
@@ -104,7 +271,7 @@ async def serve(  # noqa: C901, PLR0912, PLR0915
     from starlette.requests import Request  # noqa: PLC0415
     from starlette.responses import JSONResponse, Response  # noqa: PLC0415
 
-    from ontogr_mem.mcp_server.server import build_server  # noqa: PLC0415
+    from ontogr_mem.mcp_server.server import GraphScope, build_server  # noqa: PLC0415
 
     directory = data_directory()
     ensure_directory(directory)
@@ -118,10 +285,20 @@ async def serve(  # noqa: C901, PLR0912, PLR0915
     info_path = directory / "server.json"
     process_id = os.getpid()
     try:
-        service_settings = ServiceSettings()
-        state_settings = StateSettings()
-        llm_config = LLMConfig()
-        state_target = parse_state_url(state_settings.url.get_secret_value())
+        memory_settings = MemorySettings()
+        state_target = parse_state_url(memory_settings.state_url)
+        check_requirements(
+            models=None,
+            graph=parse_graph_url(memory_settings.graph_url),
+            state=state_target,
+            embedding=EmbeddingSettings(),
+            mcp=True,
+        ).raise_for_missing(subcommand="server run")
+        ontology_types = (
+            declared_types(load_ontology(mcp_settings.ontology))
+            if mcp_settings.ontology
+            else None
+        )
         if isinstance(state_target, SqliteTarget):
             store_lock = ServerLock(Path(f"{state_target.path}.lock"))
             try:
@@ -129,47 +306,52 @@ async def serve(  # noqa: C901, PLR0912, PLR0915
             except OSError:
                 return SERVER_ALREADY_RUNNING
             store_lock_acquired = True
-        models = build_models(llm_config)
-        ontology = (
-            load_ontology(mcp_settings.ontology) if mcp_settings.ontology else None
-        )
-        embedding_settings = EmbeddingSettings()
         async with AsyncExitStack() as resources:
-            resources.push_async_callback(models.aclose)
+            scopes: dict[str, GraphScope] = {}
+            scope_lock = asyncio.Lock()
+            loaded: list[Embedder] = []
+            embedder_lock = asyncio.Lock()
 
-            async def load_embedder() -> Embedder:
-                embedder = await select_embedder(embedding_settings)
-                if isinstance(embedder, (EndpointEmbedder, LocalEmbedder)):
-                    resources.push_async_callback(embedder.aclose)
-                return embedder
+            async def shared_embedder() -> Embedder:
+                """Load the embedder once, on the first tenant that needs it."""
+                async with embedder_lock:
+                    if not loaded:
+                        loaded.append(
+                            await asyncio.to_thread(select_embedder, memory_settings)
+                        )
+                    return loaded[0]
 
-            embedder_source = EmbedderSource(load_embedder)
-            runtime = await resources.enter_async_context(
-                open_service(
-                    service_settings,
-                    state_settings=state_settings,
-                    models=models,
-                    embedder=embedder_source,
-                    ontology=ontology,
-                    ontology_tenant=mcp_settings.tenant or "default",
-                )
-            )
-            views: dict[str, Memory] = {}
-            fixed_tenant = validate_tenant_id(mcp_settings.tenant or "default")
+            fixed_tenant = mcp_settings.tenant or "default"
             loopback = _loopback(mcp_settings.host)
 
-            def memory_for_request(requested: str | None) -> Memory:
-                tenant = validate_tenant_id(requested or fixed_tenant)
+            def opened_memories() -> list[AsyncMemory]:
+                return [scope.memory for scope in scopes.values()]
+
+            async def open_scope(tenant: str) -> GraphScope:
+                memory = AsyncMemory(
+                    tenant,
+                    settings=memory_settings,
+                    embedder=await shared_embedder(),
+                )
+                await resources.enter_async_context(memory)
+                if tenant == fixed_tenant and ontology_types is not None:
+                    entity_types, edge_types = ontology_types
+                    await apply_default_ontology(
+                        memory, entity_types=entity_types, edge_types=edge_types
+                    )
+                graph_uuid = await _graph_uuid(memory)
+                return GraphScope(memory=memory, graph_uuid=graph_uuid)
+
+            async def scope_for_request(requested: str | None) -> GraphScope:
+                tenant = requested or fixed_tenant
                 if not loopback and tenant != fixed_tenant:
-                    raise InvalidArgumentError(
-                        f"This server is fixed to tenant {fixed_tenant}",
-                        hint=f"Use MEMORY_MCP_TENANT={fixed_tenant}",
+                    raise InvalidRequestError(
+                        f"This server is fixed to tenant {fixed_tenant}."
                     )
-                if tenant not in views:
-                    views[tenant] = Memory(
-                        runtime.service, tenant=tenant, models=models
-                    )
-                return views[tenant]
+                async with scope_lock:
+                    if tenant not in scopes:
+                        scopes[tenant] = await open_scope(tenant)
+                return scopes[tenant]
 
             token = (
                 mcp_settings.api_key.get_secret_value()
@@ -188,7 +370,11 @@ async def serve(  # noqa: C901, PLR0912, PLR0915
             # A generated token must also protect the HTTP routes and MCP endpoint.
             if token and settings.api_key is None:
                 settings = settings.model_copy(update={"api_key": SecretStr(token)})
-            server = build_server(memory_for_request, settings=settings)
+            # Text writes need a language model. Without one, add_memory is not listed.
+            text_writes = bool(memory_settings.llm_model)
+            server = build_server(
+                scope_for_request, settings=settings, text_writes=text_writes
+            )
             stop_event = asyncio.Event()
             last_request = time.monotonic()
             port = mcp_settings.port
@@ -202,22 +388,15 @@ async def serve(  # noqa: C901, PLR0912, PLR0915
                     request.headers.get("authorization", ""), f"Bearer {token}"
                 ):
                     return Response(status_code=401)
-                embedder = embedder_source.state.value
-                loaded = embedder_source.embedder
                 return JSONResponse(
                     {
-                        "version": __import__("ontogr_mem").__version__,
+                        "version": __version__,
                         "pid": process_id,
                         "store": state_target.identity(),
-                        "embedder": embedder,
-                        "roles": {
-                            role: models.configured(role) for role in TEXT_WRITE_ROLES
-                        },
-                        "embedding_model": embedding_settings.model,
-                        "llm_model": llm_config.resolve(ModelRole.ANSWER).model,
-                        "dimension": loaded.dim
-                        if embedder == "ready" and loaded is not None
-                        else None,
+                        "embedder": "ready" if loaded else "not_loaded",
+                        "embedding_model": (loaded[0].model_name if loaded else None),
+                        "dimension": loaded[0].dimensions if loaded else None,
+                        "llm_model": memory_settings.llm_model,
                         "ontology": (
                             mcp_settings.ontology.name
                             if mcp_settings.ontology
@@ -253,7 +432,6 @@ async def serve(  # noqa: C901, PLR0912, PLR0915
                     ],
                 )
             )
-            preload = asyncio.create_task(embedder_source())
             try:
                 deadline = time.monotonic() + 30
                 while time.monotonic() < deadline:
@@ -277,7 +455,7 @@ async def serve(  # noqa: C901, PLR0912, PLR0915
                     {
                         "pid": process_id,
                         "port": port,
-                        "version": __import__("ontogr_mem").__version__,
+                        "version": __version__,
                         "store": state_target.identity(),
                         "started_at": datetime.now(UTC).isoformat(),
                     },
@@ -293,14 +471,9 @@ async def serve(  # noqa: C901, PLR0912, PLR0915
                             < server_settings.idle_minutes * 60
                         ):
                             continue
-                        status = await runtime.service.get_status(
-                            StdioSettings().to_principal()
-                        )
-                        if status.queued_jobs == 0:
+                        if not await _has_unfinished_tasks(opened_memories()):
                             break
-                drain_task = asyncio.create_task(runtime.service.drain())
-                _done, pending = await asyncio.wait({drain_task}, timeout=30)
-                if pending:
+                if not await _drain(opened_memories()):
                     logger.warning(
                         "server drain timed out after 30 seconds; "
                         "pending jobs remain and will be recovered on next start"
@@ -311,11 +484,9 @@ async def serve(  # noqa: C901, PLR0912, PLR0915
                         file=sys.stderr,
                     )
                     return SERVER_DRAIN_INCOMPLETE
-                drain_task.result()
             finally:
                 task.cancel()
-                preload.cancel()
-                await asyncio.gather(task, preload, return_exceptions=True)
+                await asyncio.gather(task, return_exceptions=True)
                 current = read_server_info(info_path)
                 if current and current.get("pid") == process_id:
                     info_path.unlink(missing_ok=True)

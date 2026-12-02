@@ -1,0 +1,1 @@
+Search facts by query, optionally limited to or excluding relation types. Each result is an edge with its id, which forget_memory accepts. Pass as_of or known_at to read facts at a past time.

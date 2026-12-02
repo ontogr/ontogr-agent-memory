@@ -12,7 +12,6 @@ Public async access to one Tenant's memory.
 
 - [**async_memory**](async_memory/index.md) – Async entry point for tenant-scoped memory operations.
 - [**memory**](memory/index.md) – The async Memory client for one Tenant.
-- [**remote**](remote/index.md) – MCP-backed implementation of the Memory service boundary.
 
 **Classes:**
 

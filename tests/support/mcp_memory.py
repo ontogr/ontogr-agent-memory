@@ -1,165 +1,149 @@
-"""A memory client over a canned service, for tests of the MCP tools.
+"""A canned AsyncMemory for tests of the MCP tools.
 
-``Memory`` is the real client, so tool schemas come from its real signatures. Only
-the service behind it is replaced by ``FakeMemoryService``, which records the
-requests it receives and returns the receipts, jobs and contexts a test sets.
+``FakeMemory`` exposes the namespaces the tools call (``graph`` and ``task``). Each
+operation returns a value that a test sets, raises the configured failure, and
+records the keyword arguments of the calls it receives.
 """
 
 from datetime import UTC, datetime
+from typing import Any
 
-from ontogr_mem.client.memory import Memory
-from ontogr_mem.data_models.jobs import JobState
-from ontogr_mem.llm.roles import ModelRole
-from ontogr_mem.service.contracts import (
-    AddMemory,
-    EntityOut,
-    EntityPage,
-    EntityView,
-    ErrorInfo,
-    GetEntity,
-    GetOntology,
-    InvalidateMemory,
-    JobView,
-    ListEntities,
-    ListStaleEpisodes,
-    MemoryContext,
-    OntologyView,
-    SearchMemory,
-    StaleEpisodePage,
-    WriteReceipt,
-)
-from tests.support.scripted_model import scripted_model, scripted_role_models
+from ontogr_mem.mcp_server.server import GraphScope
+from ontogr_mem.models.common import Page
+from ontogr_mem.models.context import GraphContext
+from ontogr_mem.models.edges import Edge
+from ontogr_mem.models.episodes import AddEpisodeResult, Episode
+from ontogr_mem.models.ontology import Ontology
+from ontogr_mem.models.tasks import Task
 
 
-TENANT = "acme-tenant"
+GRAPH_UUID = "11111111-1111-4111-8111-111111111111"
+EPISODE_UUID = "33333333-3333-4333-8333-333333333333"
+TASK_UUID = "22222222-2222-4222-8222-222222222222"
+TASK_TIME = datetime(2026, 1, 1, tzinfo=UTC)
 
-JOB_TIME = datetime(2026, 1, 1, tzinfo=UTC)
 
-
-def job_view(
-    status: JobState = JobState.QUEUED, error: ErrorInfo | None = None
-) -> JobView:
-    """Build a job view for an add_memory job with the given state and error."""
-    return JobView(
-        job_id="job-9",
-        tenant=TENANT,
-        op="add_memory",
+def task_record(status: str = "pending", **fields: Any) -> Task:
+    """Build a task record with the given status and extra fields."""
+    return Task(
+        uuid=TASK_UUID,
+        type="episode_extraction",
         status=status,
-        error=error,
-        created_at=JOB_TIME,
-        updated_at=JOB_TIME,
+        created_at=TASK_TIME,
+        updated_at=TASK_TIME,
+        **fields,
     )
 
 
-class FakeMemoryService:
-    """A service that returns canned results or raises a configured failure.
+def write_record() -> AddEpisodeResult:
+    """Build the episode and task that an episode write returns."""
+    episode = Episode(
+        uuid=EPISODE_UUID,
+        graph_uuid=GRAPH_UUID,
+        content="Ana works at Acme.",
+        source="text",
+        created_at=TASK_TIME,
+    )
+    return AddEpisodeResult(episode=episode, task=task_record())
+
+
+class _Graph:
+    """Answers the graph reads and writes that the MCP tools use."""
+
+    def __init__(self, owner: "FakeMemory") -> None:
+        self._owner = owner
+        self.episode = _Episodes(owner)
+        self.edge = _Edges(owner)
+
+    async def get_context(self, graph_uuid: str, **kwargs: Any) -> GraphContext:
+        """Record the read, then return the canned context or raise."""
+        self._owner.raise_failure()
+        return self._owner.context
+
+    async def search_edges(self, graph_uuid: str, **kwargs: Any) -> Page[Edge]:
+        """Record the search, then return the canned page or raise."""
+        self._owner.edge_searches.append(kwargs)
+        self._owner.raise_failure()
+        return self._owner.edges
+
+    async def get_ontology(self, graph_uuid: str) -> Ontology:
+        """Return the canned ontology or raise the configured failure."""
+        self._owner.raise_failure()
+        return self._owner.ontology
+
+
+class _Episodes:
+    def __init__(self, owner: "FakeMemory") -> None:
+        self._owner = owner
+
+    async def add(self, graph_uuid: str, **kwargs: Any) -> AddEpisodeResult:
+        """Record the write, then return the canned result or raise."""
+        self._owner.writes.append(kwargs)
+        self._owner.raise_failure()
+        return self._owner.write_result
+
+    async def list_stale(self, graph_uuid: str, **kwargs: Any) -> Page[Any]:
+        """Return an empty page or raise the configured failure."""
+        self._owner.raise_failure()
+        return Page(items=[])
+
+
+class _Edges:
+    def __init__(self, owner: "FakeMemory") -> None:
+        self._owner = owner
+
+    async def invalidate(self, graph_uuid: str, edge_uuid: str, **kwargs: Any) -> Task:
+        """Record the invalidation, then return the canned task or raise."""
+        self._owner.invalidations.append((edge_uuid, kwargs))
+        self._owner.raise_failure()
+        return self._owner.task_result
+
+
+class _Tasks:
+    def __init__(self, owner: "FakeMemory") -> None:
+        self._owner = owner
+
+    async def get(self, uuid: str) -> Task:
+        """Return the canned task or raise the configured failure."""
+        self._owner.raise_failure()
+        return self._owner.task_result
+
+
+class FakeMemory:
+    """An AsyncMemory stand-in whose results and failures the test sets.
 
     Attributes:
-        context: Result of every search.
-        entity: Result of every entity lookup.
-        receipt: Result of every write and invalidation.
-        job: Result of every job lookup.
-        failure: Exception raised by every operation, or None for no failure.
-        add_requests: Every add request received, in order.
-        search_requests: Every search request received, in order.
-        invalidate_requests: Every invalidation request received, in order.
+        context: Result of every context read.
+        ontology: Result of every ontology read.
+        task_result: Result of every task read and invalidation.
+        write_result: Result of every episode write.
+        failure: Exception raised by every operation, or None.
+        writes: Keyword arguments of every episode write, in order.
+        invalidations: Edge uuid and keyword arguments of every invalidation.
+        graph: Graph namespace.
+        task: Task namespace.
     """
 
     def __init__(self) -> None:
-        """Create a service that succeeds with empty, queued results."""
-        self.context = MemoryContext(state="none")
-        self.entity = EntityView(
-            entity=EntityOut(entity_id="entity-1", tenant=TENANT, name="Ada")
-        )
-        self.entity_page = EntityPage(entities=[])
-        self.ontology = OntologyView(
-            tenant=TENANT, version=1, entity_types=[], relation_types=[]
-        )
-        self.stale_episode_page = StaleEpisodePage(
-            tenant=TENANT, current_version=1, episodes=[]
-        )
-        self.receipt = WriteReceipt(
-            job_id="job-1", status=JobState.QUEUED, tenant=TENANT
-        )
-        self.job = job_view()
+        """Create a memory whose operations succeed with empty results."""
+        self.context = GraphContext(context="", truncated=False)
+        self.ontology = Ontology(entity_types=[], edge_types=[])
+        self.task_result = task_record()
+        self.write_result = write_record()
+        self.edges: Page[Edge] = Page(items=[])
+        self.edge_searches: list[dict[str, Any]] = []
         self.failure: Exception | None = None
-        self.add_requests: list[AddMemory] = []
-        self.search_requests: list[SearchMemory] = []
-        self.invalidate_requests: list[InvalidateMemory] = []
+        self.writes: list[dict[str, Any]] = []
+        self.invalidations: list[tuple[str, dict[str, Any]]] = []
+        self.graph = _Graph(self)
+        self.task = _Tasks(self)
 
-    async def add_memory(self, principal: object, request: AddMemory) -> WriteReceipt:
-        """Record the request, then return the canned receipt or raise."""
-        self.add_requests.append(request)
+    def raise_failure(self) -> None:
+        """Raise the configured failure, if any."""
         if self.failure is not None:
             raise self.failure
-        return self.receipt
-
-    async def search_memory(
-        self, principal: object, request: SearchMemory
-    ) -> MemoryContext:
-        """Record the request, then return the canned context or raise."""
-        self.search_requests.append(request)
-        if self.failure is not None:
-            raise self.failure
-        return self.context
-
-    async def get_entity(self, principal: object, request: GetEntity) -> EntityView:
-        """Return the canned entity view or raise."""
-        if self.failure is not None:
-            raise self.failure
-        return self.entity
-
-    async def list_entities(
-        self, principal: object, request: ListEntities
-    ) -> EntityPage:
-        """Return the canned entity page or raise the configured failure."""
-        if self.failure is not None:
-            raise self.failure
-        return self.entity_page
-
-    async def get_ontology(
-        self, principal: object, request: GetOntology
-    ) -> OntologyView:
-        """Return the canned ontology or raise the configured failure."""
-        if self.failure is not None:
-            raise self.failure
-        return self.ontology
-
-    async def stale_episodes(
-        self, principal: object, request: ListStaleEpisodes
-    ) -> StaleEpisodePage:
-        """Return the canned stale episode page or raise the configured failure."""
-        if self.failure is not None:
-            raise self.failure
-        return self.stale_episode_page
-
-    async def invalidate(
-        self, principal: object, request: InvalidateMemory
-    ) -> WriteReceipt:
-        """Record the request, then return the canned receipt or raise."""
-        self.invalidate_requests.append(request)
-        if self.failure is not None:
-            raise self.failure
-        return self.receipt
-
-    async def get_job(self, principal: object, job_id: str) -> JobView:
-        """Return the canned job or raise."""
-        if self.failure is not None:
-            raise self.failure
-        return self.job
 
 
-def build_memory(service: FakeMemoryService, *roles: ModelRole) -> Memory:
-    """Build a real memory client over the fake service.
-
-    Args:
-        service: The service behind the client.
-        *roles: Model roles to configure with a scripted model. With none, no
-            role has a model.
-
-    Returns:
-        A client for the tenant ``TENANT``.
-    """
-    model, _ = scripted_model()
-    models = scripted_role_models(**{role.value: model for role in roles})
-    return Memory(service, tenant=TENANT, models=models)
+def scope_for(memory: FakeMemory) -> GraphScope:
+    """Return a graph scope over the fake memory for the test graph."""
+    return GraphScope(memory=memory, graph_uuid=GRAPH_UUID)

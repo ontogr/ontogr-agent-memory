@@ -148,7 +148,7 @@ class TestMain:
             ),
             pytest.param(
                 ModelNotConfiguredError("no model is configured for chat"),
-                ("MEMORY_LLM_MODEL", "MEMORY_LLM_BASE_URL", "MEMORY_LLM_API_KEY"),
+                ("LLM_MODEL", "LLM_BASE_URL", "LLM_API_KEY"),
                 id="model-not-configured",
             ),
             pytest.param(

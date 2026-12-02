@@ -4,11 +4,11 @@ import pytest
 from fastmcp import Client, FastMCP
 from fastmcp.skills import SkillsClientExtension
 
+from ontogr_mem.errors import InvalidRequestError
 from ontogr_mem.mcp_server.server import build_server
 from ontogr_mem.mcp_server.settings import ALL_TOOLS, McpSettings
 from ontogr_mem.mcp_server.skills import SKILLS_ROOT, get_skill
-from ontogr_mem.service.errors import InvalidArgumentError
-from tests.support.mcp_memory import FakeMemoryService, build_memory
+from tests.support.mcp_memory import FakeMemory, scope_for
 
 
 SKILL_NAMES = ["memory-recall", "memory-write"]
@@ -17,13 +17,16 @@ SKILL_URIS = [f"skill://{name}/SKILL.md" for name in SKILL_NAMES]
 
 
 def _server(*, tools: tuple[str, ...] = ALL_TOOLS, skills_extension: bool) -> FastMCP:
-    """Build a server over a fake service with the given tools and extension."""
+    """Build a server over a fake memory with the given tools and extension."""
     settings = McpSettings(
         _env_file=None, tools=tools, api_key=None, skills_extension=skills_extension
     )
-    return build_server(
-        lambda tenant: build_memory(FakeMemoryService()), settings=settings
-    )
+    memory = FakeMemory()
+
+    async def scope_for_request(tenant):
+        return scope_for(memory)
+
+    return build_server(scope_for_request, settings=settings)
 
 
 class TestGetSkill:
@@ -43,8 +46,8 @@ class TestGetSkill:
         "name", ["nope", "../memory-write", "memory-write/../../settings", ""]
     )
     async def test_rejects_unknown_and_traversal_names(self, name):
-        """Names other than the two packaged skills raise InvalidArgumentError."""
-        with pytest.raises(InvalidArgumentError):
+        """Names other than the two packaged skills raise InvalidRequestError."""
+        with pytest.raises(InvalidRequestError):
             await get_skill(name)
 
 
@@ -115,6 +118,8 @@ class TestSkillsThroughServer:
 
         assert tool_names == [
             "search_memory",
+            "search_facts",
+            "search_claims",
             "get_entity",
             "list_entities",
             "get_ontology",

@@ -1,1 +1,1 @@
-Read the stored facts and details for an entity.
+Read one entity by its exact name, with its neighbors and the edges that connect them.

@@ -16,6 +16,7 @@ from pydantic import (
 )
 
 from ontogr_mem.errors import InvalidRequestError, UnsupportedFilterError
+from ontogr_mem.models.common import Page
 from ontogr_mem.models.edges import Edge
 from ontogr_mem.models.nodes import Node
 
@@ -368,3 +369,15 @@ class NeighborEntry(BaseModel):
 
     node: Node
     edges: list[Edge]
+
+
+class EntityDetail(BaseModel):
+    """One entity and the neighbors connected to it.
+
+    Attributes:
+        entity: The entity record.
+        neighbors: One page of neighbors and the edges that connect them.
+    """
+
+    entity: Node
+    neighbors: Page[NeighborEntry]

@@ -450,7 +450,7 @@ You need Python 3.11 or newer, Docker with Compose, and a model endpoint with an
    uv add "ontogr-mem[local]"
    ```
 
-2. Set `MEMORY_LLM_MODEL`, `MEMORY_LLM_BASE_URL` and `MEMORY_LLM_API_KEY` in your environment or in a `.env` file in the current directory. Use your provider's model name and endpoint. Supported model prefixes are `openai-chat:`, `openai-responses:` and `anthropic:`. A name without a prefix uses OpenAI-compatible chat. Do not put credentials in Git. Then run this command:
+2. Set `LLM_MODEL`, `LLM_BASE_URL` and `LLM_API_KEY` in your environment or in a `.env` file in the current directory. Use your provider's model name and endpoint. Supported model prefixes are `openai-chat:`, `openai-responses:` and `anthropic:`. A name without a prefix uses OpenAI-compatible chat. Do not put credentials in Git. Then run this command:
 
    ```bash
    uv run ontogr-mem chat --tenant default
@@ -520,8 +520,8 @@ OpenCode HTTP, instead of the local entry:
 
 The four snippets do not change between server modes. The server has two modes.
 
-- **Keyless mode** needs no language model on the server. Run the server where no global or role-specific model is configured. Removing only `MEMORY_LLM_API_KEY` does not disable a configured model.
-- **Model mode** lets the server extract facts from text. Set `MEMORY_LLM_MODEL`, `MEMORY_LLM_BASE_URL` and a model key in the per-user `server.env` file before the server starts. A host that auto-starts the server does not pass model keys in its environment, so the file is where those settings belong. Never copy a host subscription token into them or into the host's environment.
+- **Keyless mode** needs no language model on the server. Run the server where no global or role-specific model is configured. Removing only `LLM_API_KEY` does not disable a configured model.
+- **Model mode** lets the server extract facts from text. Set `LLM_MODEL`, `LLM_BASE_URL` and a model key in the per-user `server.env` file before the server starts. A host that auto-starts the server does not pass model keys in its environment, so the file is where those settings belong. Never copy a host subscription token into them or into the host's environment.
 
 Keyless mode works as follows. The host's model extracts the facts and calls `write_facts` with the source text and the facts. A `write_facts` request carries at most 1000 facts, and each text field of a fact holds at most 4096 characters. A fact may carry `subject_attributes` and `object_attributes`, each at most 10 identity names and values of at most 4096 characters. Each identity value must appear in the source text, and a name the endpoint's type does not declare is ignored. The service stores the exact source text as one Episode, checks every quote, name and identity value against that text, applies the ontology rules, and stores the valid facts. The server's model settings are independent of the host's subscription.
 
@@ -1052,9 +1052,9 @@ The global fields are:
 
 | Field | Environment variable | Default | Description |
 | --- | --- | --- | --- |
-| `model` | `MEMORY_LLM_MODEL` | Unset | Model name with an optional protocol prefix. Roles without their own model use this one. |
-| `base_url` | `MEMORY_LLM_BASE_URL` | Unset | Endpoint URL. Required for every role that has a model. |
-| `api_key` | `MEMORY_LLM_API_KEY` | Unset | Credential for the endpoint. It is hidden from printed settings. |
+| `model` | `LLM_MODEL` | Unset | Model name with an optional protocol prefix. Roles without their own model use this one. |
+| `base_url` | `LLM_BASE_URL` | Unset | Endpoint URL. Required for every role that has a model. |
+| `api_key` | `LLM_API_KEY` | Unset | Credential for the endpoint. It is hidden from printed settings. |
 | `output_mode` | `MEMORY_LLM_OUTPUT_MODE` | `tool` | How structured output is requested: `tool`, `native` or `prompted`. |
 | `max_output_tokens` | `MEMORY_LLM_MAX_OUTPUT_TOKENS` | Role default | Output cap, an integer of at least 1. It is the cap for each role that sets no `MEMORY_LLM_<ROLE>_MAX_OUTPUT_TOKENS`, and it replaces that role's default. |
 | `reasoning_effort` | `MEMORY_LLM_REASONING_EFFORT` | Unset | Reasoning effort, sent as the OpenAI reasoning effort setting. |
@@ -1085,7 +1085,7 @@ When no output cap is set, each role uses the following default `max_output_toke
 
 A blank value counts as unset. A blank per-role variable does not replace the global value. A per-role `extra_body` replaces the global object as a whole. The two objects are not merged.
 
-Every role that has a model needs a base URL, either from its own `MEMORY_LLM_<ROLE>_BASE_URL` or from `MEMORY_LLM_BASE_URL`. Settings load fails with an error that names the variable to set when neither is set. The package has no default endpoint. For example, the public OpenAI endpoint is `https://api.openai.com/v1`, and the public Anthropic endpoint is `https://api.anthropic.com`.
+Every role that has a model needs a base URL, either from its own `MEMORY_LLM_<ROLE>_BASE_URL` or from `LLM_BASE_URL`. Settings load fails with an error that names the variable to set when neither is set. The package has no default endpoint. For example, the public OpenAI endpoint is `https://api.openai.com/v1`, and the public Anthropic endpoint is `https://api.anthropic.com`.
 
 The prefix of the model name selects the protocol:
 
@@ -1096,9 +1096,9 @@ The prefix of the model name selects the protocol:
 A bare `openai:` prefix is rejected when settings load, because it does not name a protocol. Text that does not start with one of the three prefixes stays part of the model name. For example, `llama3:8b` is a chat model named `llama3:8b`.
 
 ```bash
-MEMORY_LLM_MODEL=openai-chat:<model name>
-MEMORY_LLM_BASE_URL=https://api.openai.com/v1
-MEMORY_LLM_API_KEY=<api key>
+LLM_MODEL=openai-chat:<model name>
+LLM_BASE_URL=https://api.openai.com/v1
+LLM_API_KEY=<api key>
 MEMORY_LLM_FACT_EXTRACTION_MODEL=openai-responses:<model name>
 ```
 

@@ -1,1 +1,1 @@
-List entities stored in memory.
+List entities in name order, one page at a time. Pass entity_type to list only one entity type, and the cursor from the previous page to continue.

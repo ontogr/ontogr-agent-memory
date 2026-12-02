@@ -23,12 +23,12 @@ from tests.support.falkordb import falkordb_test_url
 CONNECT_SCRIPT = """
 import asyncio
 import os
-from ontogr_mem import Memory
+from ontogr_mem.remote_client import RemoteMemory
 
 async def main():
     tenant = os.environ["MEMORY_MCP_TENANT"]
-    async with Memory.connect(tenant=tenant) as memory:
-        await memory.search("independent client")
+    async with RemoteMemory.connect(tenant=tenant) as memory:
+        await memory.search_memory("independent client")
 
 asyncio.run(main())
 """
@@ -243,6 +243,8 @@ class TestServerJourney:
             tools = await client.list_tools()
             assert {tool.name for tool in tools} == {
                 "search_memory",
+                "search_facts",
+                "search_claims",
                 "get_entity",
                 "list_entities",
                 "get_ontology",
@@ -261,38 +263,34 @@ class TestServerJourney:
                     "source_text": source,
                     "facts": [
                         {
-                            "subject": "Rina",
-                            "subject_type": "Person",
-                            "relation": "works_at",
-                            "object": "Atlas research team",
-                            "object_type": "Organization",
-                            "evidence_quote": source,
+                            "subject": {"name": "Rina", "type": "person"},
+                            "predicate": "WORKS_AT",
+                            "object": {
+                                "name": "Atlas research team",
+                                "type": "organization",
+                            },
+                            "fact": source,
+                            "quote": source,
                         }
                     ],
                 },
             )
-            receipt = write.structured_content
-            job_id = receipt["job_id"]
+            task_id = write.structured_content["task"]["uuid"]
             deadline = time.monotonic() + 60
             while True:
-                job_result = await client.call_tool("get_job", {"job_id": job_id})
+                job_result = await client.call_tool("get_job", {"task_id": task_id})
                 job = job_result.structured_content
-                if job["status"] in {"done", "failed", "cancelled"}:
+                if job["status"] in {"succeeded", "partial", "failed"}:
                     break
                 if time.monotonic() >= deadline:
-                    pytest.fail(f"Job {job_id} did not finish within 60 seconds")
+                    pytest.fail(f"Task {task_id} did not finish within 60 seconds")
                 await asyncio.sleep(0.25)
-            assert job["status"] == "done", job
-            fact_ids = job["result"]["fact_ids"]
-            assert len(fact_ids) == 1, job
-            search = await client.call_tool(
-                "search_memory", {"query": "Atlas research team"}
-            )
-            assert fact_ids[0] in str(search.structured_content)
+            assert job["status"] == "succeeded", job
+            search = await client.call_tool("search_memory", {"query": "Atlas"})
+            assert "Atlas" in search.structured_content["context"]
         artifact = {
             "steps": ["list_tools", "write_facts", "wait_for_job", "search_memory"],
-            "job_id": job_id,
-            "fact_id": fact_ids[0],
+            "task_id": task_id,
             "elapsed_seconds": time.monotonic() - started,
         }
         artifact_path = Path(os.environ.get("JOURNEY_ARTIFACT", "journey-result.json"))
@@ -323,28 +321,29 @@ class TestServerJourney:
                     "source_text": source,
                     "facts": [
                         {
-                            "subject": "Rina",
-                            "subject_type": "Person",
-                            "relation": "works_at",
-                            "object": "Container journey team",
-                            "object_type": "Organization",
-                            "evidence_quote": source,
+                            "subject": {"name": "Rina", "type": "person"},
+                            "predicate": "WORKS_AT",
+                            "object": {
+                                "name": "Container journey team",
+                                "type": "organization",
+                            },
+                            "fact": source,
+                            "quote": source,
                         }
                     ],
                 },
             )
-            job_id = receipt.structured_content["job_id"]
+            task_id = receipt.structured_content["task"]["uuid"]
             deadline = time.monotonic() + 60
             while True:
-                job_result = await client.call_tool("get_job", {"job_id": job_id})
+                job_result = await client.call_tool("get_job", {"task_id": task_id})
                 job = job_result.structured_content
-                if job["status"] in {"done", "failed", "cancelled"}:
+                if job["status"] in {"succeeded", "partial", "failed"}:
                     break
                 if time.monotonic() >= deadline:
-                    pytest.fail(f"Job {job_id} did not finish within 60 seconds")
+                    pytest.fail(f"Task {task_id} did not finish within 60 seconds")
                 await asyncio.sleep(0.25)
-            assert job["status"] == "done", job
-            fact_id = job["result"]["fact_ids"][0]
+            assert job["status"] == "succeeded", job
 
         second_transport = StdioTransport(
             command=str(installed_cli), args=["mcp"], env=environment
@@ -353,7 +352,7 @@ class TestServerJourney:
             search = await client.call_tool(
                 "search_memory", {"query": "Container journey team"}
             )
-            assert fact_id in str(search.structured_content)
+            assert "Container journey team" in search.structured_content["context"]
 
         health_request = urllib.request.Request(
             "http://127.0.0.1:18000/health",
@@ -393,4 +392,4 @@ class TestServerJourney:
         assert connect.returncode == 0, connect.stdout + connect.stderr
         opened = _run_client(installed_cli, OPEN_SCRIPT, journey_env)
         assert opened.returncode != 0
-        assert "Memory.connect" in opened.stderr
+        assert "RemoteMemory.connect" in opened.stderr
