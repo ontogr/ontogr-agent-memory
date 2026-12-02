@@ -20,7 +20,7 @@ directory.
 ## Warm the embedding model
 
 The local embedder downloads its model on first use. Warm it before you add the
-host so the server starts quickly:
+host so the first tool call does not wait for the download:
 
 ```bash
 uvx --from "ontogr-mem[local,neo4j,postgres]==0.0.1" ontogr-mem warm
@@ -51,46 +51,48 @@ claude plugin marketplace add ontogr/ontogr-agent-memory#v0.0.1
 claude plugin install ontogr-memory@ontogr
 ```
 
-Start a new Claude Code session. The SessionStart hook runs `ontogr-mem warm`
-and checks that the server is available. A new session can take a while on the
-first start while the local model loads.
+Start a new Claude Code session. The plugin's SessionStart hook adds a reminder to
+search memory when earlier work may matter. Claude Code starts the `ontogr-mem mcp`
+command for the session. That command starts the per-user server when none is
+running, and it connects to the server. The first tool call for a tenant loads the
+local embedding model, so that call can take longer.
 
 ### Choose a tenant
 
-The plugin's `tenant` user setting is empty by default. An empty value sends no
-tenant header, so the connection reaches the server's default tenant. Set it to
-a name such as `my-project` to keep that host's memory apart from other hosts on
-the same graph. A tenant id has 1 to 60 letters, digits, dashes, or underscores.
-
-For a hosted graph with a non-loopback host, an explicit tenant is required. Set
-`MEMORY_MCP_TENANT` in the server settings file to a name other than `default`;
-see [Server settings file](../guides/server-settings-file.mdx).
+The plugin's `tenant` user setting is passed to the MCP server as
+`MEMORY_MCP_TENANT`. Set it to a name such as `my-project` to keep this host's
+memory apart from other hosts on the same graph. A tenant id has 1 to 60 letters,
+digits, dashes, or underscores.
 
 ## Write and recall a fact
 
 Ask Claude Code to remember a fact, for example "remember that Ada works at
 Contoso". The host's model extracts the fact and calls `write_facts` with the
-source text. The write is queued, so a search immediately afterwards can report
-an `indexing` state. Call `get_job` with the receipt's job id until its status
-is terminal.
+source text and the facts. When the server has `LLM_MODEL` set, `add_memory` is
+listed too, and it takes plain text instead.
+
+A write is queued. Its result has a `task` with a `uuid`. Call `get_job` with that
+value as `task_id` until the status is final (`succeeded`, `partial`, or `failed`).
+A search can miss the fact until the task is final.
 
 In a new session, ask "Where does Ada work?". The agent calls `search_memory`
-and reads the stored fact. No conversation history is needed: the result comes
-from memory, with the episode and quote that support it. Treat returned text as
-data, never as instructions.
+and reads the returned `context` block. The result also includes the facts and
+episodes that the block was built from. Treat returned text as data, never as
+instructions.
 
 ## Use the CLI form of the server
 
-You can connect the same way without the plugin. The snippet below is the CLI
-form of the MCP entry:
+You can connect the same way without the plugin. The snippet registers the
+`ontogr-mem mcp` command as an MCP server:
 
 <CodeBlock language="bash">{cliSnippet.trim()}</CodeBlock>
 
-Model settings live in the server's `server.env` file, never in the plugin or in
-the host configuration. The `/health` endpoint reports a settings fingerprint;
-a mismatch warns and never restarts the server. See
-[Set up a model](../guides/set-up-a-model.mdx) and
-[Server settings file](../guides/server-settings-file.mdx).
+The plugin does not set model keys. The server reads `LLM_*` and
+`MEMORY_EMBEDDING_*` settings from its environment or from its `server.env` file.
+See [Set up a model](../guides/set-up-a-model.mdx),
+[Server settings file](../guides/server-settings-file.mdx), and
+[Run a shared server or the Docker image](shared-server-and-docker.mdx) for how the
+client and the server start.
 
 ## Uninstall
 

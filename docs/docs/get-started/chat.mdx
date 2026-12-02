@@ -12,14 +12,15 @@ stored facts.
 - Python 3.11 or newer and [uv](https://docs.astral.sh/uv/).
 - A FalkorDB graph on loopback. Start it with `docker compose up -d --wait
   falkordb` from a clone of the repository or a copy of `compose.yaml`.
-- A model endpoint with an API key. Set `LLM_MODEL`, `LLM_BASE_URL`, and
-  `LLM_API_KEY` in the environment or in a `.env` file in the working directory.
-  A name with the `anthropic:` prefix uses the Anthropic API; any other name
-  uses an OpenAI-compatible chat endpoint.
+- A chat model. Set `LLM_MODEL` and `LLM_API_KEY` in the environment or in a
+  `.env` file in the working directory. A name with the `anthropic:` prefix uses
+  the Anthropic API, and `LLM_BASE_URL` is optional for it. Any other name uses an
+  OpenAI-compatible chat endpoint, so `LLM_BASE_URL` is required.
 - Embeddings run locally with the FastEmbed model
   `ibm-granite/granite-embedding-small-english-r2`, downloaded on first use. Set
   both `MEMORY_EMBEDDING_MODEL` and `MEMORY_EMBEDDING_BASE_URL` to use an
-  embedding endpoint instead.
+  embedding endpoint instead. Setting only one of them fails unless
+  `MEMORY_EMBEDDING_PROVIDER` is `fastembed`.
 
 ## Start the graph and install the command
 
@@ -39,26 +40,40 @@ Run the chat for a tenant:
 ontogr-mem chat --tenant default
 ```
 
-Say a fact about an invented person, then exit with `/exit` or Ctrl-D. The chat
-waits up to 30 seconds for queued work and prints `saving memory` when it
-finishes. A second Ctrl-C stops waiting. Unfinished jobs resume when the same
-state store opens again.
+Say a fact about an invented person, then exit with `/exit` or Ctrl-D. Each
+completed turn queues your message and the answer as episodes. Extraction runs in
+the background.
+
+On exit, the chat waits up to 30 seconds for queued work and prints `saving
+memory... press Ctrl-C to stop waiting`. Press Ctrl-C to stop waiting. The chat
+then prints `Saving interrupted; unfinished jobs resume next start.` When the
+wait times out, it prints `Saving timed out; unfinished jobs resume next start.`
+Unfinished jobs resume the next time a chat for the same tenant opens the same
+state file.
 
 ## Recall the fact
 
-Start the chat again with the same tenant and ask about the fact. The agent
-calls `search` and reads the stored fact; no earlier messages are sent to the
-model. A fact written in the last session may not be searchable until its
-extraction job has finished.
+Start the chat again with the same tenant and ask about the fact. Before each
+answer, the chat adds the matching stored records to the model request as untrusted
+data. The agent can also call `search` when it needs more. A new session sends no
+earlier messages to the model.
 
-The `chat --ontology` flag has been removed. To use a custom ontology with a
-chat-like host, set it in the server settings file or connect through
-`server run --ontology`.
+A fact from an earlier turn can be missing from search until its extraction task
+finishes. The chat answer says so when the stored information looks incomplete.
+
+## Chat options
+
+`ontogr-mem chat` accepts only `--tenant`. Without `--tenant`, the chat uses the
+tenant `default`. A non-loopback `MEMORY_GRAPH_URL` requires `--tenant`.
+
+To set an ontology for the shared server, pass `--ontology` to `ontogr-mem server run`.
+See [Run a shared server or the Docker image](shared-server-and-docker.mdx).
 
 ## Uninstall
 
 - Remove the tool with `uv tool uninstall ontogr-mem` when you installed it as a tool, or `uv remove ontogr-mem` inside a uv project.
-- Remove the state file and its lock, the server files, the model cache, and the graph.
+- Remove the state file, `ontogr_mem.sqlite3`, and any `.lock` file beside it. It is in `$MEMORY_DATA_DIR`, or in `~/.ontogr_mem` when `MEMORY_DATA_DIR` is unset. `MEMORY_STATE_URL` sets another path.
+- Remove the server files, the model cache, and the graph.
 
 See [Remove stored data](../reference/data-removal.mdx) for the paths and the
 commands.

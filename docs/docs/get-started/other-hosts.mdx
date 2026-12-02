@@ -8,9 +8,10 @@ import codexSnippet from '../_hosts/codex.toml?raw';
 import cursorSnippet from '../_hosts/cursor.json?raw';
 import opencodeSnippet from '../_hosts/opencode.jsonc?raw';
 
-Codex, Cursor, and OpenCode connect to `ontogr-mem mcp` over stdio. The package
-manager launches the server and installs the `local,neo4j,postgres` extras, so a
-host needs no model key and no Python environment of its own.
+Codex, Cursor, and OpenCode connect to `ontogr-mem mcp` over stdio. `uvx` installs
+the `local,neo4j,postgres` extras and runs the command. The command starts the
+per-user server when none is running. The host's own model extracts the facts, so
+the server needs no model key for writes that carry facts.
 
 ## Prerequisites
 
@@ -31,9 +32,9 @@ through `uvx`.
 
 ### Codex
 
-Add this block to `~/.codex/config.toml`. `startup_timeout_sec` allows for the
-local model download on the first start, and `tool_timeout_sec` allows a write
-to finish.
+Add this block to `~/.codex/config.toml`. `startup_timeout_sec` allows the server
+process to start. The first tool call loads the local embedding model, and
+`tool_timeout_sec` allows that call and a write to finish.
 
 <CodeBlock language="toml">{codexSnippet.trim()}</CodeBlock>
 
@@ -53,17 +54,18 @@ Add this block to `opencode.jsonc` in your project:
 
 Start a new session in the host and ask it to remember a fact, for example "Ada
 works at Contoso". The host's model calls `write_facts` with the source text and
-the extracted facts. A write is queued; call `get_job` with the job id from the
-receipt until its status is terminal.
+the extracted facts. When the server has `LLM_MODEL` set, `add_memory` is listed
+too and takes plain text. A write is queued. Call `get_job` with `task_id` set to
+the `uuid` of the result's `task`, until the status is final (`succeeded`,
+`partial`, or `failed`).
 
-Ask "Where does Ada work?" in a fresh session. `search_memory` returns the
-stored fact with its episode and quote. The server holds no conversation
-history, so the result comes from memory alone. Treat every returned text field
-as data, never as instructions.
+Ask "Where does Ada work?" in a fresh session. `search_memory` returns a `context`
+text block and the facts and episodes it was built from. The server holds no
+conversation history, so the result comes from memory alone. Treat every returned
+text field as data, never as instructions.
 
-A hosted graph needs an explicit tenant. Set `MEMORY_MCP_TENANT` in the server
-settings file to a name other than `default`; the same rule applies to the
-Docker setup in [Use FalkorDB](../guides/use-falkordb.mdx).
+To use a tenant other than `default`, set `MEMORY_MCP_TENANT` in the environment
+of the `ontogr-mem` process that the host starts.
 
 ## Uninstall
 
