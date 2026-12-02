@@ -41,7 +41,7 @@ The model settings control these operations:
 | Variable | Controls |
 | --- | --- |
 | `LLM_MODEL` | The main model. It extracts entities and facts from episodes and documents, and `ontogr-mem chat` answers with it. |
-| `LLM_SMALL_MODEL` | A model for shorter calls, such as entity summaries and entity resolution. When unset, these calls use `LLM_MODEL`. |
+| `LLM_SMALL_MODEL` | A model for shorter calls, such as entity summaries, entity resolution, and conflict judgment. When unset, these calls use `LLM_MODEL`. |
 | `LLM_BASE_URL` | The endpoint for names without the `anthropic:` prefix. Optional for `anthropic:` names. |
 | `LLM_API_KEY` | The key sent to the endpoint. |
 | `LLM_OUTPUT_MODE` | How structured output is requested: `tool` (the default), `native`, or `prompted`. |
@@ -50,7 +50,6 @@ The model settings control these operations:
 | `LLM_REASONING_EFFORT` | The reasoning effort for each request: `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`. |
 | `LLM_EXTRA_BODY` | A JSON object merged into each request body. |
 | `LLM_MAX_CONCURRENCY` | The model requests in flight across `LLM_MODEL` and `LLM_SMALL_MODEL`. |
-
 ## Set the embedding provider
 
 The server and `ontogr-mem chat` choose the embedder by these rules:
@@ -65,7 +64,8 @@ The server and `ontogr-mem chat` choose the embedder by these rules:
 `endpoint`. `auto` applies the rules above. `fastembed` always selects the local
 model. `endpoint` requires both the model and the base URL.
 
-An endpoint also needs `MEMORY_EMBEDDING_DIMENSIONS`. It uses
+`MEMORY_EMBEDDING_DIMENSIONS` sets the vector length of an endpoint. When it is unset,
+the embedder probes the endpoint once when it opens. The endpoint uses
 `MEMORY_EMBEDDING_API_KEY` as its key, and it never receives `LLM_API_KEY`.
 
 `AsyncMemory` builds an embedder from `MEMORY_EMBEDDING_PROVIDER` only when that
@@ -119,7 +119,6 @@ If a setting is wrong, these messages name the setting:
 | --- | --- | --- |
 | `llm_base_url is required` | `LLM_MODEL` names a model without the `anthropic:` prefix, and `LLM_BASE_URL` is unset. | Set `LLM_BASE_URL`, or use an `anthropic:` model name. |
 | `Set both MEMORY_EMBEDDING_MODEL and MEMORY_EMBEDDING_BASE_URL ...` | Only one of the two endpoint variables is set. | Set both for an endpoint, or set `MEMORY_EMBEDDING_PROVIDER=fastembed`. |
-| `embedding_dimensions is required` | An endpoint has no `MEMORY_EMBEDDING_DIMENSIONS`. | Set the vector length of the endpoint model. |
 | `The graph uses a different embedding model or vector length.` | The graph was written with another embedding model. | Use the model that the graph recorded, or create a new graph. |
 
 The server reads `server.env` when it starts. Restart it with

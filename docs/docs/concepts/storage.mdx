@@ -1,39 +1,40 @@
 ---
 title: Storage
-description: Which store holds memory, episodes, and service control data.
+description: Which store holds the memory, the graph projection, and the service records.
 ---
 
-Components reach storage through async ports with domain verbs and no raw query
-method. Domain code sees only ports.
+Every component reaches storage through an async port with domain verbs, so
+domain code never sends raw queries to a store.
 
 | Store | Holds | Backends |
 | --- | --- | --- |
-| Graph store | Episodes with sources and actors, entities, aliases, mentions, observations, and the ontology. | FalkorDB (default) or Neo4j |
-| Relation store | Episodes, entities, claims, facts, and their history, with jobs, idempotency keys, and audit rows. | SQLite (default) or Postgres |
+| Memory store | Episodes, mentions, entities, claims, facts and their history, documents, tasks, the ontology, policies, reviews, and the audit log. | SQLite (default) or Postgres |
+| Graph store | A projection of the memory rows: entity, episode, and claim nodes, fact edges, and vectors. | FalkorDB (default) or Neo4j |
 
-The relation store is the authoritative copy of memory, and the graph holds a
-projection built from it. A projection can be dropped and rebuilt
-from the relation store. The relation store has no in-memory backend. A
-deployment that shares state between processes can use FalkorDB for the graph
-and Postgres for the relation store.
+The memory store is the authoritative copy. Writes keep the graph current through
+an outbox that is written in the same transaction as the change. A projection can
+be dropped and written again from a snapshot of the memory store.
+
+A deployment that shares state between processes can use FalkorDB for the graph
+and Postgres for the memory store.
+
+## Memory store
+
+SQLite is the default. Its file is `ontogr_mem.sqlite3` in the per-user data
+directory, unless `MEMORY_STATE_URL` names another path. Postgres creates the same
+tables in one schema. See [Use Postgres for state](../guides/use-postgres-state.mdx).
+
+The audit log is a hash chain. `data.clear` removes every row of a tenant except
+that log.
 
 ## Graph store
 
-Each memory graph is addressed by a graph key with a tenant and a graph UUID.
-FalkorDB names each graph `<tenant>__<graph_uuid>`. Neo4j uses one shared
-database with `tenant` and `graph_uuid` properties on every node and edge, and
-the Neo4j projection creates composite indexes on those properties. A projection
-writes rows from the relation store into the graph, and a search index reads
-candidates from it. Each backend's driver selects one graph per key.
+Each memory graph has a graph key with a tenant and a graph UUID. FalkorDB names
+each graph `<tenant>__<graph_uuid>`. Neo4j uses one shared database with `tenant`
+and `graph_uuid` properties on every node and edge, and its projection creates
+indexes on those properties. The graph has full-text indexes on entity names and
+summaries, episode content, claim text, and fact text, and vectors on the nodes and
+edges.
 
-## Episode store
-
-Raw source text lives on episode nodes in the graph with its format, metadata,
-source system, reference, actor, and content hash.
-
-## Relation store
-
-Jobs and the hash-chained audit log live here. The service does not store users, keys, or grants: a
-caller passes a principal with its grants on each call. SQLite is the default,
-and Postgres serves a deployment that shares state. See
-[Use Postgres for state](../guides/use-postgres-state.mdx).
+A graph records the embedding model that wrote its vectors. A write with another
+model or another vector width fails with a configuration error.

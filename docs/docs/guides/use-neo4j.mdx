@@ -1,15 +1,54 @@
 ---
 title: Use Neo4j
-description: Why a Neo4j graph URL does not work with AsyncMemory, the server, or chat, and which graph to use instead.
+description: Point memory at a Neo4j database for the graph store.
 ---
 
-`AsyncMemory`, `ontogr-mem chat`, and the shared server do not use a Neo4j graph.
-They open a FalkorDB connection with the URL in `MEMORY_GRAPH_URL` for graph
-storage and search. A `neo4j://`, `neo4j+s://`, or `bolt://` URL is therefore not
-a working configuration for these components.
+Set `MEMORY_GRAPH_URL` to a Bolt or Neo4j URL to keep the graph in Neo4j. The
+client, the server, and `ontogr-mem chat` open the graph store from this URL. The
+state store is separate, and it stays SQLite unless `MEMORY_STATE_URL` names
+Postgres.
 
-`ontogr-mem doctor` checks a Neo4j URL with its own Neo4j check, so the
-`graph reachable` line can pass while the memory client cannot use that graph.
+## Connection URL
 
-Use a FalkorDB graph instead. See [Use FalkorDB](use-falkordb.mdx) for the URL
-forms and the local container.
+The accepted schemes are `bolt`, `bolt+s`, `bolt+ssc`, `neo4j`, `neo4j+s`, and
+`neo4j+ssc`. The default port is 7687. The URL must have a host and no path.
+The database is `neo4j` unless the URL names another with a `database` query value:
+
+```bash
+export MEMORY_GRAPH_URL='neo4j+s://<user>:<password>@graph.example.com:7687?database=memory'
+```
+
+Percent-encode special characters in the user name and the password. A user name
+needs a password, and a URL can name only one database.
+
+Install the extra in the environment that runs memory:
+
+```bash
+uv add "ontogr-mem[neo4j]"
+```
+
+Without the extra, the client stops with a configuration error that asks you to
+install the `neo4j` extra.
+
+## Tenants and indexes
+
+All tenants share one database. Every node and edge carries `tenant` and
+`graph_uuid` properties, and the projection creates composite indexes on those
+properties. Set `MEMORY_MCP_TENANT` for a server that reads a hosted graph, because
+a remote graph needs an explicit tenant.
+
+## Verify the connection
+
+```bash
+ontogr-mem doctor
+```
+
+The `graph URL` line shows the connection identity without credentials. The
+`graph reachable` line reports `[pass]` when the database answers, or the error
+class name with `[fail]`.
+
+## Related guides
+
+Use [Use FalkorDB](use-falkordb.mdx) for the FalkorDB URL forms. Use
+[Use Postgres for state](use-postgres-state.mdx) when several machines share the
+memory state.

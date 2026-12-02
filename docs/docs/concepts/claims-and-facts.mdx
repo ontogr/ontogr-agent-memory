@@ -1,0 +1,177 @@
+---
+title: Claims and facts
+description: How recorded claims derive the facts that search returns, and how one claim supersedes another.
+---
+
+A claim is one recorded statement from one source about a subject, a predicate,
+and an object. A fact is what the system currently believes about a subject and
+a predicate. The system derives each fact from the claims that support it, so a
+claim is the stored record and a fact is a derived value with its own validity
+window.
+
+## Claims
+
+A claim is written when an episode finishes extraction and both of its ends
+resolve to entities in the graph. Each claim has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `subject_node_uuid`, `object_node_uuid` | The entities at each end of the claim. |
+| `predicate` | The upper snake case relation name, such as `WORKS_AT`. |
+| `fact` | One sentence that states the claim. |
+| `kind` | `assert`, `end`, or `void`. See [Markers](#markers). |
+| `modality` | How the statement is meant. See [Modalities](#modalities). |
+| `valid_at`, `invalid_at` | The start and end of the interval that the source states. |
+| `observed_at`, `recorded_at` | When a source last affirmed the statement, and when the system recorded it. |
+| `source_id`, `source_class` | The source that made the statement and its authority class. |
+| `inferred`, `via` | Whether the text implies the claim, and the speaker chain of a reported claim. |
+
+Extraction checks each claim before it is stored. The quote that supports the
+claim must appear in the episode text, the subject and the object must be names
+from that episode, the predicate must be upper snake case, and a reported claim
+needs a speaker chain. A claim that fails a check is dropped, and the task counts
+each dropped claim by its reason, such as `quote_not_in_text`, `invalid_predicate`,
+or `missing_speaker_chain`.
+
+Host facts follow the same path. Each fact passed to `write_facts` or to
+`graph.episode.add` with `facts` is checked against the source text and stored as
+a claim with the modality that the host gives. No model is called for these facts.
+
+### Markers
+
+A claim with `kind` `assert` states a value. The other two kinds act on earlier
+assertions of the same value:
+
+- `end` closes an assertion at its `valid_at`.
+- `void` removes an assertion, so the value no longer holds from any time.
+
+`graph.edge.invalidate` writes an `end` claim at the requested `invalid_at`,
+which defaults to the time of the call. `graph.edge.update` writes a `void` claim
+for the old statement and an `assert` claim for its replacement in one episode.
+When a higher-ranked claim outranks the correction, the original fact comes back
+unchanged and a review is opened.
+
+## Modalities
+
+Each claim has one of six modalities. Only the asserted claims state what is true,
+so the modality decides whether a claim makes a fact.
+
+| Modality | Effect on facts |
+| --- | --- |
+| `asserted` | Makes a fact that takes part in conflict resolution. |
+| `planned` | Makes no fact. The claim stays in claim search. |
+| `hypothetical` | Makes no fact. The claim stays in claim search. |
+| `reported` | Makes no fact. Its `via` chain names the speakers. |
+| `obligation` | Makes a fact with its own interval. It does not conflict with other values. |
+| `permission` | Makes a fact with its own interval. It does not conflict with other values. |
+
+## How facts derive from claims
+
+A slot is one subject and one predicate in one graph. The cardinality of the
+predicate decides how the asserted claims of a slot become facts. The cardinality
+comes from the `kind` of the relation in the ontology.
+
+- `single` (kind `single`) holds one value at a time. Claims with different values
+  compete, and the rules in [How an assertion supersedes another](#how-an-assertion-supersedes-another)
+  decide which value is current over each period.
+- `multi` (kind `many`) keeps every value. Each asserted claim gives its own fact,
+  and one value never supersedes another.
+- `judged` (kind `judged`, or a predicate that the ontology does not declare) keeps
+  each value as its own fact unless a stored judgment says that two values conflict.
+  Values that a judgment links resolve as a single slot.
+
+When a predicate has no declared cardinality and a subject has two or more
+distinct values, the small language model is asked which values conflict. The
+verdict is stored as pairs of conflicting values. Without a model, no verdict is
+stored, and every value stays a separate fact.
+
+### Ranks
+
+Each claim has a rank that decides which claim wins over a period. The rank starts
+from the rank of the claim's source class in the graph's authority policy. The
+source classes are `record`, `primary`, `self`, `third_party`, `secondary`,
+`informal`, and `unlabeled`.
+
+- A predicate can override the rank of a source class.
+- A source id or an origin id can raise or lower the rank.
+- An inferred claim is lowered by the policy's `inferred_delta`, which is -1 by default.
+- A document can lower the rank of its claims with `hint_down`. The rank never
+  drops below zero.
+
+## How an assertion supersedes another
+
+These rules apply to `single` slots and to the conflicting values of a `judged`
+slot. A `multi` slot skips them.
+
+1. A higher-ranked claim with a different value covers a lower-ranked claim over
+   the time that they overlap. The lower claim keeps only the time that no
+   stronger claim affirms.
+2. Within one rank, a claim with a later start supersedes an earlier claim with a
+   different value from its start. The earlier value's fact ends when the later
+   value begins.
+3. Claims of one rank that start at the same time with different values both stay
+   current. Their facts are marked `disputed`.
+4. An `end` claim closes an assertion at its `valid_at` when the end has a rank at
+   least as high as the assertion. A lower-ranked end still closes the assertion
+   when its `valid_at` is at or after the last time a source affirmed the
+   assertion.
+5. A `void` claim removes an assertion of the same value when the void has a rank
+   at least as high as the assertion. A correction does not remove the replacement
+   that it records with it.
+
+Claims of the same value do not supersede each other. Overlapping or touching
+periods of one value merge into one fact. The result depends on the set of claims
+and their fields, not on the order in which they arrived.
+
+## Facts
+
+A fact row has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `valid_at`, `invalid_at` | The interval in which the fact is believed to hold. |
+| `modality` | The modality of its supporting claims. |
+| `claim_uuids` | The claims that support the fact. |
+| `disputed`, `review_reason` | Whether equal-ranked claims disagree, and the reason a review was opened. |
+| `expired_at` | When a void removed the claims behind the fact. |
+| `retired_at` | When the fact no longer has any period to hold. |
+
+Each change to a fact row also writes a history row with the times that the state
+was known. The [facts and provenance](facts-and-provenance.mdx) page describes
+these times and how to trace a fact back to its source.
+
+## Projection to the graph
+
+Writes to the memory store are the authority. The same transaction that changes a
+claim or a fact also writes projection operations to an outbox. Projection
+operations cover episodes, mentions, entities, claims, and facts. A fact that
+consolidation archived is left out of the outbox.
+
+The projector applies the outbox rows to the graph in sequence order, while it
+holds the graph's writer lease. A row that fails stays pending, and the next run
+retries it. The graph holds `Entity`, `Episodic`, and `Claim` nodes, `MENTIONS`
+edges, and one `RELATES_TO` edge for each fact row. The edge keeps the status
+fields of its fact, so a retired or expired fact stays in the graph with its
+status.
+
+The graph is a rebuildable view. A rebuild drops the graph and writes it again
+from a snapshot of the memory store.
+
+## Where search reads
+
+Search finds candidates in the graph and reads the authoritative rows from the
+memory store.
+
+- Fact search (`graph.search_edges` in Python, `search_facts` over MCP, and
+  `RemoteMemory.search_facts`) uses the full-text and vector indexes on `RELATES_TO`
+  edges to find candidates. It then loads the fact rows from the memory store and
+  keeps the rows that are visible. By default a fact is visible when it is neither
+  expired nor retired and it is valid now. `as_of` selects facts that are valid at
+  a given time. `known_at` selects the fact states that were recorded at a given
+  time.
+- Claim search (`graph.search_claims` and `search_claims`) uses the same pattern
+  over `Claim` nodes. Without a `modalities` filter, it returns claims of every
+  modality.
+- Entity search and episode search use the same pattern over their nodes.
+- `graph.get_context` builds one text block from the records that match a query.
+  Setting `include_results` returns those records with the block.

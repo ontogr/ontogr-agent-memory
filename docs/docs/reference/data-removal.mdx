@@ -21,8 +21,7 @@ there.
 ## 2. Remove tenant data
 
 To remove one tenant's memory, use the interactive clear command. It keeps the
-audit log. It removes the tenant's other rows, including operation and erasure
-rows.
+audit log.
 
 ```bash
 ontogr-mem clear --tenant <name>
@@ -43,13 +42,13 @@ Remove the data directory and the cache directory for your platform:
 
 The data directory holds `server.lock`, `server.token`, `server.json`,
 `server.log`, `server.env`, and the SQLite state file `ontogr_mem.sqlite3` with
-its `-wal`, `-shm`, and `.lock` files. The model cache is in the `fastembed` subdirectory of the
-cache directory, or at `FASTEMBED_CACHE_PATH` when set. Run
+its `-wal`, `-shm`, and `.lock` files. The model cache is in the `fastembed`
+subdirectory of the cache directory, or at `FASTEMBED_CACHE_PATH` when set. Run
 `uv cache clean ontogr-mem` if you installed through `uvx`.
 
 ## 4. Remove containers and volumes
 
-For the Compose stack:
+For the Compose services:
 
 ```bash
 docker compose down
@@ -64,7 +63,6 @@ in Claude Code. Remove the installed package with `uv remove ontogr-mem` or
 
 ## What removal does not change
 
-Audit rows remain after a `clear` or a forget, because they record the operation.
-They hold ids and counts, never memory text. Operation rows and erasure rows
-remain after a forget, but a `clear` removes them. Removing the state file or
-database removes those records as well.
+A `clear` keeps the audit log of the tenant. An erasure replaces the erased identity in the audit entries
+that hold the erased identity and reseals the chain from the first changed entry. Removing
+the state file or database removes the audit log as well.

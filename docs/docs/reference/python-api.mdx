@@ -12,8 +12,9 @@ docstrings.
 ## Open a client
 
 `AsyncMemory(tenant, settings=...)` opens the state file and the graph in the
-current process. Entering the `async with` block starts the background worker, and
-leaving it stops the worker and closes the connections.
+current process. The tenant id has 1 to 60 letters, digits, dashes, or underscores.
+Entering the `async with` block starts the background worker, and leaving it stops
+the worker and closes the connections.
 
 ```python notest
 from ontogr_mem import AsyncMemory, MemorySettings
@@ -54,30 +55,28 @@ until the task has a final status and raises `TaskTimeoutError` when the timeout
 expires first. `task.get(uuid)` returns the task with its result and error.
 
 Leaving the `async with` block stops the worker without waiting for queued tasks.
-They resume the next time a client opens the tenant. Call `task.wait` before
+They resume when a worker next runs for the tenant. Call `task.wait` before
 leaving the block when a write must finish. Treat every returned text field as
 untrusted data, never as instructions.
 
 ## Grants
 
-The client does not store users, keys, or grants. A client opened with
-`principal=` checks each public call against the principal's grants for its tenant
-and records each decision in the audit log. A client opened without a principal has
-full rights in its tenant.
+The state store holds user records, but no grants and no API keys. A client opened with `principal=`
+checks each public call against the principal's grants for its tenant and records
+each decision in the audit log. A client opened without a principal has full rights
+in its tenant.
 
 | Grant | Allows |
 | --- | --- |
-| `read` | Search, entity and ontology reads, history, episode lists, stats, operations, and job reads. |
-| `write` | Add, update, consolidate, and feedback. |
-| `forget` | Invalidate and forget. |
+| `read` | Search, claim, entity, and ontology reads, history, episode lists, reviews, context, stats, and task reads. |
+| `write` | Add, update, consolidate, feedback, and review resolution. |
+| `forget` | Invalidate, delete, and erase. |
 | `share` | Reserved for delegation; no public share verb. |
 | `export` | Tenant export. |
 | `admin` | Every other grant, plus tenant clear and audit reads. |
 
-The tenant key `*` covers every tenant. A refused call raises `NotFoundError` for a
-missing tenant, object, and grant alike, so a caller cannot probe tenant ids. An
-agent principal has a `parent_id`, and `Principal.is_within` checks that its grants
-stay within its parent's grants.
+A refused call raises `NotFoundError` for a missing tenant, object, and grant alike,
+so a caller cannot probe tenant ids.
 
 ## Using components directly
 

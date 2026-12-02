@@ -32,6 +32,7 @@ const sidebars = {
     ]),
     section('Concepts', [
       'concepts/tenants-and-episodes',
+      'concepts/claims-and-facts',
       'concepts/facts-and-provenance',
       'concepts/how-data-flows',
       'concepts/ontology',

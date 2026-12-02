@@ -1,63 +1,50 @@
 ---
 title: How data flows
-description: The steps a write, a read, and a hard forget take through the stores.
+description: The steps a write, a read, and a forget take through the stores.
 ---
 
 ## A write
 
-1. The service checks the rate limit, opens an operation row, and checks the write grant. Every decision is appended to the audit log.
-2. The service stores the request as a job and returns a receipt with its id. A repeated idempotency key returns the original job.
-3. The tenant's job lane runs one job at a time and records each attempt.
-4. Ingestion writes the episode with its source and actor to the graph and records the content hash last.
-5. For text or message writes, extraction finds entities and resolution links them to canonical entities. A structured fact skips extraction.
-6. Fact extraction returns claims with quotes and valid times, and the ontology maps each relation to a stable type.
-7. The temporal engine marks the episode pending, writes observations, and reconciles each affected slot into fact versions.
-8. Fact vectors are written after the fact is in the graph.
-9. The engine appends a ledger entry, then marks the episode committed with its hash.
-10. The service writes the episode metadata and vector, marks the job done, and closes the operation row with its outcome and usage.
+1. The client checks the caller's grant for the method. Each check appends an `access.check` entry to the tenant's audit log. A refused call raises `not_found`.
+2. The write stores a task in the state store and returns a receipt with the task id. A repeated idempotency key returns the original task. A key that belongs to a different request fails with `idempotency_key_conflict`.
+3. A worker slot claims the pending task and renews the task lease while it runs. When a lease expires, the task can be claimed again. After three expired leases, the task fails with the `worker_lost` error.
+4. The task stores the episode with its source, speaker, and reference time.
+5. For an episode without host facts, the language model extracts entities and claims in one call. The analysis step writes nothing. For host facts, the task checks each fact against the text and calls no model.
+6. Entity resolution links each extracted name to an entity. The steps are the user node, a matching identity value, one exact name match, a fuzzy name match, and then a model verdict when a model and an embedding are configured. A name that no step matches creates a new entity.
+7. For a predicate without a declared cardinality, the small language model judges which values conflict when a subject has two or more values.
+8. The commit writes the entities, the mentions, and the claims. It then derives the facts of each affected slot and writes their history rows.
+9. Each changed row also goes into an outbox in the same transaction. The projector applies the outbox to the graph in sequence order.
+10. The task finishes with the status `succeeded`, `partial`, or `failed`. A finished task carries its identifiers and counts in `result`, or its error in `error`.
 
-Each step is safe to run again after a crash. An episode without a hash is
-written again, pending episodes are settled at startup, running jobs are
-requeued, and a failed vector write keeps the item for retry without rolling
-back the fact.
+A task resumes from its last completed stage when a worker restarts it. A graph has one writer at a time, so two commits to one graph do not overlap.
 
-## Entity and fact extraction
+## Documents
 
-In the default two-pass mode, entity extraction and fact extraction run
-separately over the same episode. `MEMORY_EXTRACTION_MODE=combined` requests
-both in one pass. The ontology supplies the allowed types, and resolution links
-each name to a canonical entity in these steps:
-
-1. an identity match on the type's identity attributes,
-2. a single exact match on the normalized name,
-3. a fuzzy match when the Jaccard similarity of the name shingles is at least 0.9,
-4. a model verdict that picks one of the similar candidates, or none.
-
-A name that no step matches becomes a new entity.
-
-A name that cannot be found in the episode is discarded. A failed model call
-ends the extraction with `llm_unavailable`; an invalid reply gets two re-asks.
-A fact that fails a check after a valid reply is dropped with a reason code.
-Every extracted fact carries a verbatim quote, and a bad relation type or
-time that cannot be parsed clears that part while the fact keeps a reason code.
-Merges keep a `merged_into` pointer and a snapshot, so they can be undone.
+`graph.document.add` stores the full text and a document row. A document task splits the text into chunk episodes in document coordinates, and each chunk goes through the same steps as an episode. A document is at most 1,000,000 characters.
 
 ## A read
 
-1. The service checks the rate limit, opens an operation row, and checks the read grant for each tenant.
-2. The search reads the tenant's graph and returns its ranked results.
-3. The service closes the operation row with its usage.
+1. The client checks the read grant for the requested tenant.
+2. The search finds candidates in the graph's full-text and vector indexes.
+3. The search loads the fact, claim, entity, or episode rows from the memory store, keeps the rows that are visible at the requested time, and ranks them.
 
-A read creates no job. An empty result reports `indexing` while jobs for the
-searched tenants are still queued or running.
+A read creates no task. The [claims and facts](claims-and-facts.mdx) page describes what each search returns.
 
-## A hard forget
+## A forget
 
-1. The service checks the forget grant and verifies the confirmation token from a preview.
-2. The workflow writes a row to the erase journal before it changes data.
-3. It removes temporal evidence, indexes, entities, and episodes, updating the journal after each step. Erase then scans for residue.
-4. It closes the journal row as completed, or as failed with the residue found, and appends an audit row.
-5. After a crash, startup resumes journal rows that are still running. Audit and operation rows stay.
+A forget removes or closes data through one of these calls.
 
-Consolidation is a separate background run over one tenant. It is not part of
-the write path.
+| Call | Grant | Effect |
+| --- | --- | --- |
+| `graph.edge.invalidate` | `forget` | Writes an `end` claim, so the fact stops holding at `invalid_at`. The fact stays in history. |
+| `graph.edge.delete`, `graph.episode.delete`, `graph.node.delete`, `graph.delete` | `forget` | Queues a task that removes the data. |
+| `privacy.plan_erasure`, then `privacy.erase` | `forget` | Removes one entity's recorded identity data. The planning call returns a token and counts, and the erase call consumes that token. |
+| `data.plan_clear`, then `data.clear` | `admin` | Removes every row of the tenant except the audit log. The clear is refused when the tenant changed since `data.plan_clear` ran. |
+
+An erasure runs in one write. It removes the rows, replaces the erased identity in the audit entries that hold it, and bumps the graph version. It then reseals the audit chain from the first changed entry. The projection is then rebuilt, and the task completes. If the process stops after the rows are removed, repeating the same erase call with the same arguments or idempotency key finishes the cleanup.
+
+## Consolidation
+
+`graph.consolidate` queues a run over one graph. The run applies stored feedback and scores each node and current fact from its recency, access count, mention or claim count, degree, and feedback weight. A current fact whose score is below the archive threshold, and that is old enough, is archived. Nodes are scored but never archived. Its counts appear in the task result. The default is `dry_run=True`, which computes the same counts and writes nothing. Archived facts leave the projection and the default edge reads. `graph.edge.get` and `graph.edge.list` accept `include_archived=True` to read them.
+
+`graph.edge.restore` queues a task that returns an archived fact to the projection and default reads. A fact that was not archived is left unchanged, and the task result reports zero restored edges.

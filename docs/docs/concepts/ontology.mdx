@@ -1,48 +1,66 @@
 ---
 title: The ontology
-description: The entity and relation types a tenant allows and how their ids define identity.
+description: The entity and relation types that a tenant or graph declares, and how they affect extraction, identity, and cardinality.
 ---
 
-Each tenant has a catalog of entity types and relation types with aliases.
-Stable type ids keep labels from drifting, so one relation cannot appear under
-many names with incomparable facts.
+The ontology is the set of entity types and relation types that a tenant or a
+graph declares. Extraction maps model output to these types, entity resolution
+uses them to decide which entities may match, and each relation type sets how
+many values a slot can hold.
 
-## Types and ids
+## Types
 
-Type ids are stable integers from `ontogr_mem/ontology_files/default.yaml`. The
-packaged default has ten entity types and 31 relation types, and a new tenant starts
-with none until it applies a default. A type can be
-deprecated or merged, but old ids remain resolvable. A catalog change is a
-change set applied by one pure function and committed with a compare-and-swap
-against the current head, so a stale head fails instead of overwriting another
-change.
+An entity type has a `name`, an optional `description` that guides extraction,
+`aliases`, a `parent` type, `properties`, and `identity_properties`. A relation
+type has an upper snake case `name`, a `description`, `aliases`, `source_targets`
+that list the entity types it may connect, and a `cardinality`. Types are matched
+by name and by alias.
 
-Relation kinds control cardinality: `single` keeps one value per subject,
-`many` allows several, and `judged` follows the same write policy as `many`.
-A relation type can declare source and target patterns; the patterns appear in
-the prompt and are enforced in code.
+## Where an ontology applies
 
-## Unknown types
+A tenant has at most one default ontology. A graph can replace it with its own
+ontology. A graph without an override uses the tenant default, and its
+`inherited` field is `true` when that default has types. A tenant with no stored
+default has no types until one is set through `ontology.set_default` or the
+server's `--ontology` file.
 
-A label the catalog does not hold is handled by kind:
+Each replacement stores a new version. Episodes record the version in force when
+they were extracted, and `graph.episode.list_stale` lists the episodes that were
+extracted under an older version. A declaration holds at most 50 entity types and
+50 relation types. An entity type has at most 10 properties, and a relation type
+has at most 100 source and target pairs.
 
-| Kind | Behavior |
+## Effect on extraction
+
+Extraction maps a type that the model proposes to a declared type when the names
+match without regard to case. A type that is not declared is kept as written,
+unless the write sets `strict_ontology`.
+
+With `strict_ontology` set on `graph.episode.add`, extraction drops entities whose
+type is not declared, and it drops claims whose relation is not declared when the
+ontology declares relations.
+
+## Cardinality
+
+A relation kind sets the cardinality of its slots.
+
+| Kind | Cardinality |
 | --- | --- |
-| Entity type | The entity is kept with the Unknown type. |
-| Relation type | The fact is kept as an unplaced fact and counted in `unplaced`. |
+| `single` | One value per slot. Conflicting values are resolved by rank and time. |
+| `many` | Every value is kept. |
+| `judged` | Values stand alone unless a stored judgment links them. |
 
-Lookups expose `type_label` with the catalog label and `proposed_type` with the
-model's name when an entity uses the Unknown type. The proposed name does not
-replace the catalog label. Search type filters include descendants and resolve
-old labels and aliases through the tenant's ontology; an unknown label raises
-`invalid_argument`.
+A relation that the ontology does not declare is judged. The
+[claims and facts](claims-and-facts.mdx) page describes how each cardinality
+produces facts.
 
-## Identity and compatibility
+## Identity and entity resolution
 
-Ontology type ids define which entities can match or merge. Resolution follows
-ontology type merges and treats sibling or unrelated types as distinct.
-Identity attributes declared on a type are inherited from parent types. Shared
-identity values can confirm a match, and conflicting values prevent a merge.
+The `identity_properties` of an entity type decide whether two nodes are one
+entity. A type without its own identity properties uses the identity properties
+of its nearest parent that has some. Two nodes match when a shared identity value
+is equal. Two nodes do not merge when their identity values differ. Entities of
+types that a `parent` relation connects can match.
 
 To declare an ontology for a tenant, follow
 [Declare an ontology](../guides/declare-an-ontology.mdx).
