@@ -13,6 +13,7 @@ from ontogr_mem.retrieval.settings import RetrievalSettings
 from ontogr_mem.service.access.audit_sink import InMemoryAuditSink
 from ontogr_mem.service.access.authz import Authorizer
 from ontogr_mem.service.bootstrap import ServiceSettings, build_service
+from ontogr_mem.service.contracts import ListEntities
 from ontogr_mem.service.limits import CallerRateLimiter
 from ontogr_mem.service.memory_service import MemoryService
 from ontogr_mem.service.principal import Grant, Principal
@@ -100,10 +101,10 @@ class TestBuildService:
             },
             default_tenant="tenant-a",
         )
-        stats = asyncio.gather(
-            service.stats(principal, "tenant-a"),
-            service.stats(principal, "tenant-a"),
-            service.stats(principal, "tenant-b"),
+        reads = asyncio.gather(
+            service.list_entities(principal, ListEntities(tenant="tenant-a")),
+            service.list_entities(principal, ListEntities(tenant="tenant-a")),
+            service.list_entities(principal, ListEntities(tenant="tenant-b")),
         )
 
         concurrent = True
@@ -113,7 +114,7 @@ class TestBuildService:
             concurrent = False
         finally:
             factory_release.set()
-        results = await stats
+        results = await reads
 
         assert concurrent
         assert len(results) == 3

@@ -5,17 +5,17 @@ description: Spans, metrics, operation rows, audit rows, and model call tracing.
 
 | Facility | What it records |
 | --- | --- |
-| Spans | Timed steps for writes, retrieval, erase, export, forget, history, model calls, and auth checks. |
+| Spans | Timed steps for writes, retrieval, erase, forget, history, model calls, and auth checks. |
 | Tracers | No-op, in-memory, and OpenTelemetry implementations. |
 | Metrics | Plain counters and latency observations, exported by the caller. |
-| Operation rows | One row per write, read, invalidate, erase, export, or history call, with timing, outcome, error summary, and usage. |
+| Operation rows | One row per write, read, invalidate, erase, or history call, with timing, outcome, error summary, and usage. |
 | Audit rows | Access decisions and destructive operations, linked by a hash chain. |
 | Request context | Principal, tenant, trace id, session, operation id, latency budget, and usage for one call. |
 
 Trace attributes are redacted and size limited. Audit rows never hold memory
 text; they carry ids and counts, so an edit or deletion in the middle of a
-chain is detectable. `stats` returns tenant counts and usage without creating
-an operation row.
+chain is detectable. `memory.data.stats` returns tenant row counts without
+creating an operation row.
 
 ## Enable model call tracing
 

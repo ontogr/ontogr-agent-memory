@@ -827,12 +827,10 @@ A read does not create a job. A search that finds nothing reports an `indexing` 
 | `list_entities` | read | Pages through entities, optionally by entity type. |
 | `get_ontology` | read | Returns the tenant's entity and relation type catalog. |
 | `get_entity` | read | Returns one entity and its current or historical facts. |
-| `entity` | read | Returns an entity card with aliases and facts. |
 | `graph` | read | Returns a bounded neighbourhood around seed entities. |
 | `list_episodes` | read | Pages through episode metadata, newest first. |
 | `stale_episodes` | read | Client-only report of episodes extracted under an older ontology version. |
 | `history` | read | Returns every visible version of one fact's slot. |
-| `stats` | read | Returns tenant counts and usage. |
 | `operations` | read | Lists recent operation rows. |
 | `get_job` | read | Returns one job after checking its tenant grant. |
 | `get_status` | read | Reports service health and visible tenants. |
@@ -851,12 +849,11 @@ episodes stale, including changes that only affect descriptions. The report does
 re-extract episodes automatically. To refresh one, write its text again, then forget
 the old episode.
 
-### Export and audit verbs
+### Audit verbs
 
 | Verb | Grant | Behavior |
 | --- | --- | --- |
 | `audit_log` | admin | Lists recent audit rows. |
-| `export` | export | Returns the tenant as deterministic JSON lines. |
 
 ### Jobs
 
@@ -1001,14 +998,14 @@ FastEmbed stores model files at `FASTEMBED_CACHE_PATH`, or in the `fastembed` fo
 
 | Facility | What it records |
 | --- | --- |
-| Spans | Timed steps for writes, retrieval, erase, export, forget, history, model calls, and auth checks. |
+| Spans | Timed steps for writes, retrieval, erase, forget, history, model calls, and auth checks. |
 | Tracers | No-op, in-memory, and OpenTelemetry implementations. |
 | Metrics | Plain counters and latency observations, exported by the caller. |
-| Operation rows | One row per write, read, invalidate, erase, export, or history call, with timing, outcome, error summary, and usage. |
+| Operation rows | One row per write, read, invalidate, erase, or history call, with timing, outcome, error summary, and usage. |
 | Audit rows | Access decisions and destructive operations, linked by a hash chain. |
 | Request context | Principal, tenant, trace id, session, operation id, latency budget, and usage for one call. |
 
-Trace attributes are redacted and size limited. Audit rows never hold memory text. `stats` returns tenant counts and usage without creating an operation row.
+Trace attributes are redacted and size limited. Audit rows never hold memory text. `memory.data.stats` returns tenant row counts without creating an operation row.
 
 ## Configuration
 

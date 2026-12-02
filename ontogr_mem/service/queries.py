@@ -1,22 +1,15 @@
 """Inline memory reads, feedback, and service metadata."""
 
 from collections.abc import Sequence
-from dataclasses import asdict
 from datetime import datetime
 
 from ontogr_mem.consolidation.signals import record_feedback
 from ontogr_mem.data_models.jobs import JobState
-from ontogr_mem.export import TenantExport, export_tenant
 from ontogr_mem.relational_store import (
     OperationKind,
     OperationRecord,
 )
-from ontogr_mem.relational_store.audit import (
-    AuditAction,
-    AuditEntry,
-    AuditOutcome,
-    AuditRow,
-)
+from ontogr_mem.relational_store.audit import AuditRow
 from ontogr_mem.retrieval.errors import KeywordSearchError, RetrievalError
 from ontogr_mem.retrieval.neighbourhood import Neighbourhood, neighbourhood
 from ontogr_mem.service.contracts import (
@@ -49,7 +42,6 @@ from ontogr_mem.service.reads import list_episodes as read_episodes
 from ontogr_mem.service.reads import search as read_search
 from ontogr_mem.service.reads import stale_episodes as read_stale_episodes
 from ontogr_mem.service.runtime import TenantRuntime
-from ontogr_mem.summaries import EntityCard, entity_card, tenant_stats
 from ontogr_mem.temporal.lineage import FactHistory, fact_history
 from ontogr_mem.temporal.query import TemporalQuery
 
@@ -282,46 +274,6 @@ class ServiceQueries:
                 raise ObjectNotFoundError("tenant or object not found")
             return history
 
-    async def entity(
-        self,
-        principal: Principal,
-        tenant_id: str,
-        *,
-        entity_id: str | None = None,
-        name: str | None = None,
-        include_history: bool = False,
-        max_facts: int = 25,
-    ) -> EntityCard:
-        """Read an entity card and its latest visible fact versions."""
-        self._deps.limiter.check(principal.id, "read")
-        tenant_id = await self._deps.tenants.require(
-            principal,
-            tenant_id,
-            Grant.READ,
-            "memory.entity",
-            target=entity_id or name or "",
-        )
-        async with self._recorder.track(
-            OperationKind.RETRIEVE, principal.id, tenant_id
-        ):
-            runtime = await self._deps.tenants.get(tenant_id, create=False)
-            try:
-                card = await entity_card(
-                    runtime.stores.temporal_store,
-                    runtime.stores.resolver_store,
-                    runtime.reader,
-                    now=self._deps.clock.now(),
-                    entity_id=entity_id,
-                    name=name,
-                    include_history=include_history,
-                    max_facts=max_facts,
-                )
-            except ValueError as exc:
-                raise InvalidArgumentError(str(exc)) from exc
-            if card is None:
-                raise ObjectNotFoundError("tenant or object not found")
-            return card
-
     async def graph(
         self,
         principal: Principal,
@@ -361,24 +313,6 @@ class ServiceQueries:
             except RetrievalError as exc:
                 raise InvalidArgumentError(str(exc)) from exc
 
-    async def stats(self, principal: Principal, tenant_id: str) -> dict[str, object]:
-        """Return tenant data counts and operation usage without creating a row."""
-        self._deps.limiter.check(principal.id, "read")
-        tenant_id = await self._deps.tenants.require(
-            principal, tenant_id, Grant.READ, "memory.stats"
-        )
-        runtime = await self._deps.tenants.get(tenant_id, create=False)
-        stats = asdict(
-            await tenant_stats(
-                runtime.stores.temporal_store,
-                runtime.stores.resolver_store,
-                runtime.stores.episodes,
-                now=self._deps.clock.now(),
-            )
-        )
-        stats["usage"] = asdict(await self._deps.operations.usage(tenant_id))
-        return stats
-
     async def operations(
         self, principal: Principal, tenant_id: str, *, limit: int = 50
     ) -> list[OperationRecord]:
@@ -404,39 +338,6 @@ class ServiceQueries:
         if not 1 <= limit <= 1000:
             raise InvalidArgumentError("limit must be between 1 and 1000")
         return await self._deps.audit_log.list_rows(tenant=tenant_id, limit=limit)
-
-    async def export(self, principal: Principal, tenant_id: str) -> TenantExport:
-        """Export one tenant's memory and record its row counts in the audit log."""
-        tenant_id = await self._deps.tenants.require(
-            principal, tenant_id, Grant.EXPORT, "memory.export"
-        )
-        async with self._recorder.track(
-            OperationKind.EXPORT, principal.id, tenant_id
-        ) as context:
-            runtime = await self._deps.tenants.get(tenant_id, create=False)
-            result = await export_tenant(
-                runtime.stores.temporal_store,
-                runtime.stores.resolver_store,
-                runtime.stores.episodes,
-                runtime.reader,
-                tenant_id=tenant_id,
-                now=self._deps.clock.now(),
-            )
-            await self._deps.audit_log.append(
-                AuditEntry(
-                    action=AuditAction.EXPORT,
-                    outcome=AuditOutcome.OK,
-                    principal_id=principal.id,
-                    tenant=tenant_id,
-                    target=tenant_id,
-                    trace_id=context.trace_id,
-                    detail={
-                        f"count_{row_type}": result.counts.get(row_type, 0)
-                        for row_type in ("meta", "entity", "fact", "episode")
-                    },
-                )
-            )
-            return result
 
     async def get_status(
         self, principal: Principal, *, trace_id: str | None = None

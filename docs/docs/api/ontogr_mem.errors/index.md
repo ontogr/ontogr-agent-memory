@@ -12,7 +12,6 @@ Errors raised by the package.
 
 - [**AgentMemoryError**](AgentMemoryError.md) – Root of every error the package raises.
 - [**AlreadyExistsError**](AlreadyExistsError.md) – The tenant already has a resource with this identifier.
-- [**AmbiguousNameError**](AmbiguousNameError.md) – A name resolves to more than one entity.
 - [**ConfigurationError**](ConfigurationError.md) – A required dependency or setting is missing or invalid.
 - [**IdempotencyConflictError**](IdempotencyConflictError.md) – The request key already belongs to a different request.
 - [**InvalidIdentifierError**](InvalidIdentifierError.md) – A resource identifier is malformed.
