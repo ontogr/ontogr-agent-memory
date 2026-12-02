@@ -3,12 +3,73 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing_extensions import Self
 
+from ontogr_mem.models.claims import Modality
 from ontogr_mem.models.policy import SourceClass
 from ontogr_mem.models.records import EpisodeRecord
 from ontogr_mem.models.tasks import Task
+
+
+class ExtractedNode(BaseModel):
+    """An entity that a host fact names as its subject or object.
+
+    Attributes:
+        name: Name as written in the source text.
+        type: Short lowercase entity type.
+        attributes: Identity values of the entity, at most ten keys. String
+            values must occur in the source text.
+    """
+
+    name: str = Field(max_length=4096)
+    type: str = Field(max_length=4096)  # noqa: A003
+    attributes: dict[str, str | int | float | bool] = Field(default_factory=dict)
+
+    @field_validator("attributes")
+    @classmethod
+    def _attributes(
+        cls, value: dict[str, str | int | float | bool]
+    ) -> dict[str, str | int | float | bool]:
+        """Reject more than ten identity attributes."""
+        if len(value) > 10:
+            raise ValueError("attributes holds at most ten keys")
+        for key, item in value.items():
+            if len(key) > 4096 or (isinstance(item, str) and len(item) > 4096):
+                raise ValueError("attribute names and string values hold 4096 chars")
+        return value
+
+
+class SourcedFact(BaseModel):
+    """A fact that the host found in the source text of an episode.
+
+    Attributes:
+        subject: Entity the fact is about.
+        predicate: Upper snake case relation name, such as ``WORKS_AT``.
+        object: Entity the fact points to.
+        fact: One sentence stating the fact.
+        quote: A span of the source text that supports the fact.
+        valid_at: Start of the stated interval, with a time zone, or None.
+        invalid_at: End of the stated interval, with a time zone, or None.
+        modality: How the source text states the fact.
+    """
+
+    subject: ExtractedNode
+    predicate: str = Field(max_length=4096)
+    object: ExtractedNode  # noqa: A003
+    fact: str = Field(max_length=4096)
+    quote: str = Field(max_length=4096)
+    valid_at: datetime | None = None
+    invalid_at: datetime | None = None
+    modality: Modality = Modality.ASSERTED
+
+    @field_validator("valid_at", "invalid_at")
+    @classmethod
+    def _timezone(cls, value: datetime | None) -> datetime | None:
+        """Require an explicit time zone on a stated time."""
+        if value is not None and value.tzinfo is None:
+            raise ValueError("fact times must be timezone-aware")
+        return value
 
 
 class Episode(BaseModel):

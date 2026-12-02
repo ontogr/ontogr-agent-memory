@@ -1,0 +1,17 @@
+{
+  "claim_predicates": [
+    "LIVES_IN",
+    "WORKS_AT"
+  ],
+  "edge_predicates": [
+    "LIVES_IN",
+    "WORKS_AT"
+  ],
+  "nodes": [
+    "Ada Lovelace",
+    "Initech",
+    "Lisbon",
+    "Mara Quill"
+  ],
+  "status": "succeeded"
+}

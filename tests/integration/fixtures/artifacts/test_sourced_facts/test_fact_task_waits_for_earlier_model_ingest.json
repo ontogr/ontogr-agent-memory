@@ -1,0 +1,5 @@
+{
+  "host_facts_committed_after_model_ingest": true,
+  "host_facts_status": "succeeded",
+  "model_ingest_status": "succeeded"
+}
