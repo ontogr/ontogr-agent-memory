@@ -1,6 +1,5 @@
 """Read-only diagnostics for an ontogr-mem installation."""
 
-import asyncio
 import json
 import os
 import urllib.request
@@ -9,15 +8,21 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 from pydantic import ValidationError
+from pydantic_ai.exceptions import UserError
 
-from ontogr_mem.llm import build_models
-from ontogr_mem.llm.roles import ModelRole
+from ontogr_mem.errors import ConfigurationError
+from ontogr_mem.inference.language_models import LanguageModelFactory
+from ontogr_mem.mcp_server.settings import McpSettings
 from ontogr_mem.paths import cache_directory, data_directory, model_cache_directory
-from ontogr_mem.relational_store.config import StateSettings
-from ontogr_mem.requirements import REQUIREMENTS, TEXT_WRITE_ROLES, check_requirements
+from ontogr_mem.relational_store.engine import pg_pool
+from ontogr_mem.requirements import REQUIREMENTS, check_requirements
 from ontogr_mem.server.files import read_server_info, read_server_token
-from ontogr_mem.service.bootstrap import ServiceSettings, open_graph_store
+from ontogr_mem.service.bootstrap import ServiceBootstrap
+from ontogr_mem.service.tenants import TenantDirectory
+from ontogr_mem.settings import MemorySettings
 from ontogr_mem.store_urls import (
+    SqliteTarget,
+    StateTarget,
     is_loopback_host,
     parse_graph_url,
     parse_state_url,
@@ -29,16 +34,33 @@ from ontogr_mem.vectorstore.builtin.settings import EmbeddingSettings
 async def run_doctor() -> int:
     """Print setup checks without opening state or creating directories."""
     results = []
-    graph, state = _check_urls(results)
+    try:
+        settings = MemorySettings()
+    except ValidationError as error:
+        results.append(
+            (
+                "fail",
+                "settings",
+                f"invalid fields: {_invalid_fields(error)}",
+                "check the MEMORY_* and LLM_* variables",
+            )
+        )
+        return _print_results(results)
+    graph, state = _check_urls(results, settings)
     _check_preflight(results, graph, state)
     await _check_state(results, state)
-    tenants = await _check_graph(results, graph)
+    await _check_graph(results, graph, settings)
+    tenants = await _count_tenants(results, settings, state)
     _check_tenant_rules(results, graph, state)
     _check_embedding(results)
-    _check_models(results)
+    _check_models(results, settings)
     _check_server_env(results)
-    _check_server(results)
+    _check_server(results, settings, state)
     _print_locations(graph, state, tenants)
+    return _print_results(results)
+
+
+def _print_results(results) -> int:
     failed = False
     for status, label, detail, fix in results:
         print(f"[{status}] {label}: {detail}")
@@ -48,10 +70,17 @@ async def run_doctor() -> int:
     return int(failed)
 
 
-def _check_urls(results):
+def _invalid_fields(error: ValidationError) -> str:
+    fields = sorted(
+        {".".join(str(part) for part in item["loc"]) for item in error.errors()}
+    )
+    return ", ".join(fields)
+
+
+def _check_urls(results, settings: MemorySettings):
     graph = state = None
     try:
-        graph = parse_graph_url(ServiceSettings().graph_url.get_secret_value())
+        graph = parse_graph_url(settings.graph_url)
         results.append(("pass", "graph URL", graph.identity(), None))
     except Exception:
         results.append(
@@ -63,7 +92,7 @@ def _check_urls(results):
             )
         )
     try:
-        state = parse_state_url(StateSettings().url.get_secret_value())
+        state = parse_state_url(settings.state_url)
     except Exception:
         results.append(("fail", "state", "invalid URL", "check MEMORY_STATE_URL"))
     return graph, state
@@ -73,11 +102,13 @@ def _embedding_settings(results):
     try:
         return EmbeddingSettings()
     except ValidationError as error:
-        fields = sorted(
-            {".".join(str(part) for part in item["loc"]) for item in error.errors()}
-        )
         results.append(
-            ("fail", "embedding settings", f"invalid fields: {', '.join(fields)}", None)
+            (
+                "fail",
+                "embedding settings",
+                f"invalid fields: {_invalid_fields(error)}",
+                None,
+            )
         )
         return None
 
@@ -110,10 +141,10 @@ def _check_preflight(results, graph, state):
         )
 
 
-async def _check_state(results, state):
+async def _check_state(results, state: StateTarget | None):
     if state is None:
         return
-    if state.backend == "sqlite":
+    if isinstance(state, SqliteTarget):
         path = Path(state.path)
         if not path.exists():
             results.append(("pass", "state", f"{path} created on first use", None))
@@ -125,17 +156,8 @@ async def _check_state(results, state):
             )
     else:
         try:
-            from ontogr_mem.relational_store.probe import probe_state  # noqa: PLC0415
-
-            reachable = await probe_state(state)
-            results.append(
-                (
-                    "pass" if reachable else "fail",
-                    "state",
-                    "PostgreSQL reachable" if reachable else "PostgreSQL unavailable",
-                    None if reachable else "check MEMORY_STATE_URL",
-                )
-            )
+            await _postgres_select_one(state.dsn.get_secret_value())
+            results.append(("pass", "state", "PostgreSQL reachable", None))
         except Exception as error:
             results.append(
                 (
@@ -147,26 +169,47 @@ async def _check_state(results, state):
             )
 
 
-async def _check_graph(results, graph):
+async def _check_graph(results, graph, settings: MemorySettings) -> None:
+    """Report whether the configured graph backend answers a ping."""
     if graph is None:
         results.append(("warn", "graph reachable", "not checked, invalid URL", None))
-        return None
-    tenants = None
-    try:
-        async with open_graph_store() as store:
-            await asyncio.wait_for(store.health(), timeout=3)
-            tenants = await store.list_tenants()
+        return
+    error_name = await ServiceBootstrap(settings).check_graph()
+    if error_name is None:
         results.append(("pass", "graph reachable", graph.identity(), None))
+        return
+    fix = (
+        "docker run -d -p 127.0.0.1:6379:6379 "
+        "-v ontogr-mem-falkordb-data:/var/lib/falkordb/data "
+        "falkordb/falkordb:v4.22.2"
+        if graph.backend == "falkordb" and is_loopback_host(graph.host)
+        else "check MEMORY_GRAPH_URL and the network path"
+    )
+    results.append(("fail", "graph reachable", error_name, fix))
+
+
+async def _postgres_select_one(dsn: str) -> None:
+    """Run SELECT 1 on the process pool, which does not create the schema."""
+    pool = await pg_pool(dsn)
+    async with pool.acquire() as connection:
+        await connection.fetchval("SELECT 1")
+
+
+async def _count_tenants(results, settings: MemorySettings, state) -> int | None:
+    """Count the tenants of an existing SQLite state file.
+
+    Opening PostgreSQL state creates its schema, and a missing SQLite file is
+    created on open, so neither is opened from the doctor.
+    """
+    if state is None or state.backend != "sqlite" or not Path(state.path).exists():
+        return None
+    try:
+        return len(await TenantDirectory(settings).list())
     except Exception as error:
-        fix = (
-            "docker run -d -p 127.0.0.1:6379:6379 "
-            "-v ontogr-mem-falkordb-data:/var/lib/falkordb/data "
-            "falkordb/falkordb:v4.22.2"
-            if graph.backend == "falkordb" and is_loopback_host(graph.host)
-            else "check MEMORY_GRAPH_URL and the network path"
+        results.append(
+            ("warn", "tenants", f"not counted ({type(error).__name__})", None)
         )
-        results.append(("fail", "graph reachable", type(error).__name__, fix))
-    return tenants
+        return None
 
 
 def _check_tenant_rules(results, graph, state):
@@ -233,39 +276,34 @@ def _check_embedding(results):
         results.append(("warn", "embedder", "not checked, missing extra", None))
 
 
-def _check_models(results):
-    try:
-        models = build_models()
-        roles = [
-            role
-            for role in (
-                ModelRole.ANSWER,
-                ModelRole.ENTITY_EXTRACTION,
-                ModelRole.FACT_EXTRACTION,
-            )
-            if models.configured(role)
-        ]
-        mode = "keyless" if not models.any_configured() else "model"
-        add_memory = all(models.configured(role) for role in TEXT_WRITE_ROLES)
+def _check_models(results, settings: MemorySettings):
+    if not settings.llm_model:
         results.append(
             (
                 "pass",
                 "models and mode",
-                f"{mode}; configured roles: "
-                f"{', '.join(role.value for role in roles) or 'none'}; "
-                f"add_memory {'listed' if add_memory else 'not listed'}",
+                "keyless; llm not configured; add_memory not listed",
                 None,
             )
         )
-    except Exception as error:
+        return
+    # The server lists add_memory whenever llm_model is set and builds the model
+    # when it opens a memory. UserError is raised for a missing provider credential.
+    try:
+        LanguageModelFactory.build(settings)
+    except (ConfigurationError, UserError) as error:
         results.append(
             (
-                "warn",
+                "fail",
                 "models and mode",
-                f"settings error ({type(error).__name__})",
-                None,
+                f"llm cannot be built: {error}; the server still lists add_memory",
+                "set LLM_BASE_URL, or use an anthropic: model name",
             )
         )
+        return
+    results.append(
+        ("pass", "models and mode", "model; llm configured; add_memory listed", None)
+    )
 
 
 def _check_server_env(results):
@@ -289,7 +327,22 @@ def _check_server_env(results):
     )
 
 
-def _check_server(results):
+def _server_differences(
+    health: dict, settings: MemorySettings, state, mcp_settings: McpSettings
+) -> list[str]:
+    """Return the names of the settings that the running server reports differently."""
+    differences = []
+    if state is not None and health.get("store") != state.identity():
+        differences.append("store")
+    if health.get("llm_model") != settings.llm_model:
+        differences.append("llm_model")
+    ontology = mcp_settings.ontology.name if mcp_settings.ontology else "default"
+    if health.get("ontology") != ontology:
+        differences.append("ontology")
+    return differences
+
+
+def _check_server(results, settings: MemorySettings, state):
     data = data_directory()
     info = read_server_info(data / "server.json")
     if not info:
@@ -306,15 +359,14 @@ def _check_server(results):
         results.append(
             ("pass", "running server", f"http://127.0.0.1:{info.get('port')}", None)
         )
-        models = build_models()
-        expected = {role.value: models.configured(role) for role in TEXT_WRITE_ROLES}
-        if health.get("roles") != expected:
+        differences = _server_differences(health, settings, state, McpSettings())
+        if differences:
             results.append(
                 (
                     "warn",
                     "server settings",
-                    "its extraction roles differ from these settings. The server reads "
-                    "server.env in its data directory.",
+                    f"differ from these settings: {', '.join(differences)}. The "
+                    "server reads server.env in its data directory.",
                     "edit server.env, run ontogr-mem server stop, then run this "
                     "command again",
                 )
@@ -330,7 +382,7 @@ def _check_server(results):
         )
 
 
-def _print_locations(graph, state, tenants):
+def _print_locations(graph, state, tenant_count: int | None):
     data = data_directory()
     cache = cache_directory()
     locations = [data, cache, model_cache_directory()]
@@ -349,7 +401,7 @@ def _print_locations(graph, state, tenants):
     )
     print(
         f"[info] graph names: m_<tenant>; tenants: "
-        f"{len(tenants) if tenants is not None else 'not checked'}"
+        f"{tenant_count if tenant_count is not None else 'not checked'}"
     )
 
 
