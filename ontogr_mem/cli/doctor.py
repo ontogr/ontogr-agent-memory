@@ -10,12 +10,12 @@ from dotenv import dotenv_values
 from pydantic import ValidationError
 from pydantic_ai.exceptions import UserError
 
+from ontogr_mem._extras import import_extra
 from ontogr_mem.errors import ConfigurationError
 from ontogr_mem.inference.embedders import model_cached
 from ontogr_mem.inference.language_models import LanguageModelFactory
 from ontogr_mem.mcp_server.settings import McpSettings
 from ontogr_mem.paths import cache_directory, data_directory, model_cache_directory
-from ontogr_mem.relational_store.engine import pg_pool
 from ontogr_mem.requirements import REQUIREMENTS, check_requirements
 from ontogr_mem.server.files import read_server_info, read_server_token
 from ontogr_mem.service.bootstrap import ServiceBootstrap
@@ -171,10 +171,10 @@ async def _check_graph(results, graph, settings: MemorySettings) -> None:
 
 
 async def _postgres_select_one(dsn: str) -> None:
-    """Run SELECT 1 on the process pool, which does not create the schema."""
-    pool = await pg_pool(dsn)
-    async with pool.acquire() as connection:
-        await connection.fetchval("SELECT 1")
+    """Open one connection and run SELECT 1, which does not create the schema."""
+    psycopg = import_extra("psycopg", "postgres")
+    async with await psycopg.AsyncConnection.connect(dsn) as connection:
+        await connection.execute("SELECT 1")
 
 
 async def _count_tenants(results, settings: MemorySettings, state) -> int | None:

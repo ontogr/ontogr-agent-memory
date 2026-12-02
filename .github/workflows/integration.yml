@@ -48,11 +48,6 @@ jobs:
             services: falkordb neo4j
             workers: "0"
             timeout: 15
-          - name: relational-store
-            paths: tests/integration/relational_store
-            services: falkordb neo4j relational
-            workers: "0"
-            timeout: 15
           - name: access-observability
             paths: tests/integration/observability
             services: ""
@@ -94,7 +89,6 @@ jobs:
               --ignore=tests/integration/llm
               --ignore=tests/integration/mcp_server
               --ignore=tests/integration/observability
-              --ignore=tests/integration/relational_store
               --ignore=tests/integration/server
               --ignore=tests/integration/test_neo4j_projection.py
               --ignore=tests/integration/test_neo4j_search_index.py
@@ -114,7 +108,6 @@ jobs:
               --ignore=tests/integration/llm
               --ignore=tests/integration/mcp_server
               --ignore=tests/integration/observability
-              --ignore=tests/integration/relational_store
               --ignore=tests/integration/server
               --ignore=tests/integration/test_neo4j_projection.py
               --ignore=tests/integration/test_neo4j_search_index.py

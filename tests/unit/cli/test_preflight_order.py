@@ -31,7 +31,7 @@ class TestPreflightBeforeOpen:
             ),
             pytest.param(
                 "chat",
-                ("asyncpg",),
+                ("psycopg", "psycopg_pool"),
                 "postgres",
                 ("postgres",),
                 False,

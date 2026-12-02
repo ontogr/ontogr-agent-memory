@@ -1,1 +1,1 @@
-"""PostgreSQL adapters for the relational store."""
+"""PostgreSQL adapters for the relational memory store."""
