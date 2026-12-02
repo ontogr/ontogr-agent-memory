@@ -17,6 +17,7 @@ from ontogr_mem.memory_store.ports import MemoryStore
 from ontogr_mem.models.common import GraphKey
 from ontogr_mem.models.records import GraphEmbedding
 from ontogr_mem.paths import model_cache_directory
+from ontogr_mem.resilience import CircuitBreaker, RateLimiter
 from ontogr_mem.settings import MemorySettings
 
 
@@ -197,12 +198,27 @@ class EmbedderFactory:
                     base_url=settings.embedding_base_url,
                     api_key=settings.embedding_api_key,
                 )
+            breaker = (
+                CircuitBreaker(
+                    failure_threshold=settings.embedding_breaker_threshold,
+                    recovery_timeout=settings.embedding_breaker_recovery_s,
+                )
+                if settings.embedding_breaker_threshold is not None
+                else None
+            )
+            limiter = (
+                RateLimiter(settings.embedding_requests_per_minute)
+                if settings.embedding_requests_per_minute is not None
+                else None
+            )
             return EndpointEmbedder(
                 model_name=settings.embedding_model,
                 dimensions=dimensions,
                 base_url=settings.embedding_base_url,
                 api_key=settings.embedding_api_key,
                 batch_size=settings.embedding_batch_size,
+                breaker=breaker,
+                limiter=limiter,
             )
         raise ConfigurationError("embedding_provider must be fastembed or endpoint")
 

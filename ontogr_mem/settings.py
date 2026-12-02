@@ -32,6 +32,13 @@ class MemorySettings(BaseSettings):
         embedding_dimensions: Vector length. Env: MEMORY_EMBEDDING_DIMENSIONS.
         embedding_fastembed_kwargs: Options. Env: MEMORY_EMBEDDING_FASTEMBED_KWARGS.
         embedding_batch_size: Texts per request. Env: MEMORY_EMBEDDING_BATCH_SIZE.
+        embedding_requests_per_minute: Endpoint request starts allowed in any
+            rolling minute, or unset for no limit.
+            Env: MEMORY_EMBEDDING_REQUESTS_PER_MINUTE.
+        embedding_breaker_threshold: Consecutive endpoint failures that open the
+            circuit, or unset to disable it. Env: MEMORY_EMBEDDING_BREAKER_THRESHOLD.
+        embedding_breaker_recovery_s: Seconds an open circuit waits before it
+            allows one probe request. Env: MEMORY_EMBEDDING_BREAKER_RECOVERY_S.
         llm_base_url: Chat endpoint URL. Env: LLM_BASE_URL.
         llm_model: Main model identifier. Env: LLM_MODEL.
         llm_api_key: Chat endpoint credential. Env: LLM_API_KEY.
@@ -67,6 +74,9 @@ class MemorySettings(BaseSettings):
     embedding_dimensions: int | None = Field(default=None, gt=0)
     embedding_fastembed_kwargs: dict[str, Any] | None = None
     embedding_batch_size: int = Field(default=64, gt=0)
+    embedding_requests_per_minute: int | None = Field(default=None, gt=0)
+    embedding_breaker_threshold: int | None = Field(default=None, gt=0)
+    embedding_breaker_recovery_s: float = Field(default=30.0, gt=0)
     llm_base_url: str | None = Field(default=None, validation_alias="LLM_BASE_URL")
     llm_model: str | None = Field(default=None, validation_alias="LLM_MODEL")
     llm_api_key: SecretStr | None = Field(default=None, validation_alias="LLM_API_KEY")
@@ -98,6 +108,18 @@ class MemorySettings(BaseSettings):
     def unset_embedding_provider_for_auto_or_blank(cls, value: object) -> object:
         """Store None for "auto" and blank values so no provider is selected."""
         if isinstance(value, str) and value.strip() in ("", "auto"):
+            return None
+        return value
+
+    @field_validator(
+        "embedding_requests_per_minute",
+        "embedding_breaker_threshold",
+        mode="before",
+    )
+    @classmethod
+    def unset_embedding_protection_blank_values(cls, value: object) -> object:
+        """Store None for blank strings so the optional protection is off."""
+        if isinstance(value, str) and not value.strip():
             return None
         return value
 
