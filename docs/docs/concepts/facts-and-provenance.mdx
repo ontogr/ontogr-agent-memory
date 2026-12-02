@@ -40,7 +40,6 @@ keeps the other in history.
 
 - Rules handle single-valued relations, where two values cannot both stand in one slot.
 - For each new actual state fact with candidates, an optional model call checks the candidates. A contradiction closes the earlier fact at the later fact's start. A failed call leaves both facts live.
-- A decision recorded by `TemporalEngine.record_decision` overrides the rules and the judge.
 - A verdict is `update`, `correction`, `dispute`, or `uncertain`, and is keyed by the pair, a hash of the inputs, and the prompt version. A changed fact makes the verdict stale.
 
 Host writes do not call the judge. See
@@ -53,7 +52,6 @@ Every fact leads back to the text that supports it:
 - An observation holds one dated claim with its statement, verbatim quote, and episode id.
 - Each fact edge carries the ids of the observations that support it.
 - An episode keeps its source, actor, and committed content hash.
-- Every temporal write appends to a hash-chained ledger. `verify` finds an edited, inserted, or deleted entry in the middle of a chain.
 
 The ledger chain does not stop a database owner who rewrites every later hash.
 Audit rows keep ids and counts, never memory text.

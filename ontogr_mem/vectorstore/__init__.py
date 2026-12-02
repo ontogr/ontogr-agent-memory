@@ -17,7 +17,6 @@ from ontogr_mem.vectorstore.errors import (
     TransientEmbeddingError,
     VectorStoreError,
 )
-from ontogr_mem.vectorstore.fact_vectors import FactVectorObserver
 from ontogr_mem.vectorstore.models import (
     Capabilities,
     EdgeExtras,
@@ -52,7 +51,6 @@ __all__ = [
     "EmbeddingGateway",
     "EmbeddingPurpose",
     "EmbeddingTimeoutError",
-    "FactVectorObserver",
     "FailReason",
     "FailedItem",
     "FailedWrite",

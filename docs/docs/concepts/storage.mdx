@@ -9,7 +9,7 @@ runs against every live adapter.
 
 | Store | Holds | Backends |
 | --- | --- | --- |
-| Graph store | Episodes with sources and actors, entities, aliases, mentions, observations, fact versions, the temporal ledger, and the ontology. | FalkorDB (default) or Neo4j |
+| Graph store | Episodes with sources and actors, entities, aliases, mentions, observations, and the ontology. | FalkorDB (default) or Neo4j |
 | Vector store | Embeddings of entity names, fact statements, and episode text, each with a hash of the embedded text. | Graph-native |
 | Relation store | Episodes, entities, claims, facts, and their history, with jobs, operation rows, audit rows, and the erase journal. | SQLite (default) or Postgres |
 
@@ -40,9 +40,8 @@ returning an empty list.
 ## Episode store
 
 Raw source text lives on episode nodes in the graph with its format, metadata,
-source system, reference, actor, and content hash. The node also records its
-temporal status and committed hash, which lets startup settle writes a crash
-left pending. The embedding of the episode text goes to the vector store.
+source system, reference, actor, and content hash. The embedding of the episode
+text goes to the vector store.
 
 ## Relation store
 

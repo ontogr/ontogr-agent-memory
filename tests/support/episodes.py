@@ -45,11 +45,10 @@ def make_episode(
 
 
 class EpisodeSeeder:
-    """Write episode nodes into a tenant graph for temporal and ontology fixtures.
+    """Write episode nodes into a tenant graph for ontology fixtures.
 
-    The episode node, its content and its source are written. The temporal engine
-    retracts episodes through their source. Actor edges are not created, because
-    these fixtures do not read actors.
+    The episode node, its content and its source are written. Actor edges are not
+    created, because these fixtures do not read actors.
     """
 
     def __init__(self, runner: ScopedRunner, *, tenant_keyed: bool) -> None:
