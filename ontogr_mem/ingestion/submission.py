@@ -122,6 +122,8 @@ class WriteRequest:
         Returns:
             The pending task.
         """
+        if transaction.tenant_clear_pending(self._tenant):
+            raise InvalidRequestError("The tenant is being cleared.", "tenant")
         return transaction.insert_task(
             self._tenant,
             graph_uuid,

@@ -1,5 +1,7 @@
 """SQLite schema statements for the relational memory store."""
 
+import re
+
 
 class SqliteSchema:
     """Create the SQLite tables used by the memory store."""
@@ -366,3 +368,11 @@ CREATE INDEX IF NOT EXISTS origins_by_origin ON origins (graph_uuid, origin_id);
             ORIGINS_SCHEMA,
         )
     )
+
+    @classmethod
+    def declared_tables(cls) -> frozenset[str]:
+        """Return the names of the tables this schema creates."""
+        statements = " ".join(
+            value for value in vars(cls).values() if isinstance(value, str)
+        )
+        return frozenset(re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", statements))

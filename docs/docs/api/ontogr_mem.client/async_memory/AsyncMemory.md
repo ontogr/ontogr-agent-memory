@@ -21,6 +21,7 @@ Open memory for one tenant.
 - [**ontology**](#ontogr_mem-client-async_memory-AsyncMemory-ontology) – Read and write the tenant's default ontology.
 - [**policy**](#ontogr_mem-client-async_memory-AsyncMemory-policy) – Read and change authority policies.
 - [**privacy**](#ontogr_mem-client-async_memory-AsyncMemory-privacy) – Plan and execute erasure operations.
+- [**data**](#ontogr_mem-client-async_memory-AsyncMemory-data) – Read statistics and export or clear the tenant's data.
 
 **Functions:**
 
@@ -41,6 +42,12 @@ connections are released.
 
 ```python
 context = Context(self._memory_store, tenant)
+```
+
+## `data` \{#ontogr_mem-client-async_memory-AsyncMemory-data}
+
+```python
+data = Data(tenant, self._memory_store, clear=TenantClearService(self._memory_store, tenant), exporter=TenantExporter(self._memory_store, tenant))
 ```
 
 ## `graph` \{#ontogr_mem-client-async_memory-AsyncMemory-graph}

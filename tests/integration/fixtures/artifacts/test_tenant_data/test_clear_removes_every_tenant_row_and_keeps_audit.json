@@ -1,0 +1,30 @@
+{
+  "audit_rows_kept": true,
+  "other_tenant_unchanged": true,
+  "populated_tables": [
+    "claims",
+    "context_templates",
+    "documents",
+    "entities",
+    "episodes",
+    "fact_history",
+    "facts",
+    "graph_state",
+    "graphs",
+    "idempotency_keys",
+    "judgments",
+    "mentions",
+    "merges",
+    "origins",
+    "outbox",
+    "policies",
+    "reviews",
+    "settings",
+    "tasks",
+    "users"
+  ],
+  "projection_dropped": true,
+  "residue_after_clear": {},
+  "stats_graphs": 2,
+  "stats_users": 1
+}

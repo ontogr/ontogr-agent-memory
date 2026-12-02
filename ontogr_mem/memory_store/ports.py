@@ -21,6 +21,7 @@ from ontogr_mem.memory_store.projection_store import ProjectionStore
 from ontogr_mem.memory_store.review_store import ReviewStore
 from ontogr_mem.memory_store.task_store import TaskStore
 from ontogr_mem.memory_store.template_store import TemplateStore
+from ontogr_mem.memory_store.tenant_data_store import TenantDataStore
 from ontogr_mem.memory_store.user_store import UserStore
 from ontogr_mem.models.records import GraphEmbedding
 from ontogr_mem.projection.ops import ProjectionOp
@@ -65,6 +66,7 @@ class MemoryStoreTransaction(
     DeletionStore,
     ErasureStore,
     OriginStore,
+    TenantDataStore,
     Protocol,
 ):
     """Read or change records within one memory store transaction."""
