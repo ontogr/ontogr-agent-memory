@@ -23,25 +23,12 @@ from ontogr_mem import __version__
 from ontogr_mem._extras import import_extra
 from ontogr_mem.client import AsyncMemory
 from ontogr_mem.defaults import DEFAULT_GRAPH_ID
-from ontogr_mem.errors import ConfigurationError, InvalidRequestError, NotFoundError
+from ontogr_mem.errors import InvalidRequestError, NotFoundError
 from ontogr_mem.inference.embedders import select_embedder
 from ontogr_mem.inference.ports import Embedder
 from ontogr_mem.mcp_server.settings import McpSettings
-from ontogr_mem.models.ontology import (
-    EdgeSourceTarget,
-    EdgeType,
-    EntityProperty,
-    EntityType,
-    Ontology,
-)
-from ontogr_mem.ontology.declaration import (
-    EntityDeclaration,
-    OntologyDeclaration,
-    RelationDeclaration,
-)
-from ontogr_mem.ontology.loader import load_ontology
-from ontogr_mem.ontology.models import RelationKind
-from ontogr_mem.ontology.service import OntologyValidator
+from ontogr_mem.models.ontology import Ontology
+from ontogr_mem.ontology_files import OntologyLoader
 from ontogr_mem.paths import data_directory, ensure_directory
 from ontogr_mem.requirements import check_requirements
 from ontogr_mem.server.files import (
@@ -61,7 +48,6 @@ SERVER_DRAIN_INCOMPLETE = 79
 
 _UNFINISHED_STATUSES = ("pending", "processing")
 _DRAIN_SECONDS = 30.0
-_UNSUPPORTED_TYPE_FIELDS = ("aliases", "renamed_from", "merged_into")
 
 logger = logging.getLogger(__name__)
 
@@ -100,80 +86,6 @@ def _loopback(host: str) -> bool:
         return False
 
 
-def _uses_unsupported(item: EntityDeclaration | RelationDeclaration) -> bool:
-    """Return whether a declared type sets a field that the tenant default lacks."""
-    return any(getattr(item, name) for name in _UNSUPPORTED_TYPE_FIELDS)
-
-
-def declared_types(
-    declaration: OntologyDeclaration,
-) -> tuple[list[EntityType], list[EdgeType]]:
-    """Convert a declared ontology to the entity and edge types of a tenant default.
-
-    Raises:
-        ConfigurationError: If the declaration uses a field that the tenant
-            default cannot store, such as aliases or a merge target, or if the
-            converted types break a tenant default rule.
-    """
-    entity_types: list[EntityType] = []
-    for entity in declaration.entities:
-        if entity.deprecated or entity.parent or _uses_unsupported(entity):
-            raise ConfigurationError(
-                f"entity {entity.label} uses a field the server cannot store",
-                "ontology",
-            )
-        identity = list(entity.identity_attributes)
-        # Identity values are compared as normalized text, so each identity
-        # attribute is a text property of its entity type.
-        properties = [EntityProperty(name=name, type="text") for name in identity]
-        if identity:
-            entity_types.append(
-                EntityType(
-                    name=entity.label,
-                    description=entity.description or None,
-                    properties=properties,
-                    identity_properties=identity,
-                )
-            )
-        else:
-            entity_types.append(
-                EntityType(
-                    name=entity.label,
-                    description=entity.description or None,
-                    properties=properties,
-                )
-            )
-    edge_types: list[EdgeType] = []
-    for relation in declaration.relations:
-        if (
-            relation.deprecated
-            or relation.symmetric
-            or relation.kind is RelationKind.JUDGED
-            or _uses_unsupported(relation)
-        ):
-            raise ConfigurationError(
-                f"relation {relation.label} uses a field the server cannot store",
-                "ontology",
-            )
-        cardinality = "single" if relation.kind is RelationKind.SINGLE else "multi"
-        edge_types.append(
-            EdgeType(
-                name=relation.label,
-                description=relation.description or None,
-                source_targets=[
-                    EdgeSourceTarget(source=pattern.source, target=pattern.target)
-                    for pattern in relation.patterns
-                ],
-                cardinality=cardinality,
-            )
-        )
-    try:
-        OntologyValidator().validate(entity_types=entity_types, edge_types=edge_types)
-    except InvalidRequestError as error:
-        raise ConfigurationError(error.message, error.param) from error
-    return entity_types, edge_types
-
-
 def _canonical(ontology: Ontology) -> dict[str, Any]:
     """Return the declared types in a fixed order, without storage metadata.
 
@@ -186,6 +98,7 @@ def _canonical(ontology: Ontology) -> dict[str, Any]:
             update={
                 "properties": sorted(entity.properties, key=lambda item: item.name),
                 "identity_properties": sorted(entity.identity_properties),
+                "aliases": sorted(entity.aliases),
             }
         )
         for entity in sorted(ontology.entity_types, key=lambda item: item.name)
@@ -198,6 +111,7 @@ def _canonical(ontology: Ontology) -> dict[str, Any]:
                     edge.source_targets,
                     key=lambda pattern: (pattern.source or "", pattern.target or ""),
                 ),
+                "aliases": sorted(edge.aliases),
             }
         )
         for edge in sorted(ontology.edge_types, key=lambda item: item.name)
@@ -207,9 +121,7 @@ def _canonical(ontology: Ontology) -> dict[str, Any]:
     )
 
 
-async def apply_default_ontology(
-    memory: AsyncMemory, *, entity_types: list[EntityType], edge_types: list[EdgeType]
-) -> bool:
+async def apply_default_ontology(memory: AsyncMemory, ontology: Ontology) -> bool:
     """Store the tenant default unless the stored default already has these types.
 
     Storing a default writes a new ontology version, which makes existing episodes
@@ -219,10 +131,11 @@ async def apply_default_ontology(
         True when a new default version was stored, False when nothing changed.
     """
     current = await memory.ontology.get_default()
-    candidate = Ontology(entity_types=entity_types, edge_types=edge_types)
-    if _canonical(current) == _canonical(candidate):
+    if _canonical(current) == _canonical(ontology):
         return False
-    await memory.ontology.set_default(entity_types=entity_types, edge_types=edge_types)
+    await memory.ontology.set_default(
+        entity_types=ontology.entity_types, edge_types=ontology.edge_types
+    )
     return True
 
 
@@ -293,8 +206,8 @@ async def serve(  # noqa: C901, PLR0912, PLR0915
             embedding=memory_settings,
             mcp=True,
         ).raise_for_missing(subcommand="server run")
-        ontology_types = (
-            declared_types(load_ontology(mcp_settings.ontology))
+        ontology = (
+            OntologyLoader().load(mcp_settings.ontology)
             if mcp_settings.ontology
             else None
         )
@@ -333,11 +246,8 @@ async def serve(  # noqa: C901, PLR0912, PLR0915
                     embedder=await shared_embedder(),
                 )
                 await resources.enter_async_context(memory)
-                if tenant == fixed_tenant and ontology_types is not None:
-                    entity_types, edge_types = ontology_types
-                    await apply_default_ontology(
-                        memory, entity_types=entity_types, edge_types=edge_types
-                    )
+                if tenant == fixed_tenant and ontology is not None:
+                    await apply_default_ontology(memory, ontology)
                 graph_uuid = await _graph_uuid(memory)
                 return GraphScope(memory=memory, graph_uuid=graph_uuid)
 

@@ -31,6 +31,8 @@ class EntityType(BaseModel):
         description: Guidance used to choose this type during extraction.
         properties: Properties extracted for nodes of this type.
         identity_properties: Names that decide whether two nodes are one entity.
+        aliases: Other names that extraction maps to this type.
+        parent: Name of the entity type that this type is a kind of, if any.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -39,6 +41,8 @@ class EntityType(BaseModel):
     description: str | None = None
     properties: list[EntityProperty] = Field(default_factory=list)
     identity_properties: list[str] = Field(default_factory=list)
+    aliases: list[str] = Field(default_factory=list)
+    parent: str | None = None
 
 
 class EdgeSourceTarget(BaseModel):
@@ -64,6 +68,7 @@ class EdgeType(BaseModel):
         properties: Properties extracted for edges of this type.
         source_targets: Entity type pairs the edge may connect.
         cardinality: Whether a slot of this type holds one or many values.
+        aliases: Other names that extraction maps to this predicate.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -73,6 +78,7 @@ class EdgeType(BaseModel):
     properties: list[EntityProperty] = Field(default_factory=list)
     source_targets: list[EdgeSourceTarget] = Field(default_factory=list)
     cardinality: Literal["single", "multi"] | None = None
+    aliases: list[str] = Field(default_factory=list)
 
 
 class Ontology(BaseModel):
@@ -93,3 +99,15 @@ class Ontology(BaseModel):
     edge_types: list[EdgeType] = Field(default_factory=list)
     inherited: bool = False
     version: int = 0
+
+    @classmethod
+    def default(cls) -> "Ontology":
+        """Return a copy of the default ontology that ships with the package.
+
+        The default is not stored by itself. Pass its types to the ontology API to
+        apply it.
+        """
+        # The loader imports this module, so the import waits until the method runs.
+        from ontogr_mem.ontology_files.loader import packaged_default  # noqa: PLC0415
+
+        return packaged_default().model_copy(deep=True)

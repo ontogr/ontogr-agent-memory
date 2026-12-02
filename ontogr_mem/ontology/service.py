@@ -18,7 +18,7 @@ _EDGE_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,49}$")
 _RESERVED_PROPERTIES = frozenset(
     {"uuid", "name", "graph_id", "name_embedding", "summary", "created_at"}
 )
-_MAX_TYPES = 10
+_MAX_TYPES = 50
 _MAX_PROPERTIES = 10
 _MAX_SOURCE_TARGETS = 100
 
@@ -42,6 +42,8 @@ class OntologyValidator:
             InvalidRequestError: A type name or property schema is invalid.
         """
         self._check_type_names(entity_types, edge_types)
+        self._check_aliases(entity_types, edge_types)
+        self._check_parents(entity_types)
         for item in [*entity_types, *edge_types]:
             names = self._check_properties(item.properties)
             if isinstance(item, EntityType):
@@ -82,6 +84,45 @@ class OntologyValidator:
             )
         if any(not METADATA_KEY_PATTERN.fullmatch(name) for name in entity_names):
             raise InvalidRequestError("Invalid entity type name.", "entity_types")
+
+    def _check_aliases(
+        self, entity_types: list[EntityType], edge_types: list[EdgeType]
+    ) -> None:
+        """Reject aliases that are malformed or that reuse a name of the same kind."""
+        for items, pattern in (
+            (entity_types, METADATA_KEY_PATTERN),
+            (edge_types, _EDGE_NAME),
+        ):
+            taken = {item.name for item in items}
+            for item in items:
+                for alias in item.aliases:
+                    if not pattern.fullmatch(alias):
+                        raise InvalidRequestError("Invalid alias name.", "ontology")
+                    if alias in taken:
+                        raise InvalidRequestError(
+                            "Ontology names and aliases must be unique.", "ontology"
+                        )
+                    taken.add(alias)
+
+    @staticmethod
+    def _check_parents(entity_types: list[EntityType]) -> None:
+        """Reject parents that are not declared types and parent cycles."""
+        parents = {item.name: item.parent for item in entity_types}
+        for item in entity_types:
+            if item.parent is not None and item.parent not in parents:
+                raise InvalidRequestError(
+                    "A parent must name a declared entity type.", "entity_types"
+                )
+        for item in entity_types:
+            visited = {item.name}
+            current = item.parent
+            while current is not None:
+                if current in visited:
+                    raise InvalidRequestError(
+                        "Entity type parents must not form a cycle.", "entity_types"
+                    )
+                visited.add(current)
+                current = parents[current]
 
     def _check_properties(self, properties: list[EntityProperty]) -> set[str]:
         """Return valid property names, rejecting reserved and duplicate names."""

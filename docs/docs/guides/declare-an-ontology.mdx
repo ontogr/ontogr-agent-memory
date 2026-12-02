@@ -8,9 +8,9 @@ tenant has at most one default ontology, and a graph can replace it with its own
 ontology. A new tenant starts with no default ontology, so it has no types until
 you set them.
 
-Declare the types in Python with `AsyncMemory`. The server also reads a
-declaration file, but the server refuses a file that declares an entity type, as
-described in [Declare types in a file](#declare-types-in-a-file).
+Declare the types in Python with `AsyncMemory`, or in a declaration file that the
+server and the Python loader read. The file formats are described in
+[Declare types in a file](#declare-types-in-a-file).
 
 ## Declare the default in Python
 
@@ -66,6 +66,28 @@ An entity type lists the `properties` that extraction fills in. The
 `identity_properties` names decide whether two nodes are one entity, and each
 name must be one of the entity's `properties`.
 
+## Use the packaged default
+
+`Ontology.default()` returns the default ontology that ships with the package. It has
+10 entity types and 31 relation types. Nothing applies it on its own. A tenant has no
+types until you pass the default to `set_default`:
+
+```python notest
+from ontogr_mem import AsyncMemory, MemorySettings
+from ontogr_mem.models.ontology import Ontology
+
+
+async def apply_packaged_default() -> None:
+    default = Ontology.default()
+    async with AsyncMemory("docs_ontology", settings=MemorySettings()) as memory:
+        await memory.ontology.set_default(
+            entity_types=default.entity_types, edge_types=default.edge_types
+        )
+```
+
+The server does not apply the packaged default. It applies only the file that you pass
+with `--ontology`.
+
 ## Override the ontology of one graph
 
 `memory.graph.set_ontology(graph_uuid, entity_types=..., edge_types=...)` gives one
@@ -99,26 +121,112 @@ asyncio.run(override_graph_ontology("<graph uuid>"))
 
 ## Declare types in a file
 
-A declaration file lists `entities` and `relations`. The loader reads YAML, JSON,
-and Turtle (`.ttl`) files. Each entity has a `label`, an optional `description`,
-and optional `identity_attributes`. Each relation has a `label`, an optional
-`description`, a `kind` of `single` or `many`, and `patterns` that list the
-`source` and `target` entity labels.
+A declaration file lists `entities` and `relations`. The file suffix selects
+the parser:
+
+| Suffix | Format |
+| --- | --- |
+| `.yaml`, `.yml` | YAML declaration |
+| `.json` | JSON declaration with the same keys as YAML |
+| `.ttl` | Turtle with OWL classes and object properties |
+
+Python code builds the same ontology with `OntologyLoader` from
+`ontogr_mem.ontology_files`. The loader also accepts a list of Pydantic model classes.
+
+```python notest
+from pathlib import Path
+
+from ontogr_mem.ontology_files import OntologyLoader
+
+ontology = OntologyLoader().load(Path("ontology.yaml"))
+```
+
+A YAML or JSON declaration looks like this:
 
 ```yaml
 entities:
   - label: Person
     description: An individual human.
+    aliases:
+      - Individual
     identity_attributes:
       - email
+  - label: Employee
+    parent: Person
   - label: Employer
     description: A company that employs people.
 relations:
   - label: EMPLOYS
+    aliases:
+      - EMPLOYED_BY
     kind: single
     patterns:
       - {source: Employer, target: Person}
 ```
+
+The entity fields are:
+
+| Field | Meaning |
+| --- | --- |
+| `label` | Name of the entity type. Required. |
+| `description` | Guidance that extraction uses to choose this type. |
+| `aliases` | Other names that extraction maps to this type. |
+| `parent` | Label of the entity type that this type is a kind of. |
+| `identity_attributes` | Attributes that decide whether two nodes are one entity. Each one becomes a `text` property of the type. |
+
+The relation fields are:
+
+| Field | Meaning |
+| --- | --- |
+| `label` | Upper snake case name of the relation type. Required. |
+| `description` | Guidance that extraction uses to classify edges of this relation. |
+| `aliases` | Other names that extraction maps to this relation. |
+| `kind` | `single` holds one value per slot, `many` holds several, and `judged` lets the judgment step decide the number of values per slot. The default is `many`. |
+| `patterns` | The `source` and `target` entity labels that the relation may connect. |
+
+The rules that apply to a declaration are:
+
+- An alias uses the same format as the name of its kind. A name or alias cannot appear
+  twice among the types of one kind.
+- A `parent` must name another entity type in the same declaration. The parent chain
+  cannot loop.
+- A type without its own `identity_attributes` uses the identity of its nearest parent
+  that has some.
+- A node of a child type matches its parent type during entity resolution, and a node
+  label filter on a parent type also matches its child types.
+- A declaration holds at most 50 entity types and at most 50 relation types. A type
+  has at most 10 properties, and a relation has at most 100 source and target pairs.
+
+### Turtle files
+
+Each OWL or RDFS class becomes an entity type. Its first named superclass becomes its
+`parent`. Each `owl:ObjectProperty` becomes a relation, and its `rdfs:domain` and
+`rdfs:range` classes become its patterns.
+
+- The label is the `rdfs:label` of the class or property. Without one, the label is
+  the last part of its IRI. A property label is written in upper snake case, so
+  `worksAt` becomes `WORKS_AT`.
+- `rdfs:comment`, or else `skos:definition`, becomes the description.
+- Each `skos:altLabel` becomes an alias.
+- An `owl:FunctionalProperty` becomes `kind: single`. Every other property becomes
+  `kind: many`.
+- Deprecated classes and properties, and symmetric properties, are refused.
+
+### Pydantic model classes
+
+Each class becomes an entity type. Its docstring becomes the description, and its
+first listed base class becomes the `parent`.
+
+Each field whose type names another listed class becomes a `many` relation from the
+class to that class. The relation takes the field name in upper case. Fields with the
+same name share one relation, and each class pair they connect becomes a pattern.
+
+### Identity attributes
+
+Each identity attribute is stored as a `text` property. Identity values are compared
+as normalized text.
+
+### Server file
 
 The server applies the file to its fixed tenant. Pass the path with
 `ontogr-mem server run --ontology ontology.yaml`, or set `MEMORY_MCP_ONTOLOGY` in
@@ -126,22 +234,10 @@ The server applies the file to its fixed tenant. Pass the path with
 Other tenants do not receive the file. `ontogr-mem chat` does not accept
 `--ontology`.
 
-Each identity attribute becomes a `text` property of its entity type.
-
-At startup, the server stops with a `ConfigurationError` for each of these, such as
-`entity Person uses a field the server cannot store`:
-
-- `aliases`, `renamed_from`, or `merged_into` on an entity or relation.
-- `parent` on an entity.
-- `deprecated: true` on an entity or relation.
-- `symmetric: true` on a relation.
-- `kind: judged` on a relation.
-- A file that breaks a limit of the tenant default: at most 10 entity types, 10
-  relation types, 10 properties on a type, and 100 source and target pairs on a
-  relation. The `default.yaml` file that ships with the package has more than 10
-  relation types.
-
-The server accepts `kind: single` and `kind: many` on relations.
+The server stops at startup with a `ConfigurationError` when the file breaks a rule.
+Examples are an unknown `parent`, a parent cycle, a duplicate alias, more than 50
+types of one kind, a suffix other than those in the table above, and a file that does
+not match its format. The server stores nothing from a refused file.
 
 ## Changing the ontology makes episodes stale
 
