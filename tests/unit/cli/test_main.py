@@ -7,7 +7,6 @@ from pydantic import BaseModel, ValidationError
 
 from ontogr_mem.cli import main
 from ontogr_mem.errors import AgentMemoryError, ConfigurationError, MissingExtraError
-from ontogr_mem.llm.failures import ModelNotConfiguredError
 from ontogr_mem.ontology.errors import InvalidChange
 
 
@@ -153,11 +152,6 @@ class TestMain:
                 ),
                 ("Set both MEMORY_EMBEDDING_MODEL and MEMORY_EMBEDDING_BASE_URL.",),
                 id="incomplete-endpoint",
-            ),
-            pytest.param(
-                ModelNotConfiguredError("no model is configured for chat"),
-                ("LLM_MODEL", "LLM_BASE_URL", "LLM_API_KEY"),
-                id="model-not-configured",
             ),
             pytest.param(
                 ConfigurationError(

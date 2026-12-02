@@ -26,7 +26,6 @@ from ontogr_mem.errors import (
 )
 from ontogr_mem.inference.embedders import select_embedder
 from ontogr_mem.inference.language_models import LanguageModelFactory
-from ontogr_mem.llm.failures import ModelNotConfiguredError
 from ontogr_mem.mcp_server.settings import McpSettings
 from ontogr_mem.ontology.errors import InvalidChange
 from ontogr_mem.paths import data_directory
@@ -61,7 +60,6 @@ async def _chat(tenant: str | None) -> None:
         hint="pass --tenant",
     )
     check_requirements(
-        models=None,
         graph=parse_graph_url(settings.graph_url),
         state=parse_state_url(settings.state_url),
         embedding=settings,
@@ -112,7 +110,6 @@ def _dispatch(args: argparse.Namespace) -> int:  # noqa: PLR0911
     if args.command == "mcp":
         settings = MemorySettings()
         check_requirements(
-            models=None,
             graph=parse_graph_url(settings.graph_url),
             state=parse_state_url(settings.state_url),
             embedding=settings,
@@ -131,11 +128,6 @@ def _report_error(error: Exception) -> int:
         message = str(error)
     elif isinstance(error, ServerUnavailableError):
         message = f"{error}\n{error.hint}" if error.hint else str(error)
-    elif isinstance(error, ModelNotConfiguredError):
-        message = (
-            "Configure LLM_MODEL, LLM_BASE_URL and LLM_API_KEY for answers "
-            "and text extraction."
-        )
     elif isinstance(error, ConfigurationError):
         message = error.message
     elif isinstance(error, ValidationError):

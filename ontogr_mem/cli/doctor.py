@@ -102,9 +102,7 @@ def _check_preflight(results, graph, state, settings: MemorySettings):
         results.append(("warn", "preflight", "not checked, invalid store URL", None))
         return
     try:
-        check = check_requirements(
-            models=None, graph=graph, state=state, embedding=settings
-        )
+        check = check_requirements(graph=graph, state=state, embedding=settings)
     except ConfigurationError:
         results.append(
             ("warn", "preflight", "not checked, invalid embedding settings", None)

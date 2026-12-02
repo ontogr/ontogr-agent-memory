@@ -10,6 +10,7 @@ from ontogr_mem.data_models import (
     TypeCatalog,
     Usage,
 )
+from ontogr_mem.errors import AgentMemoryError
 from ontogr_mem.ingestion.extractors.overlaps import resolve_overlaps
 from ontogr_mem.ingestion.extractors.ports import (
     EntityExtractor,
@@ -19,7 +20,6 @@ from ontogr_mem.ingestion.extractors.ports import (
     language_of,
     text_of,
 )
-from ontogr_mem.llm import ModelFailure
 
 
 log = logging.getLogger(__name__)
@@ -41,8 +41,8 @@ class CompositeExtractor(EntityExtractor):
     extension or an identical span keeps the earlier one. A span that only
     overlaps another one is kept as well. Entities with no spans are always kept.
 
-    Configuration faults (`ImportError`, `OSError`) and counted failures
-    (`ModelFailure`) propagate so the episode gets an error status. Any other
+    Configuration faults (`ImportError`, `OSError`) and library failures
+    (`AgentMemoryError`) propagate so the episode gets an error status. Any other
     member exception is logged and that member is skipped. If every member
     fails, the first error is raised.
 
@@ -93,7 +93,7 @@ class CompositeExtractor(EntityExtractor):
             if isinstance(result, BaseException):
                 if not isinstance(result, Exception) or isinstance(
                     result,
-                    ImportError | OSError | ModelFailure,
+                    ImportError | OSError | AgentMemoryError,
                 ):
                     raise result
                 failures.append(result)

@@ -200,7 +200,6 @@ async def serve(  # noqa: C901, PLR0912, PLR0915
         memory_settings = MemorySettings()
         state_target = parse_state_url(memory_settings.state_url)
         check_requirements(
-            models=None,
             graph=parse_graph_url(memory_settings.graph_url),
             state=state_target,
             embedding=memory_settings,

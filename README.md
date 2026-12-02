@@ -364,12 +364,12 @@ OpenCode HTTP, instead of the local entry:
 
 The four snippets do not change between server modes. The server has two modes.
 
-- **Keyless mode** needs no language model on the server. Run the server where no global or role-specific model is configured. Removing only `LLM_API_KEY` does not disable a configured model.
+- **Keyless mode** needs no language model on the server. Leave `LLM_MODEL` unset. Removing only `LLM_API_KEY` does not disable a configured model.
 - **Model mode** lets the server extract facts from text. Set `LLM_MODEL`, `LLM_BASE_URL` and a model key in the per-user `server.env` file before the server starts. A host that auto-starts the server does not pass model keys in its environment, so the file is where those settings belong. Never copy a host subscription token into them or into the host's environment.
 
 Keyless mode works as follows. The host's model extracts the facts and calls `write_facts` with the source text and the facts. A `write_facts` request carries at most 1000 facts, and each text field of a fact holds at most 4096 characters. A fact may carry `subject_attributes` and `object_attributes`, each at most 10 identity names and values of at most 4096 characters. Each identity value must appear in the source text, and a name the endpoint's type does not declare is ignored. The service stores the exact source text as one Episode, checks every quote, name and identity value against that text, applies the ontology rules, and stores the valid facts. The server's model settings are independent of the host's subscription.
 
-`add_memory` is listed only in model mode, when both extraction roles (`ENTITY_EXTRACTION` and `FACT_EXTRACTION`) have models. It extracts entities and facts from plain text on the server.
+`add_memory` is listed only in model mode, when `LLM_MODEL` is set. It extracts entities and facts from plain text on the server.
 
 The bearer key `MEMORY_MCP_API_KEY` authenticates HTTP requests. It is not a model key, and it does not protect stdio. Stdio access means access to the launched process, so it is not a tenant authorization mechanism. Set the key through the host's documented bearer header mechanism. The snippets above do not include it.
 
@@ -709,17 +709,9 @@ The `AsyncMemory` client is the high-level path, but it is not required. Each co
 
 ## Language model and embedding layer
 
-Model calls use typed agents and role-based configuration. Each role resolves its model, output mode, timeout, and output-token allowance. The model pool applies one concurrency limit across all roles. Invalid output can be requested again twice, and domain checks run after output validation. Provider clients handle transient retries.
+Model calls use typed pydantic-ai agents. `llm` is the main model, set by `LLM_MODEL`. `small_llm` handles shorter calls, set by `LLM_SMALL_MODEL`, and uses `llm` when it is unset. The main and small models share one concurrency limit, set by `LLM_MAX_CONCURRENCY`. See [Language models](#language-models) for the settings.
 
-The model pool serves these consumers:
-
-- `ENTITY_EXTRACTION` handles entity extraction.
-- `FACT_EXTRACTION` handles fact extraction.
-- `RESOLUTION` handles entity-resolution verification.
-- `JUDGE` checks candidate facts for contradictions during text and message writes. Each new actual state fact with candidates gets one call. Host writes do not call the judge.
-- `CONSOLIDATION` has no consumer in this version.
-
-The `ANSWER` role supplies the model of the default chat agent and of agents that read it from the client. No service pipeline uses it. The model layer has no gate, response cache, model-price table, or input-token cap. Graph stores and the embedding gateway retain their own resilience behavior.
+The model layer has no gate, response cache, model-price table, or input-token cap. Graph stores and the embedding gateway retain their own resilience behavior.
 
 The embedding gateway batches texts, splits long inputs, retries transient failures, and enforces a request deadline. A failed embedding is returned with a typed reason, and the vector writer keeps failed writes for an explicit retry. A committed fact or episode is not rolled back when its vector write fails.
 
@@ -825,73 +817,41 @@ Settings classes use `pydantic-settings`. They read the `.env` file in the curre
 | `MEMORY_NEO4J_` | Neo4j pool and resilience settings. |
 | `MEMORY_CONSOLIDATION_` | Consolidation feedback weights, importance scores, and archiving. |
 | `MEMORY_ENTITY_EXTRACTION_` | Entity extractor concurrency, context, and thresholds. |
-| `MEMORY_LLM_` | Global and per-role model settings. See [Named model roles](#named-model-roles). |
+| `LLM_` | Chat model names, endpoint, and request settings. See [Language models](#language-models). |
 | `MEMORY_EMBEDDING_` | Provider selection, native FastEmbed options, endpoint settings and batch size. See [Language model and embedding layer](#language-model-and-embedding-layer). |
 | `MEMORY_` | Local stdio principal id, tenant, and grants. |
 
 Nested settings join their names with `__`, for example `MEMORY_FALKORDB_RESILIENCE__MAX_ATTEMPTS`. See [.env.example](https://github.com/ontogr/ontogr-agent-memory/blob/main/.env.example) for the test-service values.
 
-### Named model roles
+### Language models
 
-Each model-backed consumer selects a `ModelRole` from the shared pool. The consumers use `ENTITY_EXTRACTION` for entity extraction, `FACT_EXTRACTION` for fact extraction, `RESOLUTION` for entity-resolution verification, `JUDGE` for temporal closure checks, and `CONSOLIDATION` for entity descriptions and reflection. The `ANSWER` role is used by the default chat agent, not by a service pipeline. A role-specific setting replaces the global value for that field. Unset role fields inherit the global value.
+The `LLM_` variables configure the two chat models, `llm` and `small_llm`. They are read by `MemorySettings` and have no `MEMORY_` prefix.
 
-The global fields are:
-
-| Field | Environment variable | Default | Description |
-| --- | --- | --- | --- |
-| `model` | `LLM_MODEL` | Unset | Model name with an optional protocol prefix. Roles without their own model use this one. |
-| `base_url` | `LLM_BASE_URL` | Unset | Endpoint URL. Required for every role that has a model. |
-| `api_key` | `LLM_API_KEY` | Unset | Credential for the endpoint. It is hidden from printed settings. |
-| `output_mode` | `MEMORY_LLM_OUTPUT_MODE` | `tool` | How structured output is requested: `tool`, `native` or `prompted`. |
-| `max_output_tokens` | `MEMORY_LLM_MAX_OUTPUT_TOKENS` | Role default | Output cap, an integer of at least 1. It is the cap for each role that sets no `MEMORY_LLM_<ROLE>_MAX_OUTPUT_TOKENS`, and it replaces that role's default. |
-| `reasoning_effort` | `MEMORY_LLM_REASONING_EFFORT` | Unset | Reasoning effort, sent as the OpenAI reasoning effort setting. |
-| `timeout_s` | `MEMORY_LLM_TIMEOUT_S` | `300` | Seconds allowed for each HTTP attempt. Must be greater than 0. |
-| `extra_body` | `MEMORY_LLM_EXTRA_BODY` | Unset | JSON object added to the body of each provider request. |
-| `max_concurrency` | `MEMORY_LLM_MAX_CONCURRENCY` | `4` | Calls allowed at once across all roles in one model pool. This field is global only. |
-
-Each role has the same fields with a role prefix. Replace `<ROLE>` with one of `ENTITY_EXTRACTION`, `FACT_EXTRACTION`, `RESOLUTION`, `JUDGE`, `CONSOLIDATION` or `ANSWER`, and replace `<FIELD>` with one of the field names in the table below. For example, `MEMORY_LLM_FACT_EXTRACTION_EXTRA_BODY` sets the request body extras for fact extraction.
-
-| Field | Environment variable | When unset |
+| Variable | Default | Description |
 | --- | --- | --- |
-| `model` | `MEMORY_LLM_<ROLE>_MODEL` | The global `model` |
-| `base_url` | `MEMORY_LLM_<ROLE>_BASE_URL` | The global `base_url` |
-| `api_key` | `MEMORY_LLM_<ROLE>_API_KEY` | The global `api_key` |
-| `output_mode` | `MEMORY_LLM_<ROLE>_OUTPUT_MODE` | The global `output_mode` |
-| `max_output_tokens` | `MEMORY_LLM_<ROLE>_MAX_OUTPUT_TOKENS` | The global `max_output_tokens`, then the role default |
-| `reasoning_effort` | `MEMORY_LLM_<ROLE>_REASONING_EFFORT` | The global `reasoning_effort` |
-| `timeout_s` | `MEMORY_LLM_<ROLE>_TIMEOUT_S` | The global `timeout_s` |
-| `extra_body` | `MEMORY_LLM_<ROLE>_EXTRA_BODY` | The global `extra_body` |
+| `LLM_MODEL` | Unset | Main model name. Setting it turns on model mode. `ontogr-mem chat` answers with this model. |
+| `LLM_SMALL_MODEL` | Unset | Model name for shorter calls. When unset, these calls use `LLM_MODEL`. |
+| `LLM_BASE_URL` | Unset | Endpoint URL for names without the `anthropic:` prefix. Optional for `anthropic:` names. |
+| `LLM_API_KEY` | Unset | Credential for the endpoint. It is hidden from printed settings. |
+| `LLM_OUTPUT_MODE` | `tool` | How structured output is requested: `tool`, `native` or `prompted`. |
+| `LLM_MAX_OUTPUT_TOKENS` | Unset | Output token cap for each request. Unset uses the provider default. |
+| `LLM_TIMEOUT_S` | Unset | Seconds allowed for each request. Must be greater than 0. |
+| `LLM_REASONING_EFFORT` | Unset | Reasoning effort for each request: `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. |
+| `LLM_EXTRA_BODY` | Unset | JSON object merged into each request body. |
+| `LLM_MAX_CONCURRENCY` | Unset | Model requests in flight across `llm` and `small_llm`. Must be greater than 0. |
 
-When no output cap is set, each role uses the following default `max_output_tokens`.
-
-| Role | Default `max_output_tokens` |
-| --- | --- |
-| `FACT_EXTRACTION` | 16384 |
-| `ENTITY_EXTRACTION`, `RESOLUTION`, `JUDGE`, `CONSOLIDATION` | 2048 |
-| `ANSWER` | No cap is sent |
-
-A blank value counts as unset. A blank per-role variable does not replace the global value. A per-role `extra_body` replaces the global object as a whole. The two objects are not merged.
-
-Every role that has a model needs a base URL, either from its own `MEMORY_LLM_<ROLE>_BASE_URL` or from `LLM_BASE_URL`. Settings load fails with an error that names the variable to set when neither is set. The package has no default endpoint. For example, the public OpenAI endpoint is `https://api.openai.com/v1`, and the public Anthropic endpoint is `https://api.anthropic.com`.
-
-The prefix of the model name selects the protocol:
-
-- `openai-chat:` uses the OpenAI Chat Completions protocol. A model name without a prefix also uses this protocol.
-- `openai-responses:` uses the OpenAI Responses protocol.
-- `anthropic:` uses the Anthropic Messages protocol.
-
-A bare `openai:` prefix is rejected when settings load, because it does not name a protocol. Text that does not start with one of the three prefixes stays part of the model name. For example, `llama3:8b` is a chat model named `llama3:8b`.
+The prefix of the model name selects the API. A model name with the `anthropic:` prefix calls the Anthropic API and does not need `LLM_BASE_URL`. Any other model name is sent to an OpenAI-compatible chat completions endpoint at `LLM_BASE_URL`, so that endpoint is required for those names. The package has no default endpoint.
 
 ```bash
-LLM_MODEL=openai-chat:<model name>
+LLM_MODEL=<model name>
+LLM_SMALL_MODEL=<model name>
 LLM_BASE_URL=https://api.openai.com/v1
 LLM_API_KEY=<api key>
-MEMORY_LLM_FACT_EXTRACTION_MODEL=openai-responses:<model name>
 ```
 
 ### Model setup
 
-`ServiceBootstrap` builds the embedder and language models from the `MEMORY_` settings. Pass your own instances to `models()` to use them instead of the configured ones.
+`ServiceBootstrap` builds the embedder and the `llm` and `small_llm` models from the settings. Pass your own `llm` or `small_llm` instances to `models()` to use them instead of the configured ones.
 
 ```python
 from ontogr_mem.service.bootstrap import ServiceBootstrap
@@ -906,7 +866,7 @@ Entity extraction and fact extraction handle failures in the following way:
 2. A reply that does not match the expected output shape gets two re-asks. If the reply is still invalid, the write fails with `llm_unavailable`.
 3. A fact that fails a check after a valid reply is dropped with a reason code, such as `unknown_entity_ref` or `ungrounded`. The model is not asked again for that fact.
 
-`timeout_s` applies to each HTTP attempt.
+`LLM_TIMEOUT_S` applies to each HTTP attempt.
 
 The extraction pipelines never truncate input. The service API rejects text and message `content` over 64 KiB of UTF-8 bytes (`payload_too_large`) before it queues the job. The episode text and the earlier episodes reach the model in full. The `max_previous` setting (`MEMORY_ENTITY_EXTRACTION_MAX_PREVIOUS` and `MEMORY_FACT_EXTRACTION_MAX_PREVIOUS`) limits how many earlier episodes are sent, not how large they are. If the prompt is larger than the model's context window, the provider rejects the call. A service write then fails with `llm_unavailable`. The fact pipeline saves the episode's result with the `error` status, and a later `extract` call with the same store runs the episode again. The entity pipeline keeps no store. It lists the episode in `failed_episode_ids`, so the caller can pass that episode to a later `extract` call.
 
