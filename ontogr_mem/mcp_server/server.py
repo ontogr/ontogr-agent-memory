@@ -22,7 +22,7 @@ from ontogr_mem.mcp_server.settings import McpSettings
 from ontogr_mem.mcp_server.skills import SKILLS_ROOT, get_skill
 from ontogr_mem.mcp_server.tools import guard_errors, mask_task_error
 from ontogr_mem.models.claims import Claim, Modality
-from ontogr_mem.models.common import Page
+from ontogr_mem.models.common import Page, SearchPage
 from ontogr_mem.models.context import GraphContext
 from ontogr_mem.models.edges import Edge
 from ontogr_mem.models.episodes import AddEpisodeResult, Episode, SourcedFact
@@ -122,7 +122,7 @@ def _tool_table(  # noqa: PLR0915
         known_at: datetime | None = None,
         limit: int = 10,
         cursor: str | None = None,
-    ) -> Page[Edge]:
+    ) -> SearchPage[Edge]:
         """Search facts, optionally limited to or excluding some relation types."""
         scope = await _scope("read", Grant.READ)
         filters = SearchFilters(

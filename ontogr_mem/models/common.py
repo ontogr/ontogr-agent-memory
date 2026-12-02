@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Generic, TypeVar
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ontogr_mem.errors import InvalidIdentifierError
 
@@ -29,6 +29,17 @@ class Page(BaseModel, Generic[T]):
     items: list[T]
     next_cursor: str | None = None
     total_size: int | None = None
+
+
+class SearchPage(Page[T]):
+    """One page of ranked search results and the search parts that failed.
+
+    Attributes:
+        degraded: Names of the parts that failed and were skipped, such as
+            ``vector`` or ``reranker``. Empty when every part succeeded.
+    """
+
+    degraded: list[str] = Field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)

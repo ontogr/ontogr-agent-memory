@@ -8,12 +8,13 @@ from datetime import datetime
 from ontogr_mem.inference.ports import CrossEncoder, Embedder
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
 from ontogr_mem.models.claims import Claim, Modality
-from ontogr_mem.models.common import GraphKey, Page
+from ontogr_mem.models.common import GraphKey, Page, SearchPage
 from ontogr_mem.models.edges import Edge
 from ontogr_mem.models.episodes import Episode
 from ontogr_mem.models.nodes import Node
 from ontogr_mem.models.search import SearchFilters, SearchFilterValidator
 from ontogr_mem.search.claims import ClaimSearchProcessor
+from ontogr_mem.search.legs import SearchLegs
 from ontogr_mem.search.merged_nodes import MergedNodeResolver
 from ontogr_mem.search.paging import SearchPageBuilder
 from ontogr_mem.search.ports import SearchIndex
@@ -45,11 +46,11 @@ class SearchPipeline:
         self._guard = SearchIndexGuard(index, "search")
         self._memory_store = memory_store
         self._assembler = assembler
-        self._embedder = embedder
         self._cross_encoder = cross_encoder
         loader = SearchRecordLoader(memory_store, FactVisibility())
         self._loader = loader
         self._ranker = CandidateRanker(loader, cross_encoder=cross_encoder)
+        self._legs = SearchLegs(embedder, self._ranker)
         self._pages = SearchPageBuilder()
         self._merged = MergedNodeResolver(memory_store)
         self._claims = ClaimSearchProcessor(
@@ -60,12 +61,6 @@ class SearchPipeline:
             loader=loader,
             ranker=self._ranker,
         )
-
-    async def _embed(self, query: str) -> list[float] | None:
-        """Embed the query when an embedder is configured."""
-        if self._embedder is None:
-            return None
-        return list(await self._embedder.embed_query(query))
 
     def _index(self) -> SearchIndex:
         """Return the projection index, or explain why search is unavailable."""
@@ -84,7 +79,7 @@ class SearchPipeline:
         known_at: datetime | None = None,
         page_size: int = 50,
         cursor: str | None = None,
-    ) -> Page[Edge]:
+    ) -> SearchPage[Edge]:
         """Return one page of current or time-filtered facts ranked by a reranker."""
         filters = SearchFilterValidator.normalize(filters)
         SearchFilterValidator.check_scope(filters, EDGE_SCOPE)
@@ -113,22 +108,20 @@ class SearchPipeline:
         filters = await self._merged.expand(key, filters)
         if center_node_uuid is not None:
             [center_node_uuid] = await self._merged.survivors(key, [center_node_uuid])
-        query_vector = await self._embed(query)
-        legs = await index.candidates(
-            key, "edges", query, query_vector, filters, as_of=as_of, known_at=known_at
+        fetched = await self._legs.fetch(
+            index, key, "edges", query, filters, as_of=as_of, known_at=known_at
         )
-        pool = self._ranker.pool(legs)
+        pool = self._ranker.pool(fetched.legs)
         facts = await self._loader.facts(key, pool, as_of=as_of, known_at=known_at)
         texts = {uuid: fact.fact for uuid, fact in facts.items()}
-        ordered, scores = await self._ranker.rank(
-            key,
+        ordered, scores, degraded = await self._legs.rank(
             index,
-            legs,
+            key,
+            fetched,
             pool,
             texts,
             reranker=reranker,
             query=query,
-            query_vector=query_vector,
             mmr_lambda=mmr_lambda,
             center_node_uuid=center_node_uuid,
             filters=filters,
@@ -143,18 +136,22 @@ class SearchPipeline:
             arguments=arguments,
         )
 
-        def build(transaction: MemoryStoreTransaction) -> Page[Edge]:
+        scored = reranker == "cross_encoder" and "reranker" not in degraded
+
+        def build(transaction: MemoryStoreTransaction) -> SearchPage[Edge]:
             items = [
                 self._assembler.edge(
                     transaction,
                     key,
                     facts[uuid],
                     score=scores[uuid],
-                    relevance=scores[uuid] if reranker == "cross_encoder" else None,
+                    relevance=scores[uuid] if scored else None,
                 )
                 for uuid in selected
             ]
-            return Page[Edge](items=items, next_cursor=next_cursor)
+            return SearchPage[Edge](
+                items=items, next_cursor=next_cursor, degraded=degraded
+            )
 
         return await self._memory_store.read(build)
 
@@ -169,7 +166,7 @@ class SearchPipeline:
         filters: SearchFilters | None = None,
         page_size: int = 50,
         cursor: str | None = None,
-    ) -> Page[Node]:
+    ) -> SearchPage[Node]:
         """Return one page of entities ranked by a reranker."""
         filters = SearchFilterValidator.normalize(filters)
         SearchFilterValidator.check_scope(filters, NODE_SCOPE)
@@ -198,20 +195,20 @@ class SearchPipeline:
         filters = await self._merged.expand(key, filters)
         if center_node_uuid is not None:
             [center_node_uuid] = await self._merged.survivors(key, [center_node_uuid])
-        query_vector = await self._embed(query)
-        legs = await index.candidates(key, "nodes", query, query_vector, filters)
-        pool = self._ranker.pool(legs)
+        fetched = await self._legs.fetch(
+            index, key, "nodes", query, filters, as_of=None, known_at=None
+        )
+        pool = self._ranker.pool(fetched.legs)
         entities = await self._loader.entities(key, pool)
         texts = {uuid: entity.name for uuid, entity in entities.items()}
-        ordered, scores = await self._ranker.rank(
-            key,
+        ordered, scores, degraded = await self._legs.rank(
             index,
-            legs,
+            key,
+            fetched,
             pool,
             texts,
             reranker=reranker,
             query=query,
-            query_vector=query_vector,
             mmr_lambda=mmr_lambda,
             center_node_uuid=center_node_uuid,
             filters=filters,
@@ -226,18 +223,22 @@ class SearchPipeline:
             arguments=arguments,
         )
 
-        def build(transaction: MemoryStoreTransaction) -> Page[Node]:
+        scored = reranker == "cross_encoder" and "reranker" not in degraded
+
+        def build(transaction: MemoryStoreTransaction) -> SearchPage[Node]:
             items = [
                 self._assembler.node(
                     transaction,
                     key,
                     entities[uuid],
                     score=scores[uuid],
-                    relevance=scores[uuid] if reranker == "cross_encoder" else None,
+                    relevance=scores[uuid] if scored else None,
                 )
                 for uuid in selected
             ]
-            return Page[Node](items=items, next_cursor=next_cursor)
+            return SearchPage[Node](
+                items=items, next_cursor=next_cursor, degraded=degraded
+            )
 
         return await self._memory_store.read(build)
 
@@ -251,7 +252,7 @@ class SearchPipeline:
         filters: SearchFilters | None = None,
         page_size: int = 50,
         cursor: str | None = None,
-    ) -> Page[Episode]:
+    ) -> SearchPage[Episode]:
         """Return one page of source episodes ranked by a reranker."""
         filters = SearchFilterValidator.normalize(filters)
         SearchFilterValidator.check_scope(filters, EPISODE_SCOPE)
@@ -278,20 +279,20 @@ class SearchPipeline:
         )
         offset = self._pages.offset(arguments, cursor)
         filters = await self._merged.expand(key, filters)
-        query_vector = await self._embed(query)
-        legs = await index.candidates(key, "episodes", query, query_vector, filters)
-        pool = self._ranker.pool(legs)
+        fetched = await self._legs.fetch(
+            index, key, "episodes", query, filters, as_of=None, known_at=None
+        )
+        pool = self._ranker.pool(fetched.legs)
         episodes = await self._loader.episodes(key, pool)
         texts = {uuid: episode.content for uuid, episode in episodes.items()}
-        ordered, scores = await self._ranker.rank(
-            key,
+        ordered, scores, degraded = await self._legs.rank(
             index,
-            legs,
+            key,
+            fetched,
             pool,
             texts,
             reranker=reranker,
             query=query,
-            query_vector=query_vector,
             mmr_lambda=mmr_lambda,
             center_node_uuid=None,
             filters=filters,
@@ -305,7 +306,7 @@ class SearchPipeline:
             page_size=page_size,
             arguments=arguments,
         )
-        return Page[Episode](
+        return SearchPage[Episode](
             items=[
                 self._assembler.episode(
                     episodes[uuid], score=scores[uuid], relevance=None
@@ -313,6 +314,7 @@ class SearchPipeline:
                 for uuid in selected
             ],
             next_cursor=next_cursor,
+            degraded=degraded,
         )
 
     async def search_claims(
