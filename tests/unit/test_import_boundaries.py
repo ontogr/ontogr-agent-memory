@@ -24,8 +24,6 @@ BLOCKED_EXTRAS = (
 OPTIONAL_SUBPACKAGES = (
     "ontogr_mem.graphstore.falkordb",
     "ontogr_mem.graphstore.neo4j",
-    "ontogr_mem.vectorstore.builtin",
-    "ontogr_mem.vectorstore.graph",
     "ontogr_mem.mcp_server",
     "ontogr_mem.server",
     "ontogr_mem.ontology.formats.turtle",
@@ -92,7 +90,6 @@ class TestImportBoundaries:
                 "ingestion",
                 "llm",
                 "ontology",
-                "vectorstore",
             }}
 
             for module in modules:

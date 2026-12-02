@@ -3,7 +3,6 @@
 from ontogr_mem.graphstore.indices import RangeIndex, SchemaPart
 from ontogr_mem.graphstore.schemas.kernel import KERNEL
 from ontogr_mem.ontology import schema as ontology_schema
-from ontogr_mem.vectorstore.schema import VECTOR
 
 
 def _part(
@@ -38,5 +37,4 @@ __all__ = [
     "ALL",
     "KERNEL",
     "ONTOLOGY",
-    "VECTOR",
 ]

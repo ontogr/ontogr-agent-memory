@@ -149,12 +149,9 @@ ignore = [
 "__init__.py" = ["E402", "F401", "F403", "F811"]
 "tests/**/*.py" = ["N802", "N999", "TID251"]
 "ontogr_mem/graphstore/**" = ["TID251"]
-"ontogr_mem/vectorstore/graph/**" = ["TID251"]
 "ontogr_mem/relational_store/**" = ["TID251", "PLC0415"]
 # Composes the graph adapters on purpose and loads each driver only when selected.
 "ontogr_mem/service/bootstrap.py" = ["TID251", "PLC0415"]
-# Defines graph schema parts that the graph-backed vector stores consume.
-"ontogr_mem/vectorstore/schema.py" = ["TID251"]
 # Imports the settings classes of each module to build the configuration table.
 ".github/scripts/docs_config_table.py" = ["TID251"]
 

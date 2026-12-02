@@ -178,10 +178,10 @@ conflicting values prevent a merge.
 
 ### Storage layer
 
-*The graph holds the memory, vectors have their own store, and a separate relation store holds jobs and audit rows.*
+*The graph holds the memory, and a separate relation store holds jobs and audit rows.*
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/ontogr/ontogr-agent-memory/main/img/storage-layer.svg" alt="Components reach storage through async ports. The graph store holds entities and facts, and it holds episodes with their raw content. The vector store holds embeddings keyed by graph ids, on the graph. The relation store holds jobs, operation rows, audit rows, and the erase journal in SQLite or Postgres." width="860">
+  <img src="https://raw.githubusercontent.com/ontogr/ontogr-agent-memory/main/img/storage-layer.svg" alt="Components reach storage through async ports. The graph store holds entities and facts, and it holds episodes with their raw content. The relation store holds jobs, operation rows, audit rows, and the erase journal in SQLite or Postgres." width="860">
 </p>
 
 Every component talks to storage through its own async port. A port has domain verbs and no raw query method, so domain code sees only ports.
@@ -189,7 +189,6 @@ Every component talks to storage through its own async port. A port has domain v
 | Store | Holds | Backends |
 | --- | --- | --- |
 | Graph store | Episodes with their sources and actors, entities, aliases, mentions, observations, and the ontology. | FalkorDB (default) or Neo4j |
-| Vector store | Embeddings of entity names, fact statements, and episode text, each with a hash of the embedded text. | Graph-native |
 | Relation store | Jobs with their request payloads, operation rows, audit rows, the erase journal, and consolidation feedback, importance scores and archive records. | SQLite (default) or Postgres |
 
 A deployment that shares state between processes can use FalkorDB for the graph and Postgres for the relation store. The relation store has no in-memory backend.
@@ -204,21 +203,11 @@ A deployment that shares state between processes can use FalkorDB for the graph 
 - **Declared schema:** Each component declares the labels it uses along with their indexes and constraints, and the graph store combines them when it opens a tenant.
 - **Graph kernel:** The kernel supplies connections and tenancy, checks schemas, retries failed calls, and trips a circuit breaker. It also provides a scoped runner for adapter Cypher and a guarded write that writes nothing when its guard fails.
 
-#### Vector store
-
-*Embeddings are stored as properties on graph objects and keyed by their graph ids.*
-
-- **What is embedded:** Entity names, fact statements, and episode text, keyed by the ids of the graph objects they describe. With graph-native vectors they are properties on those objects.
-- **Hash-checked writes:** A vector is replaced only when the hash of its text changes.
-- **Pinned spaces:** A registry pins the model for each kind along with its dimension and text template, and a different model on the same tenant raises a space mismatch error.
-- **Honest search:** Every backend returns a normalized cosine score, and a failed search raises instead of returning an empty list.
-
 #### Episode store
 
 *Raw source text lives on episode nodes in the graph store.*
 
 - **Raw source text:** An episode node in the graph store holds the content, its format and metadata, the source system and reference, the actor, and the content hash.
-- **Vector copy:** The embedding of the episode text goes to the vector store.
 
 #### Relation store
 
@@ -807,10 +796,8 @@ Local vector spaces record the model and its query and document encoding identit
 | `MEMORY_EMBEDDING_BASE_URL` | Compatible endpoint URL; also selects endpoint in `auto` mode | unset |
 | `MEMORY_EMBEDDING_API_KEY` | Independent endpoint key | unset, never the LLM key |
 | `MEMORY_EMBEDDING_DIMENSIONS` | Expected endpoint output width, 1 through 4000 | discover once on embedder open |
-| `MEMORY_EMBEDDING_MAX_INPUT_TOKENS` | Positive declared endpoint input limit | 8192 |
 
-The endpoint never uses `OPENAI_*` settings or the language-model key. Without an embedding key it sends a fixed placeholder for unauthenticated servers. Configured dimensions declare the output width; they do not request dimension reduction. Tenant readiness also performs the vector store's existing probe.
-
+The endpoint never uses `OPENAI_*` settings or the language-model key. Without an embedding key it sends a fixed placeholder for unauthenticated servers. Configured dimensions declare the output width; they do not request dimension reduction.
 FastEmbed stores model files at `FASTEMBED_CACHE_PATH`, or in the `fastembed` folder of the per-user cache directory. A persistent cache avoids downloading those files again after temporary files are removed. Check FastEmbed and ONNX Runtime wheel availability before installing a local extra. Use an embedding endpoint when your platform has no compatible wheel.
 
 ## Observability
@@ -836,7 +823,6 @@ Settings classes use `pydantic-settings`. They read the `.env` file in the curre
 | `MEMORY_STATE_URL` | SQLite or Postgres URL for jobs, operations, and audit rows. |
 | `MEMORY_FALKORDB_` | FalkorDB pool and resilience settings. |
 | `MEMORY_NEO4J_` | Neo4j pool and resilience settings. |
-| `MEMORY_VECTORSTORE_` | Embedding batches, retries, timeouts, and vector indexes. |
 | `MEMORY_CONSOLIDATION_` | Consolidation feedback weights, importance scores, and archiving. |
 | `MEMORY_ENTITY_EXTRACTION_` | Entity extractor concurrency, context, and thresholds. |
 | `MEMORY_FACT_EXTRACTION_` | Fact extractor concurrency, context, and version. |
