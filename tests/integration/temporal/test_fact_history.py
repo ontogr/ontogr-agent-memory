@@ -17,7 +17,7 @@ class TestFactHistory:
         self, graph_backend: GraphBackend
     ):
         """A replacement closes the old world interval and system version."""
-        episodes, _, store, clock, engine, _ = await make_world(
+        episodes, _, store, clock, engine = await make_world(
             graph_backend, ("ana", "berlin", "munich")
         )
         await add_fact(
@@ -71,7 +71,7 @@ class TestFactHistory:
         self, graph_backend: GraphBackend
     ):
         """Known time limits versions independently of valid time."""
-        episodes, _, store, clock, engine, _ = await make_world(
+        episodes, _, store, clock, engine = await make_world(
             graph_backend, ("ana", "berlin", "munich")
         )
         await add_fact(
@@ -135,7 +135,7 @@ class TestFactHistory:
         self, graph_backend: GraphBackend
     ):
         """Retracting the source leaves an auditable tombstone in history."""
-        episodes, _, store, clock, engine, _ = await make_world(
+        episodes, _, store, clock, engine = await make_world(
             graph_backend, ("ana", "berlin")
         )
         await add_fact(
@@ -165,7 +165,7 @@ class TestFactHistory:
 
     async def test_unknown_fact_returns_none(self, graph_backend: GraphBackend):
         """A fact id outside the tenant's store has no history."""
-        _, _, store, _, _, _ = await make_world(graph_backend, ("ana",))
+        _, _, store, _, _ = await make_world(graph_backend, ("ana",))
 
         result = await fact_history(store, FactReader(store), "missing", now=NOW)
 

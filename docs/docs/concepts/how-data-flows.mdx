@@ -43,14 +43,11 @@ Merges keep a `merged_into` pointer and a snapshot, so they can be undone.
 ## A read
 
 1. The service checks the rate limit, opens an operation row, and checks the read grant for each tenant.
-2. The retriever embeds the query once.
-3. The vector, keyword, and entity lanes run at the same time; the graph lane walks outward from seed entities they supply.
-4. Reciprocal rank fusion merges the lanes, an optional reranker scores a shortlist, and the retriever builds a context block within the token budget.
-5. The service closes the operation row with its usage.
+2. The search reads the tenant's graph and returns its ranked results.
+3. The service closes the operation row with its usage.
 
 A read creates no job. An empty result reports `indexing` while jobs for the
-searched tenants are still queued or running. See
-[Retrieval](retrieval.mdx) for the four lanes.
+searched tenants are still queued or running.
 
 ## A hard forget
 

@@ -6,7 +6,6 @@ from datetime import UTC, datetime
 from ontogr_mem.data_models import Alias, Entity
 from ontogr_mem.ingestion.store import EpisodeStore
 from ontogr_mem.resolution.resolver_store import ResolverStore
-from ontogr_mem.retrieval.keyword import KeywordSearch
 from ontogr_mem.temporal.cardinality import (
     Cardinality,
     DictRelationPolicy,
@@ -59,9 +58,8 @@ async def make_world(
     TemporalStore,
     FixedClock,
     TemporalEngine,
-    KeywordSearch,
 ]:
-    """Open a tenant and build its episode, resolver, temporal and keyword stores."""
+    """Open a tenant and build its episode, resolver and temporal stores and engine."""
     stores = await backend.open_stores()
     episodes = stores.episodes
     resolver = stores.resolver_store
@@ -75,7 +73,7 @@ async def make_world(
         LocalRefResolver(),
         clock.now,
     )
-    return episodes, resolver, store, clock, engine, stores.keywords
+    return episodes, resolver, store, clock, engine
 
 
 async def add_fact(

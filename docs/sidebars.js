@@ -35,7 +35,6 @@ const sidebars = {
       'concepts/facts-and-provenance',
       'concepts/how-data-flows',
       'concepts/ontology',
-      'concepts/retrieval',
       'concepts/storage',
       'concepts/keyless-and-model-mode',
       'concepts/per-user-server',

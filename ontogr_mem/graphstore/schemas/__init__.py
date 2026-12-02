@@ -1,11 +1,10 @@
 """Registry of schema parts declared by graph storage and memory components."""
 
-from ontogr_mem.graphstore.indices import FulltextIndex, RangeIndex, SchemaPart
+from ontogr_mem.graphstore.indices import RangeIndex, SchemaPart
 from ontogr_mem.graphstore.schemas.kernel import KERNEL
 from ontogr_mem.ingestion import schema as ingestion_schema
 from ontogr_mem.ontology import schema as ontology_schema
 from ontogr_mem.resolution import schema as resolution_schema
-from ontogr_mem.retrieval import schema as retrieval_schema
 from ontogr_mem.temporal import schema as temporal_schema
 from ontogr_mem.vectorstore.schema import VECTOR
 
@@ -49,14 +48,6 @@ TEMPORAL = _part(
     temporal_schema.RANGES,
     temporal_schema.REQUIRES,
 )
-KEYWORD = SchemaPart(
-    name=retrieval_schema.SCHEMA_NAME,
-    fulltexts=tuple(
-        FulltextIndex(label, props) for label, props in retrieval_schema.FULLTEXTS
-    ),
-    requires=retrieval_schema.REQUIRES,
-)
-
 
 ALL: tuple[SchemaPart, ...] = (
     KERNEL,
@@ -71,7 +62,6 @@ __all__ = [
     "ALL",
     "EPISODES",
     "KERNEL",
-    "KEYWORD",
     "ONTOLOGY",
     "RESOLUTION",
     "TEMPORAL",
