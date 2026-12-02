@@ -9,7 +9,6 @@ from ontogr_mem.cli import main
 from ontogr_mem.errors import AgentMemoryError, ConfigurationError, MissingExtraError
 from ontogr_mem.llm.failures import ModelNotConfiguredError
 from ontogr_mem.ontology.errors import InvalidChange
-from ontogr_mem.vectorstore.errors import EmbedderUnavailableError
 
 
 class ChatLimits(BaseModel):
@@ -149,15 +148,11 @@ class TestMain:
                 id="missing-extra",
             ),
             pytest.param(
-                EmbedderUnavailableError(
-                    "local embedding model could not load",
-                    hint="install the local embedding extra",
+                ConfigurationError(
+                    "Set both MEMORY_EMBEDDING_MODEL and MEMORY_EMBEDDING_BASE_URL."
                 ),
-                (
-                    "local embedding model could not load",
-                    "install the local embedding extra",
-                ),
-                id="embedder-unavailable",
+                ("Set both MEMORY_EMBEDDING_MODEL and MEMORY_EMBEDDING_BASE_URL.",),
+                id="incomplete-endpoint",
             ),
             pytest.param(
                 ModelNotConfiguredError("no model is configured for chat"),

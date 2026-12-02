@@ -11,7 +11,11 @@ class Embedder(Protocol):
     dimensions: int
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
-        """Embed texts and return one vector for each text, in input order."""
+        """Embed stored passages and return one vector for each text, in order."""
+        ...
+
+    async def embed_query(self, text: str) -> list[float]:
+        """Embed a search query, applying any query-side input format."""
         ...
 
 

@@ -176,6 +176,10 @@ class RecordedEmbedder:
             )
         self.model_name = model_name
 
+    async def embed_query(self, text: str) -> list[float]:
+        """Return the recorded vector for a query, keyed like a one-text embed."""
+        return (await self.embed([text]))[0]
+
     async def embed(self, texts: list[str]) -> list[list[float]]:
         """Return recorded vectors for the texts, or record them once."""
         key = _key(texts)

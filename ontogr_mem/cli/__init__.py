@@ -42,8 +42,6 @@ from ontogr_mem.store_urls import (
     parse_state_url,
     require_explicit_tenant,
 )
-from ontogr_mem.vectorstore.builtin.settings import EmbeddingSettings
-from ontogr_mem.vectorstore.errors import EmbedderUnavailableError
 
 
 def _tenant_id_argument(value: str) -> str:
@@ -68,7 +66,7 @@ async def _chat(tenant: str | None) -> None:
         models=None,
         graph=parse_graph_url(settings.graph_url),
         state=parse_state_url(settings.state_url),
-        embedding=EmbeddingSettings(),
+        embedding=settings,
     ).raise_for_missing(subcommand="chat")
     embedder = select_embedder(settings)
     answer_model = LanguageModelFactory.build(settings)
@@ -119,7 +117,7 @@ def _dispatch(args: argparse.Namespace) -> int:  # noqa: PLR0911
             models=None,
             graph=parse_graph_url(settings.graph_url),
             state=parse_state_url(settings.state_url),
-            embedding=EmbeddingSettings(),
+            embedding=settings,
             mcp=True,
         ).raise_for_missing(subcommand="mcp")
         from ontogr_mem.cli.mcp import run_mcp  # noqa: PLC0415
@@ -133,8 +131,6 @@ def _dispatch(args: argparse.Namespace) -> int:  # noqa: PLR0911
 def _report_error(error: Exception) -> int:
     if isinstance(error, MissingExtraError):
         message = str(error)
-    elif isinstance(error, EmbedderUnavailableError):
-        message = f"{error}\n{error.hint}"
     elif isinstance(error, ServerUnavailableError):
         message = f"{error}\n{error.hint}" if error.hint else str(error)
     elif isinstance(error, ModelNotConfiguredError):

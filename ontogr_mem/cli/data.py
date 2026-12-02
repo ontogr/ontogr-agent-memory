@@ -10,7 +10,6 @@ from ontogr_mem.requirements import check_requirements
 from ontogr_mem.service.tenants import TenantDirectory
 from ontogr_mem.settings import MemorySettings
 from ontogr_mem.store_urls import parse_graph_url, parse_state_url
-from ontogr_mem.vectorstore.builtin.settings import EmbeddingSettings
 
 
 async def list_tenants_text(settings: MemorySettings | None = None) -> str:
@@ -71,7 +70,7 @@ async def clear_tenant_command(
         models=None,
         graph=parse_graph_url(selected.graph_url),
         state=parse_state_url(selected.state_url),
-        embedding=EmbeddingSettings(),
+        embedding=selected,
     ).raise_for_missing(subcommand="clear")
     embedder = select_embedder(selected)
     async with AsyncMemory(tenant, settings=selected, embedder=embedder) as memory:

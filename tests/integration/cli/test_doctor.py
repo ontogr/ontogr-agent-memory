@@ -226,16 +226,15 @@ class TestDoctor:
             {
                 "MEMORY_DATA_DIR": str(tmp_path / "data"),
                 "MEMORY_GRAPH_URL": "redis://127.0.0.1:1",
-                "MEMORY_EMBEDDING_MAX_INPUT_TOKENS": "not-a-number-secret",
+                "MEMORY_EMBEDDING_BATCH_SIZE": "not-a-number-secret",
             }
         )
 
         result = run_cli(["doctor"], environment=environment, cwd=tmp_path)
 
         assert result.returncode == 1
-        assert "[fail] embedding settings: invalid fields: max_input_tokens" in (
-            result.stdout
-        )
+        assert "[fail] settings: invalid fields: embedding_batch_size" in result.stdout
+        assert "Traceback" not in result.stdout + result.stderr
         assert "not-a-number-secret" not in result.stdout + result.stderr
 
     def test_remote_graph_requires_tenant_and_flags_local_sqlite_state(

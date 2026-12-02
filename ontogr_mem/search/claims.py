@@ -52,8 +52,7 @@ class ClaimSearchProcessor:
         index = self._guard.require()
         query_vector: list[float] | None = None
         if self._embedder is not None:
-            vectors = await self._embedder.embed([query])
-            query_vector = list(vectors[0]) if vectors else None
+            query_vector = list(await self._embedder.embed_query(query))
         allowed = (
             None
             if modalities is None

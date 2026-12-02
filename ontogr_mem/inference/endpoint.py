@@ -40,6 +40,10 @@ class EndpointEmbedder:
         provider.client.project = None
         self._client = provider.client
 
+    async def embed_query(self, text: str) -> list[float]:
+        """Embed one search query with the same request used for passages."""
+        return (await self.embed([text]))[0]
+
     async def embed(self, texts: list[str]) -> list[list[float]]:
         """Embed texts and return one vector for each text, in input order."""
         vectors: list[list[float]] = []

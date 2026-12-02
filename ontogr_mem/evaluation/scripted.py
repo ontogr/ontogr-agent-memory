@@ -16,6 +16,10 @@ class FixedEmbedder:
         """Return one fixed vector for each input text."""
         return [[0.0, 1.0] for _ in texts]
 
+    async def embed_query(self, text: str) -> list[float]:
+        """Return the same fixed vector for a query."""
+        return [0.0, 1.0]
+
 
 class ScriptedCaseModels:
     """Choose the client models a gold case needs.

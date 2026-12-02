@@ -53,7 +53,6 @@ from ontogr_mem.server.lock import ServerLock
 from ontogr_mem.server.settings import ServerSettings
 from ontogr_mem.settings import MemorySettings
 from ontogr_mem.store_urls import SqliteTarget, parse_graph_url, parse_state_url
-from ontogr_mem.vectorstore.builtin.settings import EmbeddingSettings
 
 
 # Exit statuses returned by serve() and consumed by the CLI.
@@ -291,7 +290,7 @@ async def serve(  # noqa: C901, PLR0912, PLR0915
             models=None,
             graph=parse_graph_url(memory_settings.graph_url),
             state=state_target,
-            embedding=EmbeddingSettings(),
+            embedding=memory_settings,
             mcp=True,
         ).raise_for_missing(subcommand="server run")
         ontology_types = (
