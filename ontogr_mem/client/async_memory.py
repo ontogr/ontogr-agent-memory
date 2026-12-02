@@ -10,6 +10,8 @@ from types import TracebackType
 from pydantic_ai.models import Model
 from typing_extensions import Self
 
+from ontogr_mem.access.authorizer import Authorizer, GuardedNamespace
+from ontogr_mem.access.principal import Principal
 from ontogr_mem.api.claims import Claims
 from ontogr_mem.api.context import Context, ContextBuilder
 from ontogr_mem.api.data import Data
@@ -64,6 +66,10 @@ class AsyncMemory:
         policy: Read and change authority policies.
         privacy: Plan and execute erasure operations.
         data: Read statistics and export or clear the tenant's data.
+
+    When a principal is given, every public method of every namespace requires
+    one grant on this client's tenant, and a refused call raises NotFoundError.
+    Without a principal the client has full rights in its tenant.
     """
 
     def __init__(
@@ -77,6 +83,7 @@ class AsyncMemory:
         settings: MemorySettings | None = None,
         run_worker: bool = True,
         worker_concurrency: int = 4,
+        principal: Principal | None = None,
     ) -> None:
         """Validate the tenant, then open its memory store and optional projection."""
         if not isinstance(tenant, str) or not TENANT_ID_PATTERN.fullmatch(tenant):
@@ -233,6 +240,8 @@ class AsyncMemory:
 
         self._worker = self._build_worker(worker_concurrency) if run_worker else None
         self._worker_task: asyncio.Task[None] | None = None
+        if principal is not None:
+            self._guard_namespaces(principal)
 
     async def __aenter__(self) -> Self:
         """Start the task worker when models are configured and return the client."""
@@ -268,6 +277,26 @@ class AsyncMemory:
                 await self._close_projection()
                 self._close_projection = None
             await self._memory_store.close()
+
+    def _guard_namespaces(self, principal: Principal) -> None:
+        """Wrap every public namespace so each call checks the principal's grant."""
+        authorizer = Authorizer(self._memory_store)
+        for name, value in list(vars(self).items()):
+            if name.startswith("_"):
+                continue
+            if not type(value).__module__.startswith("ontogr_mem.api."):
+                continue
+            setattr(
+                self,
+                name,
+                GuardedNamespace(
+                    value,
+                    name,
+                    principal=principal,
+                    tenant=self._tenant,
+                    authorizer=authorizer,
+                ),
+            )
 
     def _erasure_extensions(self) -> list[ErasureExtension]:
         """Return stores that erase their own records alongside the memory store."""
