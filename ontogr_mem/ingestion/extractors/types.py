@@ -1,8 +1,15 @@
-"""Types produced by extraction and shared by the components that read them."""
+"""Types produced by entity extraction and the type catalog they label with."""
 
+import re
+import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
+
+
+UNKNOWN_TYPE_ID = -1
+"""Explicit low-confidence type for entities no catalog label fits."""
 
 
 Span = tuple[int, int]
@@ -16,30 +23,6 @@ class Method(StrEnum):
     SPACY = "spacy"
     LLM = "llm"
     RECORD = "record"
-
-
-class Status(StrEnum):
-    """Outcome of extracting one episode.
-
-    `PARSE_FAILED` and `ERROR` mean the episode should be extracted again. The
-    other statuses are final.
-    """
-
-    OK = "ok"
-    EMPTY = "empty"
-    PARSE_FAILED = "parse_failed"
-    SKIPPED = "skipped"
-    ERROR = "error"
-
-
-RETRYABLE = frozenset({Status.PARSE_FAILED, Status.ERROR})
-
-
-class DropReason(StrEnum):
-    """Why an item was dropped."""
-
-    TYPE_OUT_OF_RANGE = "type_out_of_range"
-    MISSING_FIELD = "missing_field"
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,15 +66,6 @@ class ExtractedEntity:
             raise ValueError(msg)
 
 
-@dataclass(frozen=True, slots=True)
-class Dropped:
-    """An item that failed validation, with a reason."""
-
-    item: dict[str, Any]
-    reason: DropReason
-    detail: str = ""
-
-
 @dataclass(slots=True)
 class TokenCount:
     """Tokens and calls for one stage and model size."""
@@ -123,22 +97,63 @@ class Usage:
             bucket.calls += count.calls
 
 
-@dataclass(slots=True)
-class ExtractionResult:
-    """What was extracted from one episode.
+@dataclass(frozen=True, slots=True)
+class EntityType:
+    """An entity type."""
 
-    Attributes:
-        episode_id: The episode.
-        status: Outcome of the extraction.
-        entities: Entities found.
-        dropped: Items that failed validation.
-        usage: Language model usage.
-        detail: Cause for `SKIPPED`, `PARSE_FAILED` and `ERROR`.
+    id: int
+    label: str
+    description: str = ""
+    identity_attributes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class RelationType:
+    """A relation type with optional direction constraints.
+
+    Empty ``source_types`` / ``target_types`` mean any entity type.
     """
 
-    episode_id: str
-    status: Status
-    entities: list[ExtractedEntity] = field(default_factory=list)
-    dropped: list[Dropped] = field(default_factory=list)
-    usage: Usage = field(default_factory=Usage)
-    detail: str = ""
+    id: int
+    label: str
+    description: str = ""
+    source_types: frozenset[int] = field(default_factory=frozenset)
+    target_types: frozenset[int] = field(default_factory=frozenset)
+    symmetric: bool = False
+
+
+class TypeCatalog:
+    """Entity and relation types with dense ids ``0..n-1``.
+
+    Dense ids make "out of range" well defined: an id outside the range is an
+    error for that item, never a downgrade to a generic ``Entity``.
+    """
+
+    def __init__(
+        self,
+        entity_types: Sequence[EntityType],
+        relation_types: Sequence[RelationType],
+    ) -> None:
+        """Validate ids and build the entity label lookup."""
+        for kind, items in (("entity", entity_types), ("relation", relation_types)):
+            if [t.id for t in items] != list(range(len(items))):
+                msg = f"{kind} type ids must be 0..n-1 in order"
+                raise ValueError(msg)
+        self.entity_types = tuple(entity_types)
+        self.relation_types = tuple(relation_types)
+        self._by_label = {normalize_label(t.label): t for t in self.entity_types}
+
+    def entity_by_label(self, label: str) -> EntityType | None:
+        """Look up an entity type by normalized label."""
+        return self._by_label.get(normalize_label(label))
+
+
+def normalize_label(label: str) -> str:
+    """Return a case-folded label key without whitespace or underscores."""
+    return re.sub(r"[\s_]+", "", label.strip().casefold())
+
+
+def normalize_name(name: str) -> str:
+    """Return a canonical name key with NFC, collapsed whitespace and case-folding."""
+    normalized = unicodedata.normalize("NFC", name)
+    return " ".join(normalized.split()).casefold()

@@ -6,8 +6,12 @@ from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
 
-from ontogr_mem.data_models import UNKNOWN_TYPE_ID, ExtractedEntity, Span
-from ontogr_mem.data_models.text import normalize_name
+from ontogr_mem.ingestion.extractors.types import (
+    UNKNOWN_TYPE_ID,
+    ExtractedEntity,
+    Span,
+    normalize_name,
+)
 
 
 log = logging.getLogger(__name__)

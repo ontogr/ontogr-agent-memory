@@ -6,9 +6,28 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 
-from ontogr_mem.data_models.usage import OperationUsage
 from ontogr_mem.observability.ids import accept_trace_id, new_trace_id
 from ontogr_mem.tenant import validate_tenant_id
+
+
+@dataclass(frozen=True, slots=True)
+class OperationUsage:
+    """Token counts and known model cost for one operation.
+
+    Attributes:
+        tokens_in: Input tokens charged to this operation.
+        tokens_out: Output tokens charged to this operation.
+        cost_usd: Priced cost, or None when at least one call was unpriced.
+    """
+
+    tokens_in: int = 0
+    tokens_out: int = 0
+    cost_usd: float | None = 0.0
+
+    def __post_init__(self) -> None:
+        """Reject negative token counts."""
+        if self.tokens_in < 0 or self.tokens_out < 0:
+            raise ValueError("token counts must not be negative")
 
 
 @dataclass
