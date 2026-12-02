@@ -13,6 +13,7 @@ from typing import Literal
 from pydantic_ai import Agent
 from pydantic_ai.models import Model
 
+from ontogr_mem.inference.language_models import LanguageModelFactory
 from ontogr_mem.models.common import METADATA_KEY_PATTERN, NameNormalizer
 from ontogr_mem.models.ontology import Ontology
 from ontogr_mem.models.records import EntityRecord
@@ -157,9 +158,11 @@ class EntityResolver:
             )
             for entity in offered
         ]
+        request = LanguageModelFactory.request_settings(model)
         result = await Agent(
             model,
-            output_type=NodeDuplicate,
+            output_type=request.output(NodeDuplicate),
+            model_settings=request.model_settings,
             instructions=DEDUPE_INSTRUCTIONS,
             retries=1,
         ).run(

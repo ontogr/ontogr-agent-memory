@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from pydantic_ai import Agent
 from pydantic_ai.models import Model
 
+from ontogr_mem.inference.language_models import LanguageModelFactory
 from ontogr_mem.models.claims import Modality, ReportLink
 from ontogr_mem.models.common import NameNormalizer
 from ontogr_mem.models.ontology import Ontology
@@ -394,13 +395,15 @@ class EpisodeExtractor:
         declared_properties = bool(
             ontology and any(item.properties for item in ontology.entity_types)
         )
+        request = LanguageModelFactory.request_settings(self._model)
         agent = Agent(
             self._model,
-            output_type=(
+            output_type=request.output(
                 ExtractionOutputWithAttributes
                 if declared_properties
                 else ExtractionOutput
             ),
+            model_settings=request.model_settings,
             instructions=EXTRACTION_INSTRUCTIONS,
             retries=1,
         )

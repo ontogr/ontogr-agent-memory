@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from pydantic_ai import Agent
 from pydantic_ai.models import Model
 
+from ontogr_mem.inference.language_models import LanguageModelFactory
 from ontogr_mem.ingestion.session import GraphTaskSession
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
 from ontogr_mem.models.records import EntityRecord
@@ -73,9 +74,11 @@ class EntitySummarizer:
         """
         if not names:
             return {}
+        request = LanguageModelFactory.request_settings(self._model)
         agent = Agent(
             self._model,
-            output_type=EntitySummaries,
+            output_type=request.output(EntitySummaries),
+            model_settings=request.model_settings,
             instructions=SUMMARY_INSTRUCTIONS,
             retries=1,
         )

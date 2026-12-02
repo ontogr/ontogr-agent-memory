@@ -20,7 +20,7 @@ from pydantic_ai.tools import ToolDefinition
 
 from ontogr_mem.errors import ConfigurationError
 from ontogr_mem.inference.embedders import EmbedderFactory
-from ontogr_mem.inference.endpoint import LanguageModelFactory
+from ontogr_mem.inference.language_models import LanguageModelFactory
 from ontogr_mem.inference.ports import CrossEncoder, Embedder
 from ontogr_mem.service.bootstrap import ServiceBootstrap
 from ontogr_mem.settings import MemorySettings

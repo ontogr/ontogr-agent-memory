@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from pydantic_ai import Agent
 from pydantic_ai.models import Model
 
+from ontogr_mem.inference.language_models import LanguageModelFactory
 from ontogr_mem.prompts.documents import DocumentPromptBuilder, DocumentPromptName
 
 
@@ -26,6 +27,12 @@ class DocumentPromptRunner:
     ) -> _Output:
         """Run one prompt with a single retry on invalid output."""
         prompt = DocumentPromptBuilder.build(name, **values)
-        agent = Agent(self._model, output_type=output_type, retries=1)
+        request = LanguageModelFactory.request_settings(self._model)
+        agent = Agent(
+            self._model,
+            output_type=request.output(output_type),
+            model_settings=request.model_settings,
+            retries=1,
+        )
         result = await agent.run(prompt)
         return result.output
