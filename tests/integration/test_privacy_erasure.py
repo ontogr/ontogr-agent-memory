@@ -327,6 +327,56 @@ class TestPrivacyErasure:
         assert kept is not None
         assert _PERSON.casefold() not in kept.document_id.casefold()
 
+    async def test_erasure_scrubs_the_name_from_a_kept_graph_id(
+        self, settings: MemorySettings, tenant: str
+    ) -> None:
+        """A kept graph loses the erased name from its user-chosen graph id."""
+        graph_uuid = "77777777-7777-4777-8777-777777777777"
+        entity_uuid = "88888888-8888-4888-8888-888888888888"
+        created_at = datetime(2025, 1, 15, 12, tzinfo=UTC)
+        memory_store = ServiceBootstrap(settings).memory_store()
+        try:
+            await memory_store.write(
+                lambda transaction: transaction.insert_graph(
+                    tenant,
+                    Graph(
+                        uuid=graph_uuid,
+                        graph_id=f"{_PERSON} notebook",
+                        type="standard",
+                        name="Notebook",
+                        created_at=created_at,
+                        updated_at=created_at,
+                    ),
+                )
+            )
+            await memory_store.write(
+                lambda transaction: transaction.upsert_entity(
+                    tenant,
+                    EntityRecord(
+                        uuid=entity_uuid,
+                        tenant=tenant,
+                        graph_uuid=graph_uuid,
+                        name=_PERSON,
+                        created_at=created_at,
+                    ),
+                )
+            )
+            service = ErasureService(memory_store, tenant, None)
+            plan = await service.plan(graph_uuid, node_uuid=entity_uuid)
+
+            erasure = await service.erase(plan_token=plan.plan_token, actor="tester")
+            kept = await memory_store.read(
+                lambda transaction: transaction.get_graph(tenant, graph_uuid)
+            )
+        finally:
+            await memory_store.close()
+
+        assert erasure.status == "succeeded"
+        assert kept is not None
+        assert kept.graph_id is not None
+        assert _PERSON.casefold() not in kept.graph_id.casefold()
+        assert re.fullmatch(r"erased-[0-9a-f]{16} notebook", kept.graph_id)
+
     async def test_erasing_later_user_keeps_first_users_profile(
         self,
         memory_factory: Callable[..., Any],

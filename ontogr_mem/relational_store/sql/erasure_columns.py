@@ -30,7 +30,7 @@ ERASURE_TABLES = {
         "tenant",
     ),
     "graphs": ErasureTable(
-        "tenant", ("name", "description"), ("uuid", "graph_id"), "uuid"
+        "tenant", ("name", "description", "graph_id"), ("uuid",), "uuid"
     ),
     "tasks": ErasureTable(
         "graph_uuid", ("payload", "error", "result"), ("uuid",), "graph_uuid"
