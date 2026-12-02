@@ -91,28 +91,7 @@ ontology snapshot for consolidation operations. Entity records must include
 ## Using components directly
 
 `AsyncMemory` is the high-level facade, but each component defines an async
-port and takes its collaborators by constructor. Retrieval can run without the
-service:
+port and takes its collaborators by constructor. Components can run without the
+service.
 
-```python
-from ontogr_mem.retrieval import RetrievalRequest, Retriever
-from ontogr_mem.temporal import FactReader
-
-
-async def read_memory(query, now, *, vectors, keywords, temporal, entities, episodes):
-    retriever = Retriever(
-        vectors=vectors,
-        keywords=keywords,
-        facts=FactReader(temporal),
-        entities=entities,
-        episodes=episodes,
-    )
-    return await retriever.retrieve(
-        RetrievalRequest(query=query, now=now, limit=5, budget_tokens=1200)
-    )
-```
-
-`now` must include a timezone. The result holds ranked facts and episodes,
-entity cards, lane records, and `context.text` for an answering model. Pass
-`count_tokens` for a model-specific budget; the default estimate uses four
-characters per token. See [Errors](errors.mdx) for the error codes.
+See [Errors](errors.mdx) for the error codes.

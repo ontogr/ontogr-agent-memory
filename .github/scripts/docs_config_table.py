@@ -28,7 +28,6 @@ from ontogr_mem.llm import config as llm_config
 from ontogr_mem.mcp_server import settings as mcp_server_settings
 from ontogr_mem.relational_store import config as relational_store_config
 from ontogr_mem.resolution import config as resolution_config
-from ontogr_mem.retrieval import settings as retrieval_settings
 from ontogr_mem.server import settings as server_settings
 from ontogr_mem.service import bootstrap as service_bootstrap
 from ontogr_mem.temporal import settings as temporal_settings
@@ -54,7 +53,6 @@ SETTINGS_MODULES: tuple[ModuleType, ...] = (
     mcp_server_settings,
     relational_store_config,
     resolution_config,
-    retrieval_settings,
     server_settings,
     service_bootstrap,
     access_control_settings,

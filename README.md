@@ -304,44 +304,6 @@ A deployment that shares state between processes can use FalkorDB for the graph 
 - **Callers bring identity:** The service does not store users, API keys, or grants. The caller passes a principal with its grants on each call.
 - **Backends:** SQLite is the default, and Postgres serves a deployment that shares state.
 
-### Four-lane retrieval and prompt context
-
-*Four lanes search the same tenant, and one budgeted context block comes back.*
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/ontogr/ontogr-agent-memory/main/img/retrieval.svg" alt="A query is embedded once. The vector, keyword, and entity lanes run at the same time, and the graph lane walks outward from seed entities that those lanes supply. Reciprocal rank fusion merges the lane results, an optional reranker rescores a shortlist of passages, and the result becomes a budgeted, escaped context block." width="860">
-</p>
-
-No single search method finds everything. Vector search finds paraphrases, keyword search finds exact terms, the entity lane finds named things, and the graph lane finds connected facts. Running all four and fusing their ranks removes the need to choose a strategy for each query.
-
-Retrieval runs four fixed lanes. There is no query planner and no strategy choice.
-
-| Lane | Searches | Notes |
-| --- | --- | --- |
-| Vector | Fact and episode vectors | Cosine search with a normalized score. |
-| Keyword | Observation statements and episode text | Tenant-scoped fulltext search. |
-| Entity | Explicit mentions, alias text, and entity vectors | Uses strict and loose resolver keys. |
-| Graph | A bounded walk from seed entities | Seeded by the other lanes or by the request. |
-
-Lanes fuse by reciprocal rank fusion. The top fact in one result scores 1.0, and scores are relative to that result, so they cannot be compared across queries. An optional reranker scores a shortlist of passages and blends its scores after fusion.
-
-- **Time filters apply in every lane:** `valid_at`, `known_at`, overlap windows, and `include_history` shape all results the same way.
-- **Requests can narrow the search:** A request can limit results to one session, flag or exclude disputed facts, and search several tenants the caller may read.
-- **Type filters use ontology labels:** `entity_types`, `exclude_entity_types`, `relation_types`, and `exclude_relation_types` narrow search. Entity type filters include descendants, and old labels and aliases resolve through the tenant's ontology. An unknown label raises `invalid_argument`. Include filters keep facts with at least one matching endpoint; exclude filters remove facts with either matching endpoint. Relation filters match the relation type. Labels within a filter are alternatives (OR); filter categories combine with AND. Filters do not call a model.
-- **Modality filters are opt-in:** `modalities` accepts `actual`, `planned`, `conditional`, and `desired`. Search defaults to `actual`; name other modalities to include them. Episode passages remain raw source text.
-- **The context block is budgeted:** It has a time frame, a token budget, facts, entities, and episodes. Items are placed whole within section shares, and unused space moves to the next section. Stored text is escaped, so it cannot break the frame. The block reports how many items were dropped and which lanes failed.
-
-A lane reports one of four statuses:
-
-| Status | Meaning |
-| --- | --- |
-| `ok` | The lane ran and found something. |
-| `empty` | The lane ran and found nothing. |
-| `failed` | The lane raised a typed error. |
-| `skipped` | The lane had no input or was not configured. |
-
-`empty` and `failed` are never merged. A failed lane degrades the result, and the other lanes still answer. Retrieval returns evidence and context. It does not plan the query and does not write an answer.
-
 ### Consolidation
 
 *A background run keeps one tenant's memory tidy over time.*
@@ -727,11 +689,11 @@ Memory moves through these steps:
 source
   -> episode
   -> extracted entities -> canonical entities -> mentions and aliases
-  -> observations -> fact versions -> retrieval -> context block
+  -> observations -> fact versions -> search
   -> consolidation -> scores, archives
 ```
 
-First, ingestion stores a source item as an episode. Second, entity extraction finds names, and entity resolution links them to canonical entities. Third, fact extraction finds grounded claims and their valid times, and temporal reconciliation turns the observations into fact versions. Fourth, retrieval searches facts, episodes, and entities and builds a context block. Finally, consolidation runs in the background.
+First, ingestion stores a source item as an episode. Second, entity extraction finds names, and entity resolution links them to canonical entities. Third, fact extraction finds grounded claims and their valid times, and temporal reconciliation turns the observations into fact versions. Fourth, search reads facts, episodes, and entities. Finally, consolidation runs in the background.
 
 ## How data flows
 
@@ -758,11 +720,8 @@ Each step is safe to run again after a crash:
 ### A read
 
 1. The service checks the caller's rate limit, opens an operation row, and checks the read grant for each tenant in the request. Each decision is audited.
-2. The retriever embeds the query once.
-3. The vector, keyword, and entity lanes run at the same time. The vector lane searches fact and episode vectors, and the other two lanes search the graph.
-4. The graph lane walks outward from seed entities taken from the other lanes.
-5. Reciprocal rank fusion merges the lane results. An optional reranker, the ranking penalties, and the evidence lookup follow.
-6. The retriever builds the context block within the token budget, and the service closes the operation row with its usage.
+2. The search reads the tenant's graph and returns its ranked results.
+3. The service closes the operation row with its usage.
 
 A read does not create a job. A search that finds nothing reports an `indexing` state while jobs for the searched tenants are still queued or running, so an empty result can be told apart from a write that has not finished.
 
@@ -833,27 +792,7 @@ Completed text and message results include `unplaced`, the number of stored fact
 
 ### Using components directly
 
-The `AsyncMemory` client is the high-level path, but it is not required. Each component defines an async port and takes its collaborators by constructor. The caller can open a tenant, build the adapters, and pass them in. For example, retrieval can run without the service:
-
-```python
-from ontogr_mem.retrieval import RetrievalRequest, Retriever
-from ontogr_mem.temporal import FactReader
-
-
-async def read_memory(query, now, *, vectors, keywords, temporal, entities, episodes):
-    retriever = Retriever(
-        vectors=vectors,
-        keywords=keywords,
-        facts=FactReader(temporal),
-        entities=entities,
-        episodes=episodes,
-    )
-    return await retriever.retrieve(
-        RetrievalRequest(query=query, now=now, limit=5, budget_tokens=1200)
-    )
-```
-
-`now` must include a timezone. The result holds ranked facts and episodes, entity cards, lane records, and `context.text` for an answering model. Pass `count_tokens` when you need a model-specific budget. The default estimate uses four characters per token.
+The `AsyncMemory` client is the high-level path, but it is not required. Each component defines an async port and takes its collaborators by constructor. The caller can open a tenant, build the adapters, and pass them in.
 
 ## Language model and embedding layer
 
@@ -974,9 +913,6 @@ Settings classes use `pydantic-settings`. They read the `.env` file in the curre
 | `MEMORY_FALKORDB_` | FalkorDB pool and resilience settings. |
 | `MEMORY_NEO4J_` | Neo4j pool and resilience settings. |
 | `MEMORY_VECTORSTORE_` | Embedding batches, retries, timeouts, and vector indexes. |
-| `MEMORY_RETRIEVAL_` | Candidate counts, fusion constants, penalties, and context shares. |
-| `MEMORY_RETRIEVAL_FILTER_RECHECKS` | Maximum additional candidate windows fetched when type filters leave too few results; set to `0` to disable refills. |
-| `MEMORY_KEYWORD_` | Tenant-scoped fulltext search limits. |
 | `MEMORY_RESOLUTION_` | Entity resolution thresholds and verification budgets. |
 | `MEMORY_TEMPORAL_` | Temporal retries, batch size, and episode pending time. |
 | `MEMORY_CLOSURE_` | Closure judge settings: `ENABLED`, `MAX_CANDIDATES` and `PROMPT_VERSION`. |
