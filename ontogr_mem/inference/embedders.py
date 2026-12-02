@@ -9,7 +9,11 @@ from ontogr_mem.inference.ports import ContentHash, Embedder
 from ontogr_mem.memory_store.ports import MemoryStore
 from ontogr_mem.models.common import GraphKey
 from ontogr_mem.models.records import GraphEmbedding
+from ontogr_mem.paths import model_cache_directory
 from ontogr_mem.settings import MemorySettings
+
+
+DEFAULT_FASTEMBED_MODEL = "ibm-granite/granite-embedding-small-english-r2"
 
 
 class FastEmbedEmbedder:
@@ -18,18 +22,17 @@ class FastEmbedEmbedder:
     def __init__(
         self,
         *,
-        dimensions: int,
         model_name: str | None = None,
         batch_size: int = 64,
         kwargs: dict[str, Any] | None = None,
     ) -> None:
-        """Store the model and load the local embedder.
+        """Load the local model and read its vector width from it.
 
         Args:
-            dimensions: Length of every vector this embedder returns.
             model_name: Model to load. When omitted, the library default is used.
             batch_size: Number of texts passed to the model in one call.
-            kwargs: Extra keyword arguments for the FastEmbed constructor.
+            kwargs: Extra keyword arguments for the FastEmbed constructor. Without a
+                ``cache_dir`` entry, models are cached in the package cache.
         """
         # The extra is optional, so load it only when this embedder is selected.
         from fastembed import TextEmbedding  # noqa: PLC0415
@@ -37,9 +40,10 @@ class FastEmbedEmbedder:
         options = dict(kwargs or {})
         if model_name is not None:
             options["model_name"] = model_name
+        options.setdefault("cache_dir", str(model_cache_directory()))
         self._model = TextEmbedding(**options)
         self.model_name = model_name or self._model.model_name
-        self.dimensions = dimensions
+        self.dimensions = self._model.embedding_size
         self._batch_size = batch_size
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
@@ -145,12 +149,8 @@ class EmbedderFactory:
                 is absent.
         """
         provider = settings.embedding_provider
-        dimensions = settings.embedding_dimensions
-        if dimensions is None:
-            raise ConfigurationError("embedding_dimensions is required")
         if provider == "fastembed":
             return FastEmbedEmbedder(
-                dimensions=dimensions,
                 model_name=settings.embedding_model,
                 batch_size=settings.embedding_batch_size,
                 kwargs=settings.embedding_fastembed_kwargs,
@@ -160,6 +160,9 @@ class EmbedderFactory:
                 raise ConfigurationError("embedding_model is required")
             if not settings.embedding_base_url:
                 raise ConfigurationError("embedding_base_url is required")
+            dimensions = settings.embedding_dimensions
+            if dimensions is None:
+                raise ConfigurationError("embedding_dimensions is required")
             return EndpointEmbedder(
                 model_name=settings.embedding_model,
                 dimensions=dimensions,
@@ -168,3 +171,49 @@ class EmbedderFactory:
                 batch_size=settings.embedding_batch_size,
             )
         raise ConfigurationError("embedding_provider must be fastembed or endpoint")
+
+
+_ENDPOINT_PAIR_HINT = (
+    "Set both MEMORY_EMBEDDING_MODEL and MEMORY_EMBEDDING_BASE_URL for an "
+    "endpoint, or set MEMORY_EMBEDDING_PROVIDER=fastembed for a local model."
+)
+
+
+def select_embedder(settings: MemorySettings) -> Embedder:
+    """Select the embedder that chat uses when embeddings are not configured.
+
+    Both MEMORY_EMBEDDING_MODEL and MEMORY_EMBEDDING_BASE_URL select an endpoint.
+    With neither set, the default local FastEmbed model is loaded. Setting only one
+    of them is an error unless MEMORY_EMBEDDING_PROVIDER=fastembed is given.
+
+    Args:
+        settings: Settings that hold the embedding provider and its options.
+
+    Returns:
+        A ready embedder. A local model is loaded before this function returns.
+
+    Raises:
+        ConfigurationError: If the endpoint settings are incomplete or a required
+            endpoint setting is absent.
+    """
+    provider = settings.embedding_provider
+    has_model = bool(settings.embedding_model)
+    has_base_url = bool(settings.embedding_base_url)
+    if provider == "endpoint" and not (has_model and has_base_url):
+        raise ConfigurationError(_ENDPOINT_PAIR_HINT, "embedding_model")
+    if provider is None and has_model != has_base_url:
+        raise ConfigurationError(_ENDPOINT_PAIR_HINT, "embedding_model")
+    if provider == "fastembed" or not (has_model and has_base_url):
+        kwargs = dict(settings.embedding_fastembed_kwargs or {})
+        return FastEmbedEmbedder(
+            model_name=str(
+                kwargs.get("model_name")
+                or (None if has_base_url else settings.embedding_model)
+                or DEFAULT_FASTEMBED_MODEL
+            ),
+            batch_size=settings.embedding_batch_size,
+            kwargs=kwargs,
+        )
+    return EmbedderFactory.build(
+        settings.model_copy(update={"embedding_provider": "endpoint"})
+    )

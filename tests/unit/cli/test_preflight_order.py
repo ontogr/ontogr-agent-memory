@@ -76,12 +76,16 @@ class TestPreflightBeforeOpen:
 
             sys.meta_path.insert(0, Blocker())
             from ontogr_mem.cli import main
-            from ontogr_mem.client import Memory
+            from ontogr_mem.client import AsyncMemory, Memory
 
             async def unexpected_open(cls, *args, **kwargs):
                 raise RuntimeError("MEMORY_OPEN_CALLED")
 
+            def unexpected_init(self, *args, **kwargs):
+                raise RuntimeError("MEMORY_OPEN_CALLED")
+
             Memory.open = unexpected_open
+            AsyncMemory.__init__ = unexpected_init
             sys.exit(main([{command!r}]))
         """
         result = subprocess.run(

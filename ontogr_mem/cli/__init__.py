@@ -14,16 +14,21 @@ from dotenv import dotenv_values
 from pydantic import ValidationError
 
 from ontogr_mem.agent import build_default_agent
-from ontogr_mem.cli.chat import run_chat
+from ontogr_mem.cli.chat import default_graph_uuid, run_chat
 from ontogr_mem.cli.data import clear_tenant_command, list_tenants_text
 from ontogr_mem.cli.doctor import run_doctor
 from ontogr_mem.cli.warm import warm_model
-from ontogr_mem.client import Memory
+from ontogr_mem.client import AsyncMemory
 from ontogr_mem.data_models.tenant import InvalidTenantError, validate_tenant_id
-from ontogr_mem.errors import AgentMemoryError, MissingExtraError, StoreInUseError
-from ontogr_mem.llm import build_models
+from ontogr_mem.errors import (
+    AgentMemoryError,
+    ConfigurationError,
+    MissingExtraError,
+    StoreInUseError,
+)
+from ontogr_mem.inference.embedders import select_embedder
+from ontogr_mem.inference.language_models import LanguageModelFactory
 from ontogr_mem.llm.failures import ModelNotConfiguredError
-from ontogr_mem.llm.roles import ModelRole
 from ontogr_mem.mcp_server.settings import McpSettings
 from ontogr_mem.ontology.errors import InvalidChange
 from ontogr_mem.paths import data_directory
@@ -34,6 +39,7 @@ from ontogr_mem.server.files import read_server_info, read_server_token
 from ontogr_mem.server.settings import ServerSettings
 from ontogr_mem.service.bootstrap import ServiceSettings
 from ontogr_mem.service.errors import InvalidArgumentError
+from ontogr_mem.settings import MemorySettings
 from ontogr_mem.store_urls import (
     ExplicitTenantError,
     parse_graph_url,
@@ -53,27 +59,27 @@ def _tenant_id_argument(value: str) -> str:
 
 
 async def _chat(tenant: str | None) -> None:
-    """Keep the client open until chat and its drain have finished."""
+    """Run chat on a local client until its answers and saves have finished."""
     require_explicit_tenant(
         ServiceSettings().graph_url,
         tenant_given=tenant is not None,
         hint="pass --tenant",
     )
-    models = build_models()
-    try:
-        service = ServiceSettings()
-        state = StateSettings()
-        check_requirements(
-            models=models,
-            graph=parse_graph_url(service.graph_url.get_secret_value()),
-            state=parse_state_url(state.url.get_secret_value()),
-            embedding=EmbeddingSettings(),
-            required_roles=frozenset({ModelRole.ANSWER}),
-        ).raise_for_missing(subcommand="chat")
-        async with Memory.connect(tenant=tenant or "default", models=models) as memory:
-            await run_chat(memory, build_default_agent(memory))
-    finally:
-        await models.aclose()
+    settings = MemorySettings()
+    check_requirements(
+        models=None,
+        graph=parse_graph_url(settings.graph_url),
+        state=parse_state_url(settings.state_url),
+        embedding=EmbeddingSettings(),
+    ).raise_for_missing(subcommand="chat")
+    embedder = select_embedder(settings)
+    answer_model = LanguageModelFactory.build(settings)
+    async with AsyncMemory(
+        tenant or "default", settings=settings, embedder=embedder
+    ) as memory:
+        graph_uuid = await default_graph_uuid(memory)
+        agent = build_default_agent(memory, graph_uuid, model=answer_model)
+        await run_chat(memory, agent)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -139,6 +145,8 @@ def _report_error(error: Exception) -> int:
             "Configure MEMORY_LLM_MODEL, MEMORY_LLM_BASE_URL and "
             "MEMORY_LLM_API_KEY for answers and text extraction."
         )
+    elif isinstance(error, ConfigurationError):
+        message = error.message
     elif isinstance(error, ValidationError):
         message = "Invalid memory settings; check the named MEMORY_* variables."
     elif isinstance(error, InvalidChange):

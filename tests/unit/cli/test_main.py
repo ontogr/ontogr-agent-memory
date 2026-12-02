@@ -6,7 +6,7 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from ontogr_mem.cli import main
-from ontogr_mem.errors import AgentMemoryError, MissingExtraError
+from ontogr_mem.errors import AgentMemoryError, ConfigurationError, MissingExtraError
 from ontogr_mem.llm.failures import ModelNotConfiguredError
 from ontogr_mem.ontology.errors import InvalidChange
 from ontogr_mem.service.errors import InvalidArgumentError
@@ -150,6 +150,14 @@ class TestMain:
                 ModelNotConfiguredError("no model is configured for chat"),
                 ("MEMORY_LLM_MODEL", "MEMORY_LLM_BASE_URL", "MEMORY_LLM_API_KEY"),
                 id="model-not-configured",
+            ),
+            pytest.param(
+                ConfigurationError(
+                    "set MEMORY_EMBEDDING_PROVIDER to store chat memory",
+                    "embedding_provider",
+                ),
+                ("set MEMORY_EMBEDDING_PROVIDER to store chat memory",),
+                id="configuration-error",
             ),
             pytest.param(
                 AgentMemoryError("store rejected the write"),

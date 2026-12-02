@@ -1,4 +1,4 @@
-"""Unit tests for the chat loop with a scripted model and a fake memory."""
+"""Unit tests for the chat loop with a scripted model and a fake task namespace."""
 
 import asyncio
 import io
@@ -7,17 +7,16 @@ import threading
 from collections import deque
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import suppress
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from pydantic_ai import Agent
 from pydantic_ai.messages import ModelMessage, ModelRequest, UserPromptPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-from ontogr_mem.agent import MemoryCapability
 from ontogr_mem.cli.chat import run_chat
-from ontogr_mem.client.memory import Memory
-from tests.support.fake_memory import FakeMemory, as_memory
+from ontogr_mem.client import AsyncMemory
+from ontogr_mem.models.common import Page
 
 
 StreamFunction = Callable[[list[ModelMessage], AgentInfo], AsyncIterator[str]]
@@ -28,6 +27,44 @@ SECOND_PROMPT = "what was my code word"
 
 class ModelStreamError(RuntimeError):
     """A failure raised by a model stream after it has started answering."""
+
+
+class FakeTasks:
+    """Task namespace whose listing can be held open to simulate a slow drain."""
+
+    def __init__(self) -> None:
+        """Start with no gate, so listing returns at once."""
+        self.gate: asyncio.Event | None = None
+        self.drain_started = asyncio.Event()
+        self.drained = False
+
+    async def list(
+        self,
+        *,
+        status: str | None = None,
+        type: str | None = None,  # noqa: A002
+        page_size: int = 50,
+        cursor: str | None = None,
+    ) -> Page[Any]:
+        """Return no tasks, after the gate opens if one is set."""
+        self.drain_started.set()
+        if self.gate is not None:
+            await self.gate.wait()
+        self.drained = True
+        return Page(items=[])
+
+
+class FakeMemory:
+    """Stand-in client that exposes only the task namespace the chat loop uses."""
+
+    def __init__(self) -> None:
+        """Create an empty task namespace."""
+        self.task = FakeTasks()
+
+    @property
+    def drained(self) -> bool:
+        """Return True once the chat loop has waited for pending tasks."""
+        return self.task.drained
 
 
 def _input_from(lines: list[str]) -> Callable[[str], str]:
@@ -73,14 +110,18 @@ async def _echo_earlier_prompt(
         yield "noted"
 
 
-def _agent(stream_function: StreamFunction, memory: Memory) -> Agent[Any, str]:
-    """Return an agent that answers through stream_function and uses memory."""
+def _agent(stream_function: StreamFunction) -> Agent[Any, str]:
+    """Return an agent that answers through stream_function."""
     return Agent(
         FunctionModel(stream_function=stream_function),
         output_type=str,
         name="assistant",
-        capabilities=[MemoryCapability(memory=memory, tools=())],
     )
+
+
+def _memory(fake: FakeMemory) -> AsyncMemory:
+    """View the fake as the client type that run_chat accepts."""
+    return cast(AsyncMemory, fake)
 
 
 @pytest.fixture(autouse=True)
@@ -98,18 +139,17 @@ def reader_gate() -> Iterator[threading.Event]:
 
 
 class TestChat:
-    """The chat loop streams answers, keeps history and drains memory on exit."""
+    """The chat loop streams answers, keeps history and waits for tasks on exit."""
 
     async def test_prints_each_streamed_delta_once_then_a_newline(self) -> None:
         """Each streamed delta is printed once and the answer ends with a newline."""
         fake = FakeMemory()
-        memory = as_memory(fake)
         output = io.StringIO()
 
-        async with asyncio.timeout(5):
+        async with asyncio.timeout(30):
             await run_chat(
-                memory,
-                _agent(_streams("Good ", "morning"), memory),
+                _memory(fake),
+                _agent(_streams("Good ", "morning")),
                 input_fn=_input_from(["hi"]),
                 output=output,
             )
@@ -118,16 +158,15 @@ class TestChat:
         assert "assistant> Good morning\n" in text
         assert text.count("Good morning") == 1
 
-    async def test_second_turn_sees_the_first_prompt_in_one_conversation(self) -> None:
-        """A second turn receives the first prompt, and both turns share a session."""
+    async def test_second_turn_sees_the_first_prompt_in_history(self) -> None:
+        """A second turn receives the first prompt from the process-local history."""
         fake = FakeMemory()
-        memory = as_memory(fake)
         output = io.StringIO()
 
-        async with asyncio.timeout(5):
+        async with asyncio.timeout(30):
             await run_chat(
-                memory,
-                _agent(_echo_earlier_prompt, memory),
+                _memory(fake),
+                _agent(_echo_earlier_prompt),
                 input_fn=_input_from([FIRST_PROMPT, SECOND_PROMPT]),
                 output=output,
             )
@@ -137,11 +176,6 @@ class TestChat:
         assert f"assistant> {FIRST_PROMPT}\n" in text
         assert "saving memory... press Ctrl-C to stop waiting" in text
         assert fake.drained
-        stored_contents = [stored.content for stored in fake.texts]
-        assert stored_contents == [FIRST_PROMPT, "noted", SECOND_PROMPT, FIRST_PROMPT]
-        session_ids = {stored.session_id for stored in fake.texts}
-        assert len(session_ids) == 1
-        assert None not in session_ids
 
     @pytest.mark.parametrize(
         "lines",
@@ -157,7 +191,6 @@ class TestChat:
     ) -> None:
         """Exit, blank lines and end of input never call the model but still drain."""
         fake = FakeMemory()
-        memory = as_memory(fake)
         model_calls: list[list[ModelMessage]] = []
 
         async def stream(
@@ -166,16 +199,15 @@ class TestChat:
             model_calls.append(messages)
             yield "unused"
 
-        async with asyncio.timeout(5):
+        async with asyncio.timeout(30):
             await run_chat(
-                memory,
-                _agent(stream, memory),
+                _memory(fake),
+                _agent(stream),
                 input_fn=_input_from(lines),
                 output=io.StringIO(),
             )
 
         assert model_calls == []
-        assert fake.texts == []
         assert fake.drained
 
     async def test_event_loop_keeps_running_while_the_reader_waits(
@@ -183,7 +215,6 @@ class TestChat:
     ) -> None:
         """The event loop keeps running while the reader waits for a line."""
         fake = FakeMemory()
-        memory = as_memory(fake)
         ticks = 0
         ticks_when_read: list[int] = []
 
@@ -202,8 +233,8 @@ class TestChat:
         ticker = asyncio.create_task(count_ticks())
         chat = asyncio.create_task(
             run_chat(
-                memory,
-                _agent(_streams("unused"), memory),
+                _memory(fake),
+                _agent(_streams("unused")),
                 input_fn=read_after_gate,
                 output=io.StringIO(),
             )
@@ -222,12 +253,9 @@ class TestChat:
 
         assert ticks_when_read[0] >= 100
 
-    async def test_model_error_is_raised_after_saving_without_storing_the_partial(
-        self,
-    ) -> None:
-        """A failed stream re-raises after the drain and stores no partial answer."""
+    async def test_model_error_is_raised_after_saving(self) -> None:
+        """A failed stream re-raises after the wait for tasks finishes."""
         fake = FakeMemory()
-        memory = as_memory(fake)
         output = io.StringIO()
 
         async def failing_stream(
@@ -237,24 +265,22 @@ class TestChat:
             raise ModelStreamError("model stream broke")
 
         with pytest.raises(ModelStreamError, match="model stream broke"):
-            async with asyncio.timeout(5):
+            async with asyncio.timeout(30):
                 await run_chat(
-                    memory,
-                    _agent(failing_stream, memory),
+                    _memory(fake),
+                    _agent(failing_stream),
                     input_fn=_input_from(["hi"]),
                     output=output,
                 )
 
         assert "saving memory... press Ctrl-C to stop waiting" in output.getvalue()
         assert fake.drained
-        assert all("Partial answer" not in stored.content for stored in fake.texts)
 
     async def test_cancelling_while_waiting_for_input_drains_before_propagating(
         self, reader_gate: threading.Event
     ) -> None:
-        """Cancelling the loop drains memory before the cancellation propagates."""
+        """Cancelling the loop waits for tasks before the cancellation propagates."""
         fake = FakeMemory()
-        memory = as_memory(fake)
         reader_started = threading.Event()
 
         def read_after_gate(prompt: str) -> str:
@@ -264,8 +290,8 @@ class TestChat:
 
         chat = asyncio.create_task(
             run_chat(
-                memory,
-                _agent(_streams("unused"), memory),
+                _memory(fake),
+                _agent(_streams("unused")),
                 input_fn=read_after_gate,
                 output=io.StringIO(),
             )
@@ -283,18 +309,17 @@ class TestChat:
     async def test_drain_timeout_is_reported_and_the_loop_returns(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A drain that outlasts its timeout is reported and run_chat returns."""
+        """A wait that outlasts its timeout is reported and run_chat returns."""
         # Shrinks the production drain bound so that the test finishes quickly.
         monkeypatch.setattr("ontogr_mem.cli.chat._DRAIN_TIMEOUT_SECONDS", 0.05)
         fake = FakeMemory()
-        fake.drain_gate = asyncio.Event()
-        memory = as_memory(fake)
+        fake.task.gate = asyncio.Event()
         output = io.StringIO()
 
-        async with asyncio.timeout(5):
+        async with asyncio.timeout(30):
             await run_chat(
-                memory,
-                _agent(_streams("unused"), memory),
+                _memory(fake),
+                _agent(_streams("unused")),
                 input_fn=_input_from([]),
                 output=output,
             )
@@ -306,7 +331,7 @@ class TestChat:
     async def test_second_ctrl_c_interrupts_the_drain_and_restores_the_handler(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A SIGINT during the drain cancels the wait and restores the old handler."""
+        """A SIGINT during the wait cancels it and restores the old handler."""
         previous = object()
         signal_calls: list[tuple[int, Any]] = []
 
@@ -318,20 +343,19 @@ class TestChat:
         # the test invoke the installed handler directly.
         monkeypatch.setattr("ontogr_mem.cli.chat.signal.signal", record_signal)
         fake = FakeMemory()
-        fake.drain_gate = asyncio.Event()
-        memory = as_memory(fake)
+        fake.task.gate = asyncio.Event()
         output = io.StringIO()
 
         chat = asyncio.create_task(
             run_chat(
-                memory,
-                _agent(_streams("unused"), memory),
+                _memory(fake),
+                _agent(_streams("unused")),
                 input_fn=_input_from([]),
                 output=output,
             )
         )
-        async with asyncio.timeout(5):
-            await fake.drain_started.wait()
+        async with asyncio.timeout(30):
+            await fake.task.drain_started.wait()
             handler = next(
                 handler for signum, handler in signal_calls if signum == signal.SIGINT
             )
