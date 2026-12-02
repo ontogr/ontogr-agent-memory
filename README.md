@@ -825,8 +825,6 @@ Settings classes use `pydantic-settings`. They read the `.env` file in the curre
 | `MEMORY_NEO4J_` | Neo4j pool and resilience settings. |
 | `MEMORY_CONSOLIDATION_` | Consolidation feedback weights, importance scores, and archiving. |
 | `MEMORY_ENTITY_EXTRACTION_` | Entity extractor concurrency, context, and thresholds. |
-| `MEMORY_FACT_EXTRACTION_` | Fact extractor concurrency, context, and version. |
-| `MEMORY_EXTRACTION_MODE` | Selects `two_pass` (the default) or `combined` entity and fact extraction. `two_pass` runs separate entity and fact passes. `combined` requests both in one pass. Invalid model replies can trigger retries. |
 | `MEMORY_LLM_` | Global and per-role model settings. See [Named model roles](#named-model-roles). |
 | `MEMORY_EMBEDDING_` | Provider selection, native FastEmbed options, endpoint settings and batch size. See [Language model and embedding layer](#language-model-and-embedding-layer). |
 | `MEMORY_` | Local stdio principal id, tenant, and grants. |

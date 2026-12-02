@@ -24,7 +24,6 @@ from tests.integration.helpers.replay import (
     recording_path,
 )
 from tests.support.falkordb import falkordb_test_settings, falkordb_test_url
-from tests.support.graph_backend import GraphBackend
 from tests.support.neo4j import neo4j_test_settings, neo4j_test_url
 from tests.support.services import service_unreachable
 
@@ -53,17 +52,6 @@ async def neo4j_store() -> AsyncGenerator[Neo4jGraphStore]:
         service_unreachable("Neo4j", target.identity())
     yield store
     await store.close()
-
-
-@pytest.fixture(params=["falkordb", "neo4j"])
-async def graph_backend(
-    request, falkordb_store: FalkorDBGraphStore, neo4j_store: Neo4jGraphStore
-) -> AsyncGenerator[GraphBackend]:
-    """Run the test on FalkorDB and on Neo4j, erasing the tenants it opened."""
-    store = falkordb_store if request.param == "falkordb" else neo4j_store
-    backend = GraphBackend(store, request.param)
-    yield backend
-    await backend.erase()
 
 
 @pytest.fixture

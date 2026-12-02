@@ -26,7 +26,6 @@ OPTIONAL_SUBPACKAGES = (
     "ontogr_mem.graphstore.neo4j",
     "ontogr_mem.mcp_server",
     "ontogr_mem.server",
-    "ontogr_mem.ontology.formats.turtle",
 )
 
 GRAPHSTORE_KERNEL_MODULES = (
@@ -86,7 +85,6 @@ class TestImportBoundaries:
             modules = {GRAPHSTORE_KERNEL_MODULES!r}
             components = {{
                 "entity_extraction",
-                "fact_extraction",
                 "ingestion",
                 "llm",
                 "ontology",
