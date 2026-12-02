@@ -14,10 +14,6 @@ class StoreError(AgentMemoryError):
     """Base class for every error a store raises."""
 
 
-class StoreInUseError(AgentMemoryError):
-    """The local store is already owned by another process."""
-
-
 class MissingExtraError(AgentMemoryError):
     """One or more optional extras are not installed.
 

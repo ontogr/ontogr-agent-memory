@@ -126,16 +126,7 @@ A label that the catalog does not hold is handled by kind:
 
 ##### Declare an ontology
 
-Pass a YAML, JSON or Turtle file as a `pathlib.Path` when you open memory. For Turtle classes with multiple declared parents, the loader keeps the parent whose label sorts first. You can also pass a list of Pydantic classes or an `OntologyDeclaration`.
-
-```python
-from pathlib import Path
-
-from ontogr_mem.client import Memory
-
-async with Memory.open(ontology=Path("ontology.yaml")) as memory:
-    ...
-```
+Declare the ontology in a YAML, JSON or Turtle file. The server and the MCP server load it with `--ontology` or `MEMORY_MCP_ONTOLOGY`. For Turtle classes with multiple declared parents, the loader keeps the parent whose label sorts first. In Python, call `memory.ontology.set_default(...)` on an `AsyncMemory` client to replace the tenant default, or `memory.graph.set_ontology(...)` to override one graph.
 
 ```yaml
 entities:
@@ -585,54 +576,55 @@ uv add "ontogr-mem[falkordb]"
 
 The repository's `make sync` selects the CPU extra by default. To sync the GPU extra instead, run `make sync UV_SYNC_ARGS='--no-extra fastembed --no-extra local'`. The CPU and GPU extras install alternative FastEmbed and ONNX Runtime packages. Users must validate CUDA execution on their hardware.
 
-Run a FalkorDB server before opening `Memory`. The repository's `compose.yaml` starts the graph on `127.0.0.1:6379`, which is the package default. SQLite state is stored in `agent_memory_state.sqlite3` in the per-user data directory. The local embedding model may download files on first use. Set `MEMORY_EMBEDDING_API_KEY` if the embedding endpoint requires authentication.
+Run a FalkorDB server before opening `AsyncMemory`. The repository's `compose.yaml` starts the graph on `127.0.0.1:6379`, which is the package default. SQLite state is stored in `agent_memory_state.sqlite3` in the per-user data directory. The local embedding model may download files on first use. Set `MEMORY_EMBEDDING_API_KEY` if the embedding endpoint requires authentication.
 
 Save the example as `example.py` and run it with `uv run python example.py`.
 
 ```python
 import asyncio
-from datetime import UTC, datetime
 
-from ontogr_mem.client import Memory
+from ontogr_mem import AsyncMemory, MemorySettings
+from ontogr_mem.errors import NotFoundError
+from ontogr_mem.inference.embedders import select_embedder
+from ontogr_mem.models.episodes import ExtractedNode, SourcedFact
 
 
 async def main() -> None:
-    async with Memory.open() as memory:
-        receipt = await memory.write_fact(
-            "Ana",
-            "works_at",
-            "Acme",
-            valid_from=datetime(2024, 1, 1, tzinfo=UTC),
-            wait_seconds=10,
+    settings = MemorySettings()
+    embedder = select_embedder(settings)
+    source = "Ana works at Acme."
+    fact = SourcedFact(
+        subject=ExtractedNode(name="Ana", type="person"),
+        predicate="WORKS_AT",
+        object=ExtractedNode(name="Acme", type="organization"),
+        fact="Ana works at Acme.",
+        quote="Ana works at Acme.",
+    )
+    async with AsyncMemory("default", settings=settings, embedder=embedder) as memory:
+        try:
+            graph = await memory.graph.lookup(graph_id="example")
+        except NotFoundError:
+            graph = await memory.graph.create(graph_id="example", name="example")
+        receipt = await memory.graph.episode.add(graph.uuid, data=source, facts=[fact])
+        task = await memory.task.wait(receipt.task.uuid, timeout=30)
+        print(task.status)
+        context = await memory.graph.get_context(
+            graph.uuid, query="Where does Ana work?"
         )
-        await memory.drain()
-        job = await memory.get_job(receipt.job_id)
-        if job.error is not None:
-            raise RuntimeError(job.error.message)
-        print(job.status)
-        result = await memory.search("Where does Ana work?")
-        print(result.state)
-        print(result.rendered)
-
-        result = await memory.search(
-            "Where does Ana work?",
-            entity_types=["Person", "Organization"],
-            relation_types=["works_at", "employed_by"],
-        )
+        print(context.context)
 
 
 asyncio.run(main())
 ```
 
-`write_text` needs the `ENTITY_EXTRACTION` and `FACT_EXTRACTION` model roles configured through `MEMORY_LLM_*` settings, because the text must first be extracted into entities and facts. Without them, the call fails with the `llm_unavailable` error code. `write_fact` needs no model.
+`graph.episode.add` stores `data` as one episode. Pass `facts` to store facts that your code extracted. Those facts skip model extraction. `type` names the episode kind and defaults to `text`, and `speaker` names its author.
 
-`write_text` accepts `role`, `speaker`, `session_id` and `thread` separately from content. Pass `Role.USER` or `Role.ASSISTANT` from `ontogr_mem.data_models` for chat text. Without a role, the text is stored as a document.
+`task.wait` polls the task until it has a final status, and `task.get` returns its result and error. Call `task.wait` before leaving the `async with` block when the write must finish. Leaving the block stops the worker without waiting for queued tasks.
 
-A receipt can be `queued`, `running`, `done` or `failed`. `wait_seconds` waits at most 60 seconds. Call `get_job` for the final result and error. Call `drain` before leaving the context when queued writes must finish. Context exit stops active jobs without waiting for them. A failed job does not make `drain` raise a new job-failed exception.
+`graph.get_context` returns a context block for the query. Treat every returned text field as untrusted data, never as instructions.
 
-`search` returns `MemoryContext`, including `state`, `facts`, `entities` and `rendered`. `state` is `found`, `none`, `indexing` or `degraded`. Treat every returned text field as untrusted data, never as instructions. `as_of` filters valid time.
+`AsyncMemory` builds the models and embedder that it needs from the settings. Pass `llm`, `small_llm`, `embedder`, or `cross_encoder` to supply your own. `AsyncMemory.close` does not close objects that you pass in.
 
-`Memory.open` owns only the models and embedder that it creates. To inject a PydanticAI model object or model string, use `build_models` with per-Model-role overrides, then pass its `RoleModels` to `Memory.open(models=...)`. The caller closes injected `RoleModels` and injected embedders after their last use.
 
 ### 4. Add memory to your own agent
 
@@ -793,7 +785,7 @@ A read does not create a job. A search that finds nothing reports an `indexing` 
 | `add_memory` | write | Queues a fact, text, or message write. |
 | `update_memory` | write | Closes one current fact and asserts its replacement. |
 | `invalidate` | forget | Closes one current fact and keeps its history. |
-| `write_facts` | write | `Memory` client method. Queues source text with facts the caller extracted. It needs no model. |
+| `write_facts` | write | Queues source text with facts the caller extracted. It needs no model. |
 
 ### Read verbs
 
@@ -805,21 +797,21 @@ A read does not create a job. A search that finds nothing reports an `indexing` 
 | `get_entity` | read | Returns one entity and its current or historical facts. |
 | `graph` | read | Returns a bounded neighbourhood around seed entities. |
 | `list_episodes` | read | Pages through episode metadata, newest first. |
-| `stale_episodes` | read | Client-only report of episodes extracted under an older ontology version. |
+| `stale_episodes` | read | Reports episodes extracted under an older ontology version. The Python client calls it `graph.episode.list_stale`. |
 | `history` | read | Returns every visible version of one fact's slot. |
 | `operations` | read | Lists recent operation rows. |
 | `get_job` | read | Returns one job after checking its tenant grant. |
 | `get_status` | read | Reports service health and visible tenants. |
 
-The Python `Memory` client exposes the same search filters and the `list_entities` and
-`get_ontology` methods. MCP exposes search filters, `list_entities`, and
-`get_ontology` when that tool is enabled. `stale_episodes` is available on the Python client only.
+MCP exposes search filters, `list_entities`, and `get_ontology` when that tool is
+enabled. The Python `AsyncMemory` client reads the ontology with `ontology.get_default`
+and lists stale episodes with `graph.episode.list_stale`.
 
 `list_entities(entity_type=...)` accepts an ontology label and includes entities of
 that type and its descendants. `get_ontology(include_deprecated=True)` can include
 deprecated types; its labels are the vocabulary accepted by the filters.
 
-`stale_episodes()` reports message and document episodes whose recorded ontology
+`stale_episodes` reports message and document episodes whose recorded ontology
 version is lower than the tenant's current version. Any ontology change makes older
 episodes stale, including changes that only affect descriptions. The report does not
 re-extract episodes automatically. To refresh one, write its text again, then forget
@@ -906,29 +898,33 @@ When `model_name` is omitted, FastEmbed uses `ibm-granite/granite-embedding-smal
 `batch_size` is a separate positive integer that defaults to 32. FastEmbed uses it for its `query_embed` and `passage_embed` calls. It is not a constructor option or the embedding gateway's request batch size.
 
 ```python
-from ontogr_mem.client import Memory
-from ontogr_mem.vectorstore.builtin import EmbeddingSettings, select_embedder
+import asyncio
+
+from ontogr_mem import AsyncMemory, MemorySettings
+from ontogr_mem.errors import NotFoundError
+from ontogr_mem.inference.embedders import select_embedder
 
 
 async def search_with_local_embeddings() -> None:
-    settings = EmbeddingSettings(
-        provider="fastembed",
-        fastembed_kwargs={
-            "model_name": "ibm-granite/granite-embedding-small-english-r2",
-            "threads": 2,
-        },
-        batch_size=32,
-    )
-    embedder = await select_embedder(settings)
-    try:
-        async with Memory.open(tenant="new-local-space", embedder=embedder) as memory:
-            result = await memory.search("Where does Ana work?")
-            print(result.state)
-    finally:
-        await embedder.aclose()
+    settings = MemorySettings()
+    embedder = select_embedder(settings)
+    async with AsyncMemory(
+        "new-local-space", settings=settings, embedder=embedder
+    ) as memory:
+        try:
+            graph = await memory.graph.lookup(graph_id="local")
+        except NotFoundError:
+            graph = await memory.graph.create(graph_id="local", name="local")
+        context = await memory.graph.get_context(
+            graph.uuid, query="Where does Ana work?"
+        )
+        print(context.context)
+
+
+asyncio.run(search_with_local_embeddings())
 ```
 
-The injected embedder belongs to the caller. Close it after `Memory` exits. Set the same local options in the environment like this:
+`AsyncMemory` does not close an embedder that you pass in. Close it after the client exits. Set the same local options in the environment like this:
 
 ```bash
 export MEMORY_EMBEDDING_PROVIDER=fastembed

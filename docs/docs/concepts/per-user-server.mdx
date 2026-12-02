@@ -3,10 +3,10 @@ title: The per-user server
 description: One server process, one store lock, and the files it keeps in the data directory.
 ---
 
-`Memory.connect` finds or starts one server for the current user. The server
+`RemoteMemory.connect` finds or starts one server for the current user. The server
 serves every tenant of the store from a single process and holds one store
-lock. A later `Memory.open` against the same state file is refused while the
-server runs.
+lock. An in-process `AsyncMemory` does not check that lock, so connect through the
+server while it runs.
 
 ## Lifecycle
 

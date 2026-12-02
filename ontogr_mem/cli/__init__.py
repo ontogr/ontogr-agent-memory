@@ -24,7 +24,6 @@ from ontogr_mem.errors import (
     AgentMemoryError,
     ConfigurationError,
     MissingExtraError,
-    StoreInUseError,
 )
 from ontogr_mem.inference.embedders import select_embedder
 from ontogr_mem.inference.language_models import LanguageModelFactory
@@ -149,7 +148,7 @@ def _report_error(error: Exception) -> int:
         message = "Invalid memory settings; check the named MEMORY_* variables."
     elif isinstance(error, InvalidChange):
         message = f"Invalid ontology: {error}"
-    elif isinstance(error, (ExplicitTenantError, StoreInUseError)):
+    elif isinstance(error, ExplicitTenantError):
         message = str(error)
     elif isinstance(error, AgentMemoryError):
         message = "Memory failed; check database, embedding and model settings."

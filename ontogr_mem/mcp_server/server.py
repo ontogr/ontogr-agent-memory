@@ -14,7 +14,7 @@ from pydantic import Field
 from ontogr_mem.access.principal import Grant
 from ontogr_mem.access.rate_limit import CallerRateLimiter, LimitKind
 from ontogr_mem.access.settings import AccessSettings
-from ontogr_mem.client.async_memory import AsyncMemory
+from ontogr_mem.client import AsyncMemory
 from ontogr_mem.errors import InvalidRequestError, NotFoundError, TaskTimeoutError
 from ontogr_mem.mcp_server.auth import CALLER_ID, ApiKeyVerifier
 from ontogr_mem.mcp_server.instructions import INSTRUCTIONS
