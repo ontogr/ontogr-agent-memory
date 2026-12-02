@@ -79,6 +79,7 @@ class EntityResolver:
 
         identity_keys = self._identity_keys(ontology, label)
         identity_values = self._identity_values(attributes, identity_keys)
+        related = self._related_labels(ontology, label)
         if snapshot is None:
             snapshot = self.candidate_snapshot(entities, resolve)
         roots = snapshot.roots
@@ -90,7 +91,7 @@ class EntityResolver:
 
         def eligible(entity: EntityRecord) -> bool:
             return self._labels_match(
-                label, entity.labels
+                label, entity.labels, related
             ) and not has_identity_conflict(entity)
 
         if identity_values:
@@ -192,6 +193,7 @@ class EntityResolver:
         """Recheck a new mention against entities made since analysis began."""
         keys = self._identity_keys(ontology, label)
         values = self._identity_values(attributes, keys)
+        related = self._related_labels(ontology, label)
         live = [
             entity
             for entity in entities
@@ -203,7 +205,7 @@ class EntityResolver:
         matches = [
             entity
             for entity in live
-            if self._labels_match(label, entity.labels)
+            if self._labels_match(label, entity.labels, related)
             and any(
                 self._normalize(entity.attributes.get(key)) == value
                 for key, value in values.items()
@@ -215,22 +217,28 @@ class EntityResolver:
             entity
             for entity in live
             if NameNormalizer.key(entity.name) == NameNormalizer.key(name)
-            and self._labels_match(label, entity.labels)
+            and self._labels_match(label, entity.labels, related)
         ]
         if len(exact) == 1:
             return exact[0].uuid
         fuzzy = self._fuzzy_matches(
             name,
             self.candidate_snapshot(live, {}),
-            lambda entity: self._labels_match(label, entity.labels),
+            lambda entity: self._labels_match(label, entity.labels, related),
         )
         fuzzy.sort(key=lambda item: (-item[0], item[1].created_at, item[1].uuid))
         return fuzzy[0][1].uuid if fuzzy else None
 
     def _identity_keys(self, ontology: Ontology, label: str) -> tuple[str, ...]:
-        entity_type = next(
-            (item for item in ontology.entity_types if item.name == label), None
-        )
+        types = {item.name: item for item in ontology.entity_types}
+        entity_type = types.get(label)
+        # A type without its own identity properties uses those of its parent.
+        while (
+            entity_type is not None
+            and not entity_type.identity_properties
+            and entity_type.parent is not None
+        ):
+            entity_type = types.get(entity_type.parent)
         if entity_type is None:
             return ()
         shared = {item.name for item in entity_type.properties if item.shared}
@@ -259,12 +267,32 @@ class EntityResolver:
         return any(key in right and right[key] != value for key, value in left.items())
 
     @staticmethod
-    def _labels_match(label: str, labels: Sequence[str]) -> bool:
+    def _related_labels(ontology: Ontology, label: str) -> frozenset[str]:
+        """Return the casefolded label with its ancestor and descendant types."""
+        parents = {item.name: item.parent for item in ontology.entity_types}
+        related = {label.casefold()}
+        current = parents.get(label)
+        while current is not None:
+            related.add(current.casefold())
+            current = parents.get(current)
+        for name, parent in parents.items():
+            current = parent
+            while current is not None:
+                if current == label:
+                    related.add(name.casefold())
+                current = parents.get(current)
+        return frozenset(related)
+
+    @staticmethod
+    def _labels_match(
+        label: str, labels: Sequence[str], related: frozenset[str]
+    ) -> bool:
         if label.casefold() in {"other", "entity"}:
             return True
-        return label.casefold() in {
-            item.casefold() for item in labels if item.casefold() != "entity"
-        }
+        return bool(
+            related
+            & {item.casefold() for item in labels if item.casefold() != "entity"}
+        )
 
     def _fuzzy_matches(
         self,

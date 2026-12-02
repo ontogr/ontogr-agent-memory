@@ -35,9 +35,8 @@ MEMORY_MCP_TENANT=my-project
 MEMORY_SERVER_IDLE_MINUTES=30
 ```
 
-`MEMORY_MCP_ONTOLOGY` takes the path of an ontology file. The server refuses a file
-that declares an entity type, so set it only with a file that the server accepts.
-See [Declare an ontology](declare-an-ontology.mdx).
+`MEMORY_MCP_ONTOLOGY` takes the path of an ontology file. The server stops at startup
+when the file breaks an ontology rule. See [Declare an ontology](declare-an-ontology.mdx).
 
 The server applies every key in the file to its environment, except the keys in
 the next section. The file takes effect only for `ontogr-mem server` commands.

@@ -155,6 +155,11 @@ class ExtractionPromptBuilder:
                         f"  attribute {_escape(prop.name)} ({prop.type}): "
                         f"{_escape(prop.description or prop.name)}"
                     )
+                if item.aliases:
+                    aliases = ", ".join(item.aliases)
+                    lines.append(f"  also called: {_escape(aliases)}")
+                if item.parent is not None:
+                    lines.append(f"  kind of: {_escape(item.parent)}")
                 if item.identity_properties:
                     identity = ", ".join(item.identity_properties)
                     lines.append(f"  identity: {_escape(identity)}")
@@ -166,6 +171,9 @@ class ExtractionPromptBuilder:
                 lines.append(
                     f"- {_escape(item.name)}: {_escape(item.description or item.name)}"
                 )
+                if item.aliases:
+                    aliases = ", ".join(item.aliases)
+                    lines.append(f"  also called: {_escape(aliases)}")
                 for prop in item.properties:
                     lines.append(
                         f"  attribute {_escape(prop.name)} ({prop.type}): "

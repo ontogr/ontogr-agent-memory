@@ -195,8 +195,8 @@ class TestGraphOntology:
     @pytest.mark.parametrize(
         ("entity_types", "edge_types"),
         [
-            ([EntityType(name=f"Type{number}") for number in range(11)], []),
-            ([], [EdgeType(name=f"EDGE_{number}") for number in range(11)]),
+            ([EntityType(name=f"Type{number}") for number in range(51)], []),
+            ([], [EdgeType(name=f"EDGE_{number}") for number in range(51)]),
             (
                 [
                     EntityType(

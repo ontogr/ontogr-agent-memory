@@ -16,6 +16,7 @@ from ontogr_mem.models.search import SearchFilters, SearchFilterValidator
 from ontogr_mem.search.claims import ClaimSearchProcessor
 from ontogr_mem.search.legs import SearchLegs
 from ontogr_mem.search.merged_nodes import MergedNodeResolver
+from ontogr_mem.search.node_labels import expand_node_labels
 from ontogr_mem.search.paging import SearchPageBuilder
 from ontogr_mem.search.ports import SearchIndex
 from ontogr_mem.search.ranking import CandidateRanker
@@ -106,6 +107,7 @@ class SearchPipeline:
         )
         offset = self._pages.offset(arguments, cursor)
         filters = await self._merged.expand(key, filters)
+        filters = await expand_node_labels(self._memory_store, key, filters)
         if center_node_uuid is not None:
             [center_node_uuid] = await self._merged.survivors(key, [center_node_uuid])
         fetched = await self._legs.fetch(
@@ -193,6 +195,7 @@ class SearchPipeline:
         )
         offset = self._pages.offset(arguments, cursor)
         filters = await self._merged.expand(key, filters)
+        filters = await expand_node_labels(self._memory_store, key, filters)
         if center_node_uuid is not None:
             [center_node_uuid] = await self._merged.survivors(key, [center_node_uuid])
         fetched = await self._legs.fetch(

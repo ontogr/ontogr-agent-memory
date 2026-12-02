@@ -470,9 +470,15 @@ class EpisodeExtractor:
         } | user_keys
         observed_at = classifier.as_utc(reference_time)
         edge_names = {item.name for item in ontology.edge_types} if ontology else set()
+        predicate_by_alias = {
+            alias: item.name
+            for item in (ontology.edge_types if ontology else [])
+            for alias in item.aliases
+        }
         claims: list[AnalysisClaim] = []
         for claim in output.claims:
-            if strict and edge_names and claim.predicate not in edge_names:
+            predicate = predicate_by_alias.get(claim.predicate, claim.predicate)
+            if strict and edge_names and predicate not in edge_names:
                 EpisodeExtractor._bump(counts, "claim_edge_type_undeclared")
                 continue
             reason = classifier.classify(claim, content=content, known_keys=known_keys)
@@ -493,7 +499,7 @@ class EpisodeExtractor:
             claims.append(
                 AnalysisClaim(
                     subject=NameNormalizer.collapse(claim.subject),
-                    predicate=claim.predicate,
+                    predicate=predicate,
                     object_name=NameNormalizer.collapse(claim.object_entity or ""),
                     fact=claim.fact,
                     kind=claim.kind,
@@ -545,6 +551,9 @@ class EpisodeExtractor:
             {item.name: item for item in ontology.entity_types} if ontology else {}
         )
         by_fold = {name.casefold(): name for name in declared}
+        for item in declared.values():
+            for alias in item.aliases:
+                by_fold.setdefault(alias.casefold(), item.name)
         for entity in entities:
             key = NameNormalizer.key(entity.name)
             if not key:

@@ -12,7 +12,7 @@ from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from ontogr_mem.models.episodes import AddEpisodeResult
-from ontogr_mem.models.ontology import EdgeType
+from ontogr_mem.models.ontology import EdgeSourceTarget, EdgeType, EntityType
 from ontogr_mem.models.policy import SourceClass
 from tests.integration.helpers.artifacts import assert_artifact
 from tests.integration.helpers.replay import RecordedModel, recording_path
@@ -704,3 +704,88 @@ class TestEpisodeExtraction:
             ),
             {"inverted_claims_dropped": done.result.counts["inverted_time_window"]},
         )
+
+    async def test_aliases_map_to_canonical_types_and_child_mentions_resolve(
+        self,
+        memory_factory: Callable[..., Any],
+    ) -> None:
+        """Aliases map to canonical types and a child mention reuses the parent node."""
+        model = _fixed_output_model(
+            [
+                {
+                    "entities": [
+                        {"name": "Ada", "type": "individual", "quote": "Ada"},
+                        {"name": "Acme", "type": "company", "quote": "Acme"},
+                    ],
+                    "claims": [
+                        {
+                            "subject": "Ada",
+                            "predicate": "EMPLOYED_BY",
+                            "object_entity": "Acme",
+                            "fact": "Ada is employed by Acme.",
+                            "quote": "Ada is employed by Acme",
+                            "valid_at": "2024-01-01T00:00:00Z",
+                            "hint_down": 0,
+                            "source_class": "record",
+                        }
+                    ],
+                },
+                {
+                    "entities": [
+                        {"name": "Ada", "type": "employee", "quote": "Ada"},
+                    ],
+                    "claims": [],
+                },
+            ]
+        )
+        memory = await memory_factory(
+            embedder=StubEmbedder(),
+            llm=model,
+            small_llm=_fixed_output_model({"summaries": []}),
+        )
+        graph = await memory.graph.create(graph_id="episode-aliases-and-parents")
+        await memory.graph.set_ontology(
+            graph.uuid,
+            entity_types=[
+                EntityType(name="Person", aliases=["Individual"]),
+                EntityType(name="Employee", parent="Person"),
+                EntityType(name="Company"),
+            ],
+            edge_types=[
+                EdgeType(
+                    name="WORKS_AT",
+                    aliases=["EMPLOYED_BY"],
+                    cardinality="single",
+                    source_targets=[
+                        EdgeSourceTarget(source="Person", target="Company")
+                    ],
+                )
+            ],
+        )
+        first = await memory.graph.episode.add(
+            graph.uuid,
+            data="Ada is employed by Acme.",
+            reference_time=_REFERENCE_TIME,
+        )
+        first_done = await memory.task.wait(first.task.uuid, timeout=30)
+        second = await memory.graph.episode.add(
+            graph.uuid,
+            data="Ada joined Acme as an employee.",
+            reference_time=_REFERENCE_TIME,
+        )
+        second_done = await memory.task.wait(second.task.uuid, timeout=30)
+        claims = await memory.graph.claim.list(
+            graph.uuid, episode_uuid=first.episode.uuid
+        )
+        assert first_done.status == "succeeded", first_done.error
+        assert second_done.status == "succeeded", second_done.error
+        assert first_done.result is not None
+        assert second_done.result is not None
+        nodes = [
+            await memory.graph.node.get(graph.uuid, uuid)
+            for uuid in first_done.result.node_uuids or []
+        ]
+        ada = next(node for node in nodes if node.name == "Ada")
+        assert [claim.predicate for claim in claims.items] == ["WORKS_AT"]
+        assert "Person" in ada.labels
+        assert ada.uuid in (second_done.result.node_uuids or [])

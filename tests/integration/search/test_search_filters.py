@@ -11,6 +11,7 @@ from ontogr_mem import AsyncMemory
 from ontogr_mem.errors import InvalidRequestError, UnsupportedFilterError
 from ontogr_mem.models.edges import EdgeNodeRef
 from ontogr_mem.models.nodes import NodeInput
+from ontogr_mem.models.ontology import EntityType
 from tests.integration.search.conftest import GraphSeeder
 
 
@@ -188,6 +189,33 @@ class TestSearchFilters:
             filters={"episode_uuids": [claim.episode_uuid]},
         )
         assert [item.uuid for item in by_episode.items] == [works.edge_uuid]
+
+    async def test_node_label_filter_includes_child_types(
+        self, stub_seeder: GraphSeeder
+    ) -> None:
+        """A filter on a parent type also matches nodes of its child types."""
+        memory = stub_seeder.memory
+        await memory.ontology.set_default(
+            entity_types=[
+                EntityType(name="Person"),
+                EntityType(name="Employee", parent="Person"),
+                EntityType(name="Company"),
+            ],
+            edge_types=[],
+        )
+        graph = await stub_seeder.graph()
+        ada, grace, _contoso = await stub_seeder.nodes(
+            graph,
+            NodeInput(name="Ada", label="Employee"),
+            NodeInput(name="Grace", label="Person"),
+            NodeInput(name="Contoso", label="Company"),
+        )
+
+        found = await memory.graph.search_nodes(
+            graph.uuid, query="name", filters={"node_labels": ["Person"]}
+        )
+
+        assert {item.uuid for item in found.items} == {ada, grace}
 
     async def test_more_than_256_uuids_is_rejected(self, memory: AsyncMemory) -> None:
         """A UUID list longer than the shared limit fails validation."""
