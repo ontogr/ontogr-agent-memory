@@ -106,8 +106,11 @@ class GraphContext(BaseModel):
         context: Text to pass to the model as untrusted data.
         truncated: True when `max_characters` cut the block short.
         results: Selected records, set only when the caller asks for them.
+        degraded: Search parts that failed while the block was built, such as
+            ``vector`` or ``reranker``. The block then uses the parts that worked.
     """
 
     context: str
     truncated: bool
     results: ContextResults | None = None
+    degraded: list[str] = Field(default_factory=list)

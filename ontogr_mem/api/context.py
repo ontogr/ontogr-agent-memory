@@ -183,13 +183,22 @@ class ContextBuilder:
         edges: dict[str, Edge] = {}
         nodes: dict[str, Node] = {}
         episodes: dict[str, Episode] = {}
+        degraded: set[str] = set()
         summary = ""
         if template is None:
             for edge in await self._edges(
-                key, query, self.PAGE_SIZE, None, as_of=as_of, known_at=known_at
+                key,
+                query,
+                self.PAGE_SIZE,
+                None,
+                as_of=as_of,
+                known_at=known_at,
+                degraded=degraded,
             ):
                 edges[edge.uuid] = edge
-            for node in await self._nodes(key, query, self.PAGE_SIZE, None):
+            for node in await self._nodes(
+                key, query, self.PAGE_SIZE, None, degraded=degraded
+            ):
                 nodes[node.uuid] = node
         else:
             summary_needed = False
@@ -206,18 +215,23 @@ class ContextBuilder:
                         segment.types,
                         as_of=as_of,
                         known_at=known_at,
+                        degraded=degraded,
                     )
                     edges.update({item.uuid: item for item in found})
                 elif segment.name == "entities":
-                    found_nodes = await self._nodes(key, query, limit, segment.types)
+                    found_nodes = await self._nodes(
+                        key, query, limit, segment.types, degraded=degraded
+                    )
                     nodes.update({item.uuid: item for item in found_nodes})
                 elif segment.name == "episodes":
-                    found_episodes = await self._episodes(key, query, limit)
+                    found_episodes = await self._episodes(
+                        key, query, limit, degraded=degraded
+                    )
                     episodes.update({item.uuid: item for item in found_episodes})
             if summary_needed:
                 summary = await self._user_summary(key)
 
-        return await self._assembler.assemble_context(
+        context = await self._assembler.assemble_context(
             query=query,
             max_characters=max_characters,
             edges=list(edges.values()),
@@ -228,6 +242,7 @@ class ContextBuilder:
             cross_encoder=self._cross_encoder,
             include_results=include_results,
         )
+        return context.model_copy(update={"degraded": sorted(degraded)})
 
     async def _edges(
         self,
@@ -238,6 +253,7 @@ class ContextBuilder:
         *,
         as_of: datetime | None,
         known_at: datetime | None,
+        degraded: set[str],
     ) -> list[Edge]:
         """Page edge search up to the requested variable limit."""
         items: list[Edge] = []
@@ -256,6 +272,7 @@ class ContextBuilder:
                 cursor=cursor,
             )
             items.extend(page.items)
+            degraded.update(page.degraded)
             if page.next_cursor is None:
                 break
             cursor = page.next_cursor
@@ -267,6 +284,8 @@ class ContextBuilder:
         query: str,
         limit: int,
         types: tuple[str, ...] | None,
+        *,
+        degraded: set[str],
     ) -> list[Node]:
         """Page node search up to the requested variable limit."""
         items: list[Node] = []
@@ -283,12 +302,15 @@ class ContextBuilder:
                 cursor=cursor,
             )
             items.extend(page.items)
+            degraded.update(page.degraded)
             if page.next_cursor is None:
                 break
             cursor = page.next_cursor
         return items[:limit]
 
-    async def _episodes(self, key: GraphKey, query: str, limit: int) -> list[Episode]:
+    async def _episodes(
+        self, key: GraphKey, query: str, limit: int, *, degraded: set[str]
+    ) -> list[Episode]:
         """Page episode search up to the requested variable limit."""
         items: list[Episode] = []
         cursor: str | None = None
@@ -300,6 +322,7 @@ class ContextBuilder:
                 cursor=cursor,
             )
             items.extend(page.items)
+            degraded.update(page.degraded)
             if page.next_cursor is None:
                 break
             cursor = page.next_cursor

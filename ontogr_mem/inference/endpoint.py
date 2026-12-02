@@ -1,7 +1,10 @@
 """Adapters for a generic chat completions endpoint."""
 
+from openai import APIError
 from pydantic import SecretStr
 from pydantic_ai.providers.openai import OpenAIProvider
+
+from ontogr_mem.inference.ports import EmbeddingError
 
 
 class EndpointEmbedder:
@@ -49,9 +52,12 @@ class EndpointEmbedder:
         vectors: list[list[float]] = []
         for start in range(0, len(texts), self._batch_size):
             batch = texts[start : start + self._batch_size]
-            response = await self._client.embeddings.create(
-                model=self.model_name, input=batch
-            )
+            try:
+                response = await self._client.embeddings.create(
+                    model=self.model_name, input=batch
+                )
+            except APIError as error:
+                raise EmbeddingError("embedding endpoint request failed") from error
             for item in sorted(response.data, key=lambda data: data.index):
                 vectors.append([float(component) for component in item.embedding])
         return vectors

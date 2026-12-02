@@ -12,7 +12,7 @@ from ontogr_mem.errors import InvalidRequestError
 from ontogr_mem.inference.ports import CrossEncoder, Embedder
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
 from ontogr_mem.models.claims import Claim, Modality
-from ontogr_mem.models.common import GraphKey, IdentifierValidator, Page
+from ontogr_mem.models.common import GraphKey, IdentifierValidator, Page, SearchPage
 from ontogr_mem.models.edges import Edge
 from ontogr_mem.models.episodes import Episode
 from ontogr_mem.models.nodes import Node
@@ -23,11 +23,15 @@ from ontogr_mem.models.records import (
     FactRecord,
 )
 from ontogr_mem.models.search import NeighborEntry, SearchFilters, Subgraph
+from ontogr_mem.search.fanout import search_graphs
 from ontogr_mem.search.pipeline import SearchPipeline
 from ontogr_mem.search.ports import SearchIndex
 from ontogr_mem.search.traversal_service import TraversalService
 from ontogr_mem.search.validation import SearchRequestValidator
 from ontogr_mem.search.visibility import FactVisibility
+
+
+MAX_SEARCH_GRAPHS = 10
 
 
 class SearchResultAssembler:
@@ -160,9 +164,37 @@ class Search:
             lambda transaction: self._keys.resolve(transaction, identifier)
         )
 
+    async def _graph_keys(self, graph_uuid: str | Sequence[str]) -> list[GraphKey]:
+        """Resolve one graph or a list of up to ten graphs, without repeats."""
+        if isinstance(graph_uuid, str):
+            return [await self._key(graph_uuid)]
+        if not 1 <= len(graph_uuid) <= MAX_SEARCH_GRAPHS:
+            raise InvalidRequestError(
+                f"graph_uuid must list between 1 and {MAX_SEARCH_GRAPHS} graphs.",
+                "graph_uuid",
+            )
+        keys: dict[str, GraphKey] = {}
+        for uuid in graph_uuid:
+            key = await self._key(uuid)
+            keys.setdefault(key.graph_uuid, key)
+        return list(keys.values())
+
+    @staticmethod
+    def _check_fan_out(cursor: str | None, center_node_uuid: str | None) -> None:
+        """Reject arguments that address a single graph when several are searched."""
+        if cursor is not None:
+            raise InvalidRequestError(
+                "A cursor is only valid for a single graph_uuid.", "cursor"
+            )
+        if center_node_uuid is not None:
+            raise InvalidRequestError(
+                "center_node_uuid is only valid for a single graph_uuid.",
+                "center_node_uuid",
+            )
+
     async def search_edges(
         self,
-        graph_uuid: str,
+        graph_uuid: str | Sequence[str],
         *,
         query: str,
         reranker: str = "rrf",
@@ -173,8 +205,12 @@ class Search:
         known_at: datetime | None = None,
         page_size: int = 50,
         cursor: str | None = None,
-    ) -> Page[Edge]:
-        """Search current or time-filtered facts with one reranker."""
+    ) -> SearchPage[Edge]:
+        """Search current or time-filtered facts with one reranker.
+
+        A list of graphs returns one page fused across them. Each item keeps
+        its ``graph_uuid``, and the list cannot be paged.
+        """
         self._validate_page(page_size)
         self._validate_time(as_of, "as_of")
         self._validate_time(known_at, "known_at")
@@ -182,23 +218,39 @@ class Search:
             center_node_uuid = IdentifierValidator.parse_uuid(
                 center_node_uuid, "center_node_uuid"
             )
-        key = await self._key(graph_uuid)
-        return await self._pipeline.search_edges(
-            key,
-            query=query,
-            reranker=reranker,
-            mmr_lambda=mmr_lambda,
-            center_node_uuid=center_node_uuid,
-            filters=filters,
-            as_of=as_of,
-            known_at=known_at,
+        keys = await self._graph_keys(graph_uuid)
+        if len(keys) == 1:
+            return await self._pipeline.search_edges(
+                keys[0],
+                query=query,
+                reranker=reranker,
+                mmr_lambda=mmr_lambda,
+                center_node_uuid=center_node_uuid,
+                filters=filters,
+                as_of=as_of,
+                known_at=known_at,
+                page_size=page_size,
+                cursor=cursor,
+            )
+        self._check_fan_out(cursor, center_node_uuid)
+        return await search_graphs(
+            keys,
             page_size=page_size,
-            cursor=cursor,
+            search=lambda key: self._pipeline.search_edges(
+                key,
+                query=query,
+                reranker=reranker,
+                mmr_lambda=mmr_lambda,
+                filters=filters,
+                as_of=as_of,
+                known_at=known_at,
+                page_size=page_size,
+            ),
         )
 
     async def search_nodes(
         self,
-        graph_uuid: str,
+        graph_uuid: str | Sequence[str],
         *,
         query: str,
         reranker: str = "rrf",
@@ -207,28 +259,42 @@ class Search:
         filters: SearchFilters | None = None,
         page_size: int = 50,
         cursor: str | None = None,
-    ) -> Page[Node]:
-        """Search entities with one reranker."""
+    ) -> SearchPage[Node]:
+        """Search entities with one reranker, across one or several graphs."""
         self._validate_page(page_size)
         if center_node_uuid is not None:
             center_node_uuid = IdentifierValidator.parse_uuid(
                 center_node_uuid, "center_node_uuid"
             )
-        key = await self._key(graph_uuid)
-        return await self._pipeline.search_nodes(
-            key,
-            query=query,
-            reranker=reranker,
-            mmr_lambda=mmr_lambda,
-            center_node_uuid=center_node_uuid,
-            filters=filters,
+        keys = await self._graph_keys(graph_uuid)
+        if len(keys) == 1:
+            return await self._pipeline.search_nodes(
+                keys[0],
+                query=query,
+                reranker=reranker,
+                mmr_lambda=mmr_lambda,
+                center_node_uuid=center_node_uuid,
+                filters=filters,
+                page_size=page_size,
+                cursor=cursor,
+            )
+        self._check_fan_out(cursor, center_node_uuid)
+        return await search_graphs(
+            keys,
             page_size=page_size,
-            cursor=cursor,
+            search=lambda key: self._pipeline.search_nodes(
+                key,
+                query=query,
+                reranker=reranker,
+                mmr_lambda=mmr_lambda,
+                filters=filters,
+                page_size=page_size,
+            ),
         )
 
     async def search_episodes(
         self,
-        graph_uuid: str,
+        graph_uuid: str | Sequence[str],
         *,
         query: str,
         reranker: str = "rrf",
@@ -236,18 +302,32 @@ class Search:
         filters: SearchFilters | None = None,
         page_size: int = 50,
         cursor: str | None = None,
-    ) -> Page[Episode]:
-        """Search source episodes with one reranker."""
+    ) -> SearchPage[Episode]:
+        """Search source episodes with one reranker, across one or several graphs."""
         self._validate_page(page_size)
-        key = await self._key(graph_uuid)
-        return await self._pipeline.search_episodes(
-            key,
-            query=query,
-            reranker=reranker,
-            mmr_lambda=mmr_lambda,
-            filters=filters,
+        keys = await self._graph_keys(graph_uuid)
+        if len(keys) == 1:
+            return await self._pipeline.search_episodes(
+                keys[0],
+                query=query,
+                reranker=reranker,
+                mmr_lambda=mmr_lambda,
+                filters=filters,
+                page_size=page_size,
+                cursor=cursor,
+            )
+        self._check_fan_out(cursor, None)
+        return await search_graphs(
+            keys,
             page_size=page_size,
-            cursor=cursor,
+            search=lambda key: self._pipeline.search_episodes(
+                key,
+                query=query,
+                reranker=reranker,
+                mmr_lambda=mmr_lambda,
+                filters=filters,
+                page_size=page_size,
+            ),
         )
 
     async def search_claims(

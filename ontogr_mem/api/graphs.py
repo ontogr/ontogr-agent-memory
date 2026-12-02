@@ -16,7 +16,12 @@ from ontogr_mem.inference.ports import Embedder
 from ontogr_mem.ingestion.delete_writes import DeletionWriteService
 from ontogr_mem.memory_store.ports import MemoryStore, MemoryStoreTransaction
 from ontogr_mem.models.claims import Claim, Modality
-from ontogr_mem.models.common import GraphKey, IdentifierValidator, Page
+from ontogr_mem.models.common import (
+    GraphKey,
+    IdentifierValidator,
+    Page,
+    SearchPage,
+)
 from ontogr_mem.models.consolidation import ConsolidationReport
 from ontogr_mem.models.context import (
     ContextRequest,
@@ -558,7 +563,7 @@ class Graphs:
 
     async def search_edges(
         self,
-        graph_uuid: str,
+        graph_uuid: str | Sequence[str],
         *,
         query: str,
         reranker: str = "rrf",
@@ -569,8 +574,13 @@ class Graphs:
         known_at: datetime | None = None,
         page_size: int = 50,
         cursor: str | None = None,
-    ) -> Page[Edge]:
-        """Search facts with one reranker and optional time filters."""
+    ) -> SearchPage[Edge]:
+        """Search facts with one reranker and optional time filters.
+
+        Pass a list of up to ten graph UUIDs to search them together. Results are
+        fused across the graphs, each keeps its ``graph_uuid``, and a cursor is
+        rejected.
+        """
         return await self.search.search_edges(
             graph_uuid,
             query=query,
@@ -586,7 +596,7 @@ class Graphs:
 
     async def search_nodes(
         self,
-        graph_uuid: str,
+        graph_uuid: str | Sequence[str],
         *,
         query: str,
         reranker: str = "rrf",
@@ -595,8 +605,8 @@ class Graphs:
         filters: SearchFilters | None = None,
         page_size: int = 50,
         cursor: str | None = None,
-    ) -> Page[Node]:
-        """Search entities with one reranker."""
+    ) -> SearchPage[Node]:
+        """Search entities with one reranker, in one or several graphs."""
         return await self.search.search_nodes(
             graph_uuid,
             query=query,
@@ -610,7 +620,7 @@ class Graphs:
 
     async def search_episodes(
         self,
-        graph_uuid: str,
+        graph_uuid: str | Sequence[str],
         *,
         query: str,
         reranker: str = "rrf",
@@ -618,8 +628,8 @@ class Graphs:
         filters: SearchFilters | None = None,
         page_size: int = 50,
         cursor: str | None = None,
-    ) -> Page[Episode]:
-        """Search source episodes with one reranker."""
+    ) -> SearchPage[Episode]:
+        """Search source episodes with one reranker, in one or several graphs."""
         return await self.search.search_episodes(
             graph_uuid,
             query=query,
