@@ -1,4 +1,4 @@
-.PHONY: sync test test-integration test-integration-postgres services-up services-down test-all cov-report cov lint-typing lint-style lint-fmt lint-check lint-typos lint-actions lint-all security-bandit security-audit security build wheel-test image-build image-up image-down check-distribution changelog clean help docs-generate docs-api docs-config docs-install docs-dev docs-build docs-lint-links docs-check-version docs-version docs-test sync-docs-pins
+.PHONY: sync test test-integration test-integration-postgres test-integration-neo4j services-up services-down test-all cov-report cov lint-typing lint-style lint-fmt lint-check lint-typos lint-actions lint-all security-bandit security-audit security build wheel-test image-build image-up image-down check-distribution changelog clean help docs-generate docs-api docs-config docs-install docs-dev docs-build docs-lint-links docs-check-version docs-version docs-test sync-docs-pins
 
 export UV_LOCKED = 1
 UV_SYNC_ARGS ?= --no-extra fastembed-gpu
@@ -67,6 +67,10 @@ test-integration:
 # Runs the integration tests with PostgreSQL as the AsyncMemory state database.
 test-integration-postgres:
 	INTEGRATION_BACKEND=postgres $(MAKE) test-integration
+
+# Runs the Neo4j backend tests against the Neo4j test service.
+test-integration-neo4j:
+	INTEGRATION_GRAPH_BACKEND=neo4j $(MAKE) test-integration INTEGRATION_PATHS="tests/integration/test_neo4j_projection.py tests/integration/test_neo4j_search_index.py"
 
 # SERVICES names the compose services to start: falkordb, neo4j and relational.
 # It starts all of them when empty.

@@ -84,7 +84,22 @@ def backend() -> str:
 
 
 @pytest.fixture
-def settings(tmp_path: Path, backend: str) -> Iterator[MemorySettings]:
+def graph_store_url() -> str:
+    """Return the graph store URL selected by INTEGRATION_GRAPH_BACKEND."""
+    selected = os.getenv("INTEGRATION_GRAPH_BACKEND", "falkordb")
+    if selected == "falkordb":
+        return falkordb_url()
+    if selected == "neo4j":
+        return neo4j_test_url()
+    raise pytest.UsageError(
+        "INTEGRATION_GRAPH_BACKEND must be either 'falkordb' or 'neo4j'."
+    )
+
+
+@pytest.fixture
+def settings(
+    tmp_path: Path, backend: str, graph_store_url: str
+) -> Iterator[MemorySettings]:
     """Give the test an isolated database for its selected backend."""
     if backend == "postgres":
         base_url = os.getenv(
@@ -95,13 +110,13 @@ def settings(tmp_path: Path, backend: str) -> Iterator[MemorySettings]:
             yield MemorySettings(
                 data_dir=tmp_path,
                 state_url=state_url,
-                graph_url=falkordb_url(),
+                graph_url=graph_store_url,
                 _env_file=None,
             )
         return
     yield MemorySettings(
         data_dir=tmp_path,
-        graph_url=falkordb_url(),
+        graph_url=graph_store_url,
         _env_file=None,
     )
 

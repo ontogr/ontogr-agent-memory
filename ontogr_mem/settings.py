@@ -19,7 +19,8 @@ class MemorySettings(BaseSettings):
     Attributes:
         data_dir: Directory for default database files. Env: MEMORY_DATA_DIR.
         state_url: SQLite or PostgreSQL database URL. Env: MEMORY_STATE_URL.
-        graph_url: FalkorDB connection URL. Env: MEMORY_GRAPH_URL.
+        graph_url: Graph store URL. A redis or falkor URL selects FalkorDB, and a
+            bolt or neo4j URL selects Neo4j. Env: MEMORY_GRAPH_URL.
         embedding_provider: Embedding adapter. The value "auto" selects no
             provider. Env: MEMORY_EMBEDDING_PROVIDER.
         embedding_model: Model identifier. Env: MEMORY_EMBEDDING_MODEL.
