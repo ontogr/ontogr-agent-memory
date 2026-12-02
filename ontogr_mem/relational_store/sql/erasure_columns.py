@@ -102,6 +102,15 @@ ERASURE_TABLES = {
         "graph_uuid", ("note",), ("uuid", "target_uuid"), "graph_uuid"
     ),
     "archive": ErasureTable("graph_uuid", ("reason",), ("target_uuid",), "graph_uuid"),
+    "lessons": ErasureTable(
+        "graph_uuid",
+        ("session_id", "text"),
+        ("uuid", "source_uuids"),
+        "graph_uuid",
+    ),
+    "reflection_watermarks": ErasureTable(
+        "graph_uuid", ("session_id",), (), "graph_uuid"
+    ),
     # Documents and audit need their own rewrite protocols.
     "documents": ErasureTable(
         "graph_uuid",
@@ -124,5 +133,6 @@ JSON_COLUMNS = frozenset(
         "result",
         "error",
         "conflicts",
+        "source_uuids",
     }
 )

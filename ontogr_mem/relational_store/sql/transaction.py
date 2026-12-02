@@ -12,6 +12,7 @@ from ontogr_mem.relational_store.sql.erasure import ErasureRepository
 from ontogr_mem.relational_store.sql.facts import FactRepository
 from ontogr_mem.relational_store.sql.graphs import GraphRepository
 from ontogr_mem.relational_store.sql.judgments import JudgmentRepository
+from ontogr_mem.relational_store.sql.lessons import LessonRepository
 from ontogr_mem.relational_store.sql.merges import MergeRepository
 from ontogr_mem.relational_store.sql.origins import OriginRepository
 from ontogr_mem.relational_store.sql.policies import PolicyRepository
@@ -32,6 +33,7 @@ class SqlTransaction(
     ClaimRepository,
     CalibrationRepository,
     ConsolidationRepository,
+    LessonRepository,
     FactRepository,
     OutboxRepository,
     TemplateRepository,

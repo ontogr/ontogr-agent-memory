@@ -48,10 +48,12 @@ if TYPE_CHECKING:
     from ontogr_mem.api.edges import Edges
     from ontogr_mem.api.episodes import Episodes
     from ontogr_mem.api.feedback import Feedback
+    from ontogr_mem.api.lessons import Lessons
     from ontogr_mem.api.nodes import Nodes
     from ontogr_mem.api.review import Reviews
     from ontogr_mem.api.search import Search
     from ontogr_mem.governance.consolidation import ConsolidationService
+    from ontogr_mem.governance.reflection import ReflectionService
 
 
 class ContextBuilderPort(Protocol):
@@ -121,6 +123,8 @@ class Graphs:
         review: "Reviews",
         feedback: "Feedback",
         consolidation: "ConsolidationService",
+        reflection: "ReflectionService",
+        lesson: "Lessons",
         instructions: InstructionsService,
         ontology: OntologyService,
         search: Search,
@@ -142,6 +146,8 @@ class Graphs:
         self.review = review
         self.feedback = feedback
         self._consolidation = consolidation
+        self._reflection = reflection
+        self.lesson = lesson
         self._instructions = instructions
         self._ontology = ontology
         self.search = search
@@ -344,6 +350,29 @@ class Graphs:
             NotFoundError: The graph does not exist in the tenant.
         """
         return await self._consolidation.consolidate(graph_uuid, dry_run=dry_run)
+
+    async def reflect(self, graph_uuid: str) -> Task:
+        """Queue a reflection run that distils session episodes into lessons.
+
+        Episodes are grouped by their ``session_id`` metadata key, and episodes
+        without that key are skipped. Each new lesson is stored as pending, as
+        accepted when auto accept is configured, or as rejected. Resolve pending
+        lessons with ``graph.lesson.resolve``. Accepted lessons are never added as
+        claims or facts.
+
+        Args:
+            graph_uuid: UUID of a graph or of the user who owns it.
+
+        Returns:
+            The queued task. Its result holds the counts of the run. Without a
+            language model the task ends as partial with the error code
+            ``no_model``.
+
+        Raises:
+            InvalidIdentifierError: The graph identifier is malformed.
+            NotFoundError: The graph does not exist in the tenant.
+        """
+        return await self._reflection.reflect(graph_uuid)
 
     async def consolidation_report(self, graph_uuid: str) -> ConsolidationReport:
         """Return the importance scores and archived facts stored for a graph.

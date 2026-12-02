@@ -96,6 +96,8 @@ class PostgresDialect(SqlDialect):
             "idempotency_keys": ("tenant", "key"),
             "feedback": ("uuid",),
             "archive": ("graph_uuid", "target_uuid"),
+            "lessons": ("uuid",),
+            "reflection_watermarks": ("graph_uuid", "session_id"),
         }
         return keys[table]
 

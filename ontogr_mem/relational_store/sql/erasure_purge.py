@@ -83,6 +83,7 @@ class ErasureRowPurger:
             "merges": "uuid",
             "judgments": "uuid",
             "reviews": "uuid",
+            "lessons": "uuid",
         }
         column = columns.get(table)
         if column and values and self._table_exists(table):
